@@ -6,7 +6,7 @@ The source is a normal project, so each tool can be changed on its own. The buil
 
 ## Using it
 
-1. Download `DevHub.html` from the [latest release](https://github.com/ZiadAtari/devhub/releases/latest) (or build it, see below).
+1. Build it with `npm run build` (see below) and take `dist/DevHub.html`.
 2. Keep it in a fixed place, for example `Documents/DevHub/DevHub.html`, and open it in Chrome or Edge. Bookmark it.
 3. On Home, choose **Create data file…** and save `devhub-data.json` somewhere safe, such as a OneDrive folder.
 
@@ -24,7 +24,7 @@ If you use DevHub on two machines with the same synced file, the newer save wins
 
 ### Updating
 
-Download the new `DevHub.html` and save it **over the old one, with the same name in the same folder**. Your data file is separate, so nothing is lost, and browser storage is kept too. The version number is at the bottom of the sidebar. Click it for the Data & about dialog.
+Build a new `DevHub.html` and save it **over the old one, with the same name in the same folder**. Your data file is separate, so nothing is lost, and browser storage is kept too. The version number is at the bottom of the sidebar. Click it for the Data & about dialog.
 
 ## Developing
 
@@ -100,8 +100,8 @@ Keep tools offline. The built page blocks network requests, so `fetch` calls to 
 ## Releasing
 
 ```sh
-npm version minor        # or patch / major: bumps package.json and creates a v* tag
-git push --follow-tags
+npm version minor        # or patch / major: bumps the version shown in the sidebar
+npm run build            # dist/DevHub.html is the file to share
 ```
 
-The `Build` workflow builds and tests every push. For `v*` tags it also publishes a GitHub Release with `DevHub.html` (and a versioned copy) attached. Add a line to `CHANGELOG.md` before you tag.
+Add a line to `CHANGELOG.md` for each version.
