@@ -1,6 +1,6 @@
 {
   "name": "devhub",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "An offline toolbox for everyday engineering work, built into one self-contained HTML file.",
   "type": "module",
@@ -13,6 +13,7 @@
     "test": "node scripts/smoke-test.mjs"
   },
   "devDependencies": {
+    "js-yaml": "^4.3.2",
     "vite": "^7.0.0",
     "vite-plugin-singlefile": "^2.3.0"
   }

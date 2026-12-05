@@ -34,7 +34,7 @@ await page.goto(url + '#/home'); await page.reload();
 
 // 2. Every tool in the sidebar renders.
 const ids = await page.$$eval('.nav-item', els => els.map(e => e.dataset.id));
-ids.length >= 9 ? ok(`${ids.length} tools in sidebar: ${ids.join(', ')}`) : fail('expected at least 9 tools, got ' + ids.join(','));
+ids.length >= 30 ? ok(`${ids.length} tools in sidebar: ${ids.join(', ')}`) : fail('expected at least 30 tools, got ' + ids.join(','));
 for (const id of ids) {
   await page.goto(url + '#/' + id);
   await page.waitForTimeout(150);
@@ -110,6 +110,55 @@ await fsPage.goto(httpUrl + '#/home'); await fsPage.reload(); await fsPage.waitF
 await fsPage.click('.banner [data-storage="open"]'); await fsPage.waitForTimeout(500);
 await fsPage.goto(httpUrl + '#/tasks'); await fsPage.waitForTimeout(200);
 (await fsPage.locator('.card', { hasText: 'Saved to file' }).count()) ? ok('reopened existing data file') : fail('open existing failed');
+
+// 7. The new tools do real work. Each check sends input the way paste detection does (DevHub.send).
+const tool = async (id, input) => { await page.evaluate(([i, t]) => t == null ? DevHub.go(i) : DevHub.send(i, t), [id, input]); await page.waitForTimeout(250); };
+const has = async (sel, text, label) => (await page.locator(sel, { hasText: text }).count()) ? ok(label) : fail(label + ` (no "${text}" in ${sel})`);
+await page.goto(url + '#/home'); await page.waitForTimeout(150);
+// detection from the palette
+await page.keyboard.press('Control+k');
+await page.fill('.palette input', 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln');
+await has('.pal-item', 'Decode this token', 'palette recognises a JWT');
+await page.keyboard.press('Enter'); await page.waitForTimeout(250);
+(await page.evaluate(() => DevHub.current())) === 'jwt' ? ok('…and opens the JWT tool') : fail('JWT tool not opened from palette');
+// paste anywhere
+await page.goto(url + '#/home'); await page.waitForTimeout(150);
+await page.evaluate(() => { const dt = new DataTransfer(); dt.setData('text/plain', 'TypeError: x is not a function\n    at run (/app/src/main.js:3:5)'); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true })); });
+await has('.pal-item', 'Analyze this error', 'paste anywhere recognises a stack trace');
+await page.keyboard.press('Escape');
+await tool('errors', 'Exception in thread "main" java.lang.IllegalStateException: boom\n\tat org.springframework.Foo.bar(Foo.java:10)\n\tat com.acme.App.main(App.java:5)\nCaused by: java.lang.NullPointerException: Cannot invoke "String.length()" because "name" is null\n\tat com.acme.UserService.load(UserService.java:31)\n\tat java.base/java.lang.Thread.run(Thread.java:833)');
+await has('.err-type', 'NullPointerException', 'error lens finds the root cause');
+await has('.err-start', 'UserService.java:31', 'error lens points at the first app frame of the root cause');
+await has('.err-kb h3', 'Null reference', 'error lens explains the error');
+await tool('logs', '2026-12-05 10:00:00 INFO start\n2026-12-05 10:00:01 ERROR db failed id=1\n2026-12-05 10:00:02 ERROR db failed id=2\n    at x (a.js:1:1)\n2026-12-05 10:00:03 WARN slow');
+await has('.lg-lv.lv-ERROR', '2', 'log analyzer counts errors');
+await has('.lg-g', '2×', 'log analyzer groups repeated errors');
+await tool('chars', 'pass​word “quoted”');
+await has('.ch-issue', 'Zero-width', 'text inspector finds zero-width characters');
+await tool('codes', '137'); await has('.cd-row.hit', 'SIGKILL', 'codes looks up exit 137');
+await tool('diff', 'a\nb\nc'); await page.fill('#df-b', 'a\nB\nc\nd'); await page.waitForTimeout(350);
+await has('#df-stat .chip.ok', '+2', 'diff counts added lines');
+await tool('regex'); await page.fill('#rx-src', '\\d+'); await page.fill('#rx-text', 'a1 b22 c333'); await page.waitForTimeout(200);
+await has('#rx-count', '3 matches', 'regex tester counts matches');
+await tool('convert', '{"name":"api","replicas":3}'); await page.selectOption('#cv-to', 'yaml'); await page.waitForTimeout(250);
+(await page.inputValue('#cv-out')).includes('name: api') ? ok('convert JSON → YAML') : fail('convert output: ' + await page.inputValue('#cv-out'));
+await tool('sql', 'select a,b from t where x=1 and y=2'); (await page.inputValue('#sq-in')).includes('\nFROM t') ? ok('SQL formatter') : fail('sql: ' + await page.inputValue('#sq-in'));
+await tool('types', '{"id":1,"tags":["a"],"items":[{"x":1},{"x":2,"y":"b"}]}'); await has('#ty-out', 'y?: string', 'JSON → TypeScript with optional fields');
+await tool('curl', "curl 'https://api.example.com/x' -H 'Content-Type: application/json' --data-raw '{\"a\":1}'"); await has('#cu-out', 'method: "POST"', 'curl → fetch');
+await tool('cron', '0 9 * * 1-5'); await has('#cr-desc', 'weekdays', 'cron explained');
+(await page.locator('#cr-next > div').count()) === 12 ? ok('cron next runs') : fail('cron next runs missing');
+await tool('cidr', '192.168.1.0/24'); await has('#ci-out', '254', 'subnet host count');
+await tool('cert', '-----BEGIN CERTIFICATE-----\nMIIDZjCCAk6gAwIBAgIUc6Utbhi0/ydqSEgLG12zVCgwlRcwDQYJKoZIhvcNAQELBQAwKTEYMBYGA1UEAwwPYXBpLmV4YW1wbGUuY29tMQ0wCwYDVQQKDARBY21lMB4XDTI2MTIwNTIxNTY1NVoXDTI2MTIyNTIxNTY1NVowKTEYMBYGA1UEAwwPYXBpLmV4YW1wbGUuY29tMQ0wCwYDVQQKDARBY21lMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoURN0n1UhttEW3n3fQR5bJIo0ZoSbcZv7dkfd9mL9bEQPRbbTjFTR3oJuePj1qVz0iN9oYwNC8+RW0vg6PZ8QZbtb5w+U9sAa99EEuDr0auTY09mX3luz9jDrZLpECACjuSvEbjbfBF5BMgsQWMnY7Tar1b+aMKRpZEBhpLUKIESqzmqZYjeV9BzKTw6RFRioU1ckSSWpr+HzaM28tE8DkW/AzR+sBRUto9+4XIZA+dBF5rxsXFr1CBfMIvLSdUCJif3ZyHctpzD7LbmrbiN1+tvHLTLb3l376nBk5Lm5bgYbKSfYiUee4fLQ0wEP53WVVwdz7fVtX5j+UJPNS3K6wIDAQABo4GFMIGCMB0GA1UdDgQWBBQGKEowsXhaNYIYnqiyj+ZhAb7smjAfBgNVHSMEGDAWgBQGKEowsXhaNYIYnqiyj+ZhAb7smjAPBgNVHRMBAf8EBTADAQH/MC8GA1UdEQQoMCaCD2FwaS5leGFtcGxlLmNvbYINKi5leGFtcGxlLmNvbYcECgAABTANBgkqhkiG9w0BAQsFAAOCAQEAn94r0PyL38O7Wo/huDXaehOkY0in2cNRPd39q+QwJddhL4YWVTWC3KpGooFuiH8/AHi1HqZ9RzCYxBjaRp6S6/bT+Uu9Y2piSxaTPKDgSHrIkcuSyt+WLjBAmT1WmitTPq33kbH1e22hlzTWHpqLk5e5it0fJuSGjZzbUyh/9c8ITV7lPZHG6nUV7kAixBhLNzijdRKq7lUE9PY0Zf7YaKlkYs1uMo9Zri7rCxfsfCic1VZa/7f+2lsi1SG9levlWVwNdjrWyCUBPihYoL4MW2Ln4JVvYiihPrzcCiDyaV/qn6wqO7/ZyVJI5WzJAbv3HY9fN7I4C6qPnPMcYuGt/w==\n-----END CERTIFICATE-----'); await page.waitForTimeout(300); await has('#ce-out', 'DNS:*.example.com', 'certificate SANs decoded');
+await tool('ids', '018f3c5e-7a2b-7c11-9a5e-2f4d1b3c6a77'); await has('#id-out', '2024-05-03', 'UUID v7 time decoded');
+await tool('numbers', '0xff'); await has('#nb-out', '255', 'numbers: hex → decimal');
+await tool('chmod', '755'); (await page.inputValue('#cm-sym')) === 'rwxr-xr-x' ? ok('chmod 755') : fail('chmod sym ' + await page.inputValue('#cm-sym'));
+// snippets with placeholders are saved as data
+await tool('snippets'); await page.keyboard.press('n'); await page.fill('#sn-title', 'Smoke snippet'); await page.fill('#sn-body', 'echo {{who=world}}'); await page.waitForTimeout(400);
+await has('#sn-out', 'echo world', 'snippet placeholder default');
+(await page.evaluate(() => (DevHub.data.get('snippets') || { items: [] }).items.some(s => s.title === 'Smoke snippet'))) ? ok('snippet saved to data') : fail('snippet not saved');
+// pinning
+await tool('regex'); await page.click('#view'); await page.keyboard.press('p'); await page.reload(); await page.waitForTimeout(200);
+await has('.nav-group', 'Pinned', 'pinned tool survives a reload');
 
 errors.length ? fail('errors:\n  ' + errors.join('\n  ')) : ok('no console errors');
 await browser.close();

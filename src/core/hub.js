@@ -7,6 +7,7 @@ import { icon, ICONS } from './icons.js';
 import { toast, copy, download, pickFile, modal, modalStack } from './ui.js';
 import { store, idb, data, dataFile } from './storage.js';
 import { VERSION } from './version.js';
+import { detect } from './detect.js';
 
 const { $, $$, esc, isMac, isTyping } = util;
 
@@ -20,13 +21,15 @@ const Hub = {
     if (t.icon && !ICONS[t.icon]) console.warn(`DevHub: tool "${t.id}" uses unknown icon "${t.icon}"`);
     this.tools.push(t); this.byId[t.id] = t;
   },
-  go, toast, copy, store, idb, data, dataFile, modal, download, pickFile, icon, ...util,
+  go, send, toast, copy, store, idb, data, dataFile, modal, download, pickFile, icon, ...util,
   hooks: { navCounts: [] }
 };
 window.DevHub = Hub; // handy in the browser console
 
 
-let current = null, cleanup = null;
+let current = null, cleanup = null, inbox = null;
+// Hand text to another tool: DevHub.send('json', text) opens JSON with that text loaded (ctx.input).
+function send(id, text) { inbox = { id, text: String(text) }; go(id); if (current === id && inbox) openTool(id); }
 function openTool(id, arg) {
   const t = Hub.byId[id] || Hub.byId.home;
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
@@ -35,10 +38,14 @@ function openTool(id, arg) {
   $('#tb-title').textContent = t.name;
   $('#tb-sub').textContent = t.desc || '';
   const actions = $('#tb-actions'); actions.innerHTML = '';
+  const pin = $('#tb-pin');
+  pin.hidden = t.id === 'home'; pin.classList.toggle('on', isPinned(t.id)); pin.innerHTML = icon(isPinned(t.id) ? 'star-fill' : 'star', 15);
+  pin.title = (isPinned(t.id) ? 'Unpin from' : 'Pin to the top of') + ' the sidebar (P)';
+  const input = inbox && inbox.id === t.id ? inbox.text : undefined; inbox = null;
   // Swap in a fresh #view so listeners a tool added to it don't pile up across visits.
   const old = $('#view'), view = old.cloneNode(false); old.replaceWith(view); view.dataset.tool = t.id;
   try {
-    const r = t.render(view, { arg, actions, onKey: fn => { Hub.keyHandler = fn; } });
+    const r = t.render(view, { arg, input, actions, onKey: fn => { Hub.keyHandler = fn; } });
     if (typeof r === 'function') cleanup = r;
   } catch (e) {
     console.error(e);
@@ -63,16 +70,39 @@ function go(id, arg) {
 }
 Hub.current = () => current;
 // Re-render the open tool (used when data changes underneath it, e.g. a newer data file was loaded).
+Hub.detect = t => detect(t);
 Hub.reload = () => { if (current && !modalStack.length) openTool(current); };
 Hub.clearArg = () => { try { history.replaceState(null, '', '#/' + current); } catch (e) {} };
 
-function buildNav() {
-  const groups = [];
-  Hub.tools.forEach(t => { let g = groups.find(x => x.name === t.group); if (!g) groups.push(g = { name: t.group, tools: [] }); g.tools.push(t); });
-  $('#nav').innerHTML = groups.map(g => `<div class="nav-group">${g.name ? `<div class="nav-label">${esc(g.name)}</div>` : ''}${g.tools.map(t =>
-    `<a class="nav-item" href="#/${t.id}" data-id="${t.id}" title="${esc(t.name)}">${icon(t.icon)}<span>${esc(t.name)}</span><b class="nav-count" data-count="${t.id}" hidden></b></a>`).join('')}</div>`).join('');
+/* ---- pinned tools + collapsible sidebar groups ---- */
+const pins = () => store.get('pins', []).filter(id => Hub.byId[id]);
+const isPinned = id => store.get('pins', []).includes(id);
+const refreshNav = () => { buildNav(); Hub.hooks.navCounts.forEach(f => { try { f(); } catch (e) { console.error(e); } }); };
+function togglePin(id) {
+  id = id || current; if (!id || id === 'home' || !Hub.byId[id]) return;
+  const p = store.get('pins', []), on = p.includes(id);
+  store.set('pins', on ? p.filter(x => x !== id) : p.concat(id));
+  refreshNav();
+  if (id === current) { const b = $('#tb-pin'); b.classList.toggle('on', !on); b.innerHTML = icon(!on ? 'star-fill' : 'star', 15); }
+  toast((on ? 'Unpinned ' : 'Pinned ') + Hub.byId[id].name);
 }
-Hub.setNavCount = (id, n) => { const el = $(`[data-count="${id}"]`); if (!el) return; el.hidden = !n; el.textContent = n; };
+Hub.togglePin = togglePin;
+function buildNav() {
+  const groups = [], collapsed = store.get('nav-collapsed', []), p = pins();
+  if (p.length) groups.push({ name: 'Pinned', tools: p.map(id => Hub.byId[id]), pinned: true });
+  Hub.tools.forEach(t => { if (p.includes(t.id)) return; let g = groups.find(x => x.name === t.group && !x.pinned); if (!g) groups.push(g = { name: t.group, tools: [] }); g.tools.push(t); });
+  $('#nav').innerHTML = groups.map(g => {
+    const closed = g.name && !g.pinned && collapsed.includes(g.name) && !g.tools.some(t => t.id === current);
+    return `<div class="nav-group${closed ? ' closed' : ''}">${g.name ? `<button class="nav-label" ${g.pinned ? 'disabled' : `data-group="${esc(g.name)}" title="Show or hide"`}><span>${esc(g.name)}</span>${g.pinned ? '' : `<i>${g.tools.length}</i>`}</button>` : ''}<div class="nav-items">${g.tools.map(t =>
+      `<a class="nav-item${t.id === current ? ' active' : ''}" href="#/${t.id}" data-id="${t.id}" title="${esc(t.name)}">${icon(t.icon)}<span>${esc(t.name)}</span><b class="nav-count" data-count="${t.id}" hidden></b></a>`).join('')}</div></div>`;
+  }).join('');
+}
+function toggleGroup(name) {
+  const c = store.get('nav-collapsed', []);
+  store.set('nav-collapsed', c.includes(name) ? c.filter(x => x !== name) : c.concat(name));
+  refreshNav();
+}
+Hub.setNavCount = (id, n) => { $$(`[data-count="${id}"]`).forEach(el => { el.hidden = !n; el.textContent = n; }); };
 
 /* ---- theme ---- */
 function applyTheme(t) { document.documentElement.dataset.theme = t; $('#theme').innerHTML = icon(t === 'dark' ? 'sun' : 'moon'); }
@@ -90,12 +120,18 @@ function openPalette() {
   const base = () => [
     ...Hub.tools.map(t => ({ section: 'Tools', label: t.name, hint: t.group, icon: t.icon, kw: (t.keywords || '') + ' ' + (t.desc || ''), run: () => go(t.id) })),
     { section: 'Actions', label: 'Toggle light / dark theme', icon: 'sun', kw: 'theme dark light mode', run: toggleTheme },
+    ...(current && current !== 'home' ? [{ section: 'Actions', label: (isPinned(current) ? 'Unpin ' : 'Pin ') + Hub.byId[current].name, icon: 'star', kw: 'pin favorite star sidebar', run: () => togglePin(current) }] : []),
+    { section: 'Actions', label: 'Keyboard shortcuts', icon: 'keyboard', kw: 'help keys shortcuts hotkeys', run: showKeys },
   ];
   function render() {
     const q = inp.value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
     let all = base();
+    // Pasted something recognisable (a JWT, a stack trace, a curl command...)? Offer the right tool first.
+    // <input> drops line breaks, so keep the full pasted text (stack traces, logs) while the box still shows it
+    const raw = (full && inp.value === flat ? full : inp.value).trim();
+    if (raw.length > 6) all = detect(raw).filter(d => Hub.byId[d.tool]).map(d => ({ section: 'Looks like ' + d.what, label: d.label, icon: Hub.byId[d.tool].icon, hint: Hub.byId[d.tool].name, always: true, run: () => send(d.tool, raw) })).concat(all);
     Hub.paletteSources.forEach(src => { try { all = all.concat(src(q) || []); } catch (e) { console.error(e); } });
-    items = all.filter(it => !words.length ? !it.searchOnly : words.every(w => (it.label + ' ' + (it.kw || '') + ' ' + (it.hint || '')).toLowerCase().includes(w))).slice(0, 60);
+    items = all.filter(it => it.always || (!words.length ? !it.searchOnly : words.every(w => (it.label + ' ' + (it.kw || '') + ' ' + (it.hint || '')).toLowerCase().includes(w)))).slice(0, 60);
     sel = Math.min(sel, Math.max(0, items.length - 1));
     if (!items.length) { list.innerHTML = `<div class="pal-empty">No matches</div>`; return; }
     let lastSec = null, html = '';
@@ -107,6 +143,9 @@ function openPalette() {
     const s = $('.pal-item.sel', list); if (s) s.scrollIntoView({ block: 'nearest' });
   }
   function run(i) { const it = items[i]; if (!it) return; m.close(); setTimeout(it.run, 0); }
+  let full = '', flat = '';
+  inp.setFull = t => { full = t; inp.value = t; flat = inp.value; };
+  inp.addEventListener('paste', e => { const t = e.clipboardData && e.clipboardData.getData('text'); if (t && /\n/.test(t) && !inp.value) { e.preventDefault(); inp.setFull(t); sel = 0; render(); } });
   inp.addEventListener('input', () => { sel = 0; render(); });
   inp.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); render(); }
@@ -118,13 +157,38 @@ function openPalette() {
   render(); inp.focus();
 }
 Hub.openPalette = openPalette;
+// Open the palette already filled in (used by "paste anywhere").
+Hub.openPaletteWith = text => { openPalette(); const i = $('.modal.palette input'); if (i) { i.setFull(text); i.dispatchEvent(new Event('input')); } };
+
+/* ---- shortcuts help ---- */
+function showKeys() {
+  if ($('.modal.keys-dlg')) return;
+  const m = modal({ cls: 'keys-dlg data-dlg' }), mod = isMac ? '⌘' : 'Ctrl';
+  const rows = [[mod + ' K', 'Jump to a tool, action or ticket. Paste text into it to find the tool that reads it.'], [mod + ' V', 'Paste anywhere outside a text box: DevHub works out what it is (JWT, stack trace, curl, cron, UUID…) and offers the right tool'],
+    ['G  H', 'Go home'], ['P', 'Pin or unpin the current tool'], ['?', 'This help'], ['Esc', 'Close a dialog'], [mod + ' Enter', 'Run / format in most tools'], ['N', 'New ticket (Tasks) or new snippet (Snippets)']];
+  m.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>Keyboard shortcuts</b><div class="spacer"></div><button class="btn ghost sm icon" data-close>${icon('x')}</button></div>
+    <div class="kv" style="grid-template-columns:90px 1fr;gap:10px 14px">${rows.map(([k, v]) => `<div><span class="kbd">${esc(k)}</span></div><div>${esc(v)}</div>`).join('')}</div></div>`;
+}
+Hub.showKeys = showKeys;
 
 /* ---- global keys ---- */
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
   if (e.key === 'Escape' && modalStack.length) { e.preventDefault(); modalStack[modalStack.length - 1].close(); return; }
   if (modalStack.length || isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (Hub.keyHandler) Hub.keyHandler(e);
+  if (Hub.keyHandler) { Hub.keyHandler(e); if (e.defaultPrevented) return; }
+  if (e.key === '?') { e.preventDefault(); showKeys(); }
+  else if (e.key === 'p' || e.key === 'P') { if (current !== 'home') { e.preventDefault(); togglePin(); } }
+  else if (e.key === 'g') { gPressed = Date.now(); }
+  else if (e.key === 'h' && Date.now() - gPressed < 900) { e.preventDefault(); go('home'); }
+});
+let gPressed = 0;
+// Paste outside any text box: detect what it is and offer the matching tools.
+document.addEventListener('paste', e => {
+  if (modalStack.length || isTyping(e.target) || isTyping(document.activeElement)) return;
+  const t = (e.clipboardData && e.clipboardData.getData('text')) || '';
+  if (!t.trim()) return;
+  e.preventDefault(); Hub.openPaletteWith(t);
 });
 
 /* ---- boot (runs after all tool modules have registered) ---- */
@@ -135,6 +199,8 @@ Hub.boot = function () {
   $('#jump-kbd').textContent = isMac ? '⌘K' : 'Ctrl K';
   $('#jump').addEventListener('click', openPalette);
   $('#theme').addEventListener('click', toggleTheme);
+  $('#tb-pin').addEventListener('click', () => togglePin());
+  $('#nav').addEventListener('click', e => { const b = e.target.closest('[data-group]'); if (b) toggleGroup(b.dataset.group); });
   buildNav();
   Hub.hooks.navCounts.forEach(f => { try { f(); } catch (e) { console.error(e); } });
   window.addEventListener('hashchange', onHash);

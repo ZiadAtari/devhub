@@ -42,7 +42,7 @@ async function importPub(text, alg, kid) {
 DevHub.register({
   id: 'jwt', order: 40, name: 'JWT', group: 'Inspect', icon: 'badge', desc: 'Decode, verify and create JSON Web Tokens',
   keywords: 'jwt token bearer jws oauth claims decode verify sign',
-  render(el) {
+  render(el, ctx) {
     el.innerHTML = `<div style="max-width:1100px">
       <div class="panel"><div class="panel-head"><h3>Token</h3><div class="spacer"></div><span id="jw-status"></span></div>
         <textarea class="input mono" id="jw-in" rows="4" style="width:100%" placeholder="Paste a JWT (with or without “Bearer ”)" spellcheck="false"></textarea>
@@ -139,6 +139,7 @@ DevHub.register({
     });
     $('#jc-use', el).addEventListener('click', () => { const t = $('#jc-out', el).textContent; if (!t) return; inp.value = t; decode(); el.scrollTo ? el.scrollTo({ top: 0 }) : 0; $('#view').scrollTop = 0; });
     inp.addEventListener('input', decode);
+    if (ctx.input != null) { inp.value = ctx.input.trim(); decode(); }
     inp.focus();
   }
 });

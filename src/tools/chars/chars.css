@@ -1,0 +1,11 @@
+.ch-view{font:13px/1.7 var(--mono);background:var(--panel2);border:1px solid var(--border);border-radius:9px;padding:10px 12px;white-space:pre-wrap;word-break:break-all;min-height:80px;max-height:50vh;overflow:auto;tab-size:4}
+.ch-sp{background:rgba(127,127,127,.08);border-radius:2px}
+.ch-m{border-radius:3px;padding:0 1px}
+.ch-m.lf,.ch-m.tab{color:var(--faint)}
+.ch-m.cr{color:var(--warn);background:var(--warn-weak)}
+.ch-m.zw,.ch-m.bidi,.ch-m.ctrl,.ch-m.bad{color:#fff;background:var(--err);font-size:11px;padding:0 3px}
+.ch-m.nbsp,.ch-m.smart{background:var(--warn-weak);color:var(--warn);outline:1px solid var(--warn)}
+.ch-m.conf{background:var(--err-weak);color:var(--err);outline:1px solid var(--err)}
+.ch-issue{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px}
+.ch-issue .chip{flex:none;min-width:48px;justify-content:center}
+.ch-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:13px}

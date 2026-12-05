@@ -10,7 +10,7 @@ function uuid4() {
   const h = toHex(b); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 DevHub.register({
-  id: 'secrets', order: 21, name: 'Secrets & IDs', group: 'Generate', icon: 'dice', desc: 'Random keys, tokens, salts and UUIDs',
+  id: 'secrets', order: 61, name: 'Secrets & IDs', group: 'Generate', icon: 'dice', desc: 'Random keys, tokens, salts and UUIDs',
   keywords: 'uuid guid api key token salt jwt secret random bytes hex base64',
   render(el) {
     const st = { bytes: 32, fmt: 'base64url', prefix: '', n: 5, upper: false, dashes: true };

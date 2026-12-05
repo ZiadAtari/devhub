@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- **Paste anything**: paste with nothing focused, into Ctrl+K, or into the new box on Home, and DevHub recognises about 40 kinds of text and opens the right tool with it filled in.
+- New Debug tools: Error lens (stack-trace analyzer with root cause, app frames and ~80 known errors with fixes), Log analyzer, Text inspector, Diff, Regex tester, Error & status codes.
+- New Transform tools: Convert data, SQL format & lint, JSON to types, Text tools, Numbers & bits.
+- New Inspect / Web tools: ID inspector, HTTP request builder (curl to code), URL inspector, Subnet calculator, Certificate decoder, Colour.
+- New Work / Generate / Reference tools: Snippets with placeholders (saved to your data file), Mock data, Cron, chmod, Cheat sheets.
+- Pin tools to the top of the sidebar (star or `P`), fold sidebar sections, `?` shows keyboard shortcuts.
+- JWT, JSON, Encode and Timestamps accept text handed over from other tools; Encode guesses the encoding.
+
 ## 0.2.0
 
 - Split the single-file prototype into a Vite project: one folder per tool in `src/tools/`, shared code in `src/core/`. `npm run build` still produces one offline `DevHub.html`.

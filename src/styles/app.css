@@ -11,3 +11,17 @@
 .dlg a{color:var(--accent)}
 .home-banner:empty{display:none}
 .home-banner{margin-bottom:6px}
+/* ---------- pinned tools, collapsible groups, shortcuts ---------- */
+.tb-pin{color:var(--faint);margin-left:-8px}
+.tb-pin:hover{color:var(--warn)}
+.tb-pin.on{color:var(--warn)}
+button.nav-label{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;cursor:pointer;text-align:left;font-family:inherit}
+button.nav-label:disabled{cursor:default}
+button.nav-label:not(:disabled):hover{color:var(--muted)}
+button.nav-label i{font-style:normal;font-weight:500;margin-left:auto;opacity:0;transition:opacity .12s}
+button.nav-label:hover i,.nav-group.closed button.nav-label i{opacity:1}
+button.nav-label::after{content:'';width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:-3px 2px 0 0;opacity:.7;transition:transform .15s}
+.nav-group.closed button.nav-label::after{transform:rotate(-45deg);margin-top:0}
+button.nav-label:disabled::after{display:none}
+.nav-group.closed .nav-items{display:none}
+.nav-group{margin-top:12px}

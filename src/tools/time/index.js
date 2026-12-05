@@ -19,9 +19,9 @@ function parse(s) {
 }
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 DevHub.register({
-  id: 'time', order: 51, name: 'Timestamps', group: 'Transform', icon: 'clock', desc: 'Unix epoch ⇄ human dates',
+  id: 'time', order: 37, name: 'Timestamps', group: 'Transform', icon: 'clock', desc: 'Unix epoch ⇄ human dates',
   keywords: 'unix epoch timestamp date time iso utc convert',
-  render(el) {
+  render(el, ctx) {
     el.innerHTML = `<div class="narrow">
       <div class="panel"><div class="panel-head"><h3>Now</h3><div class="spacer"></div><span class="faint" style="font-size:12.5px">${esc(tz)}</span></div>
         <div class="row" style="gap:28px;align-items:flex-end">
@@ -50,7 +50,7 @@ DevHub.register({
     $('#t-in', el).addEventListener('input', conv);
     $('#t-dt', el).addEventListener('input', e => { if (!e.target.value) return; $('#t-in', el).value = Math.floor(new Date(e.target.value).getTime() / 1000); conv(); });
     tick(); const iv = setInterval(tick, 1000);
-    $('#t-in', el).value = Math.floor(Date.now() / 1000); conv();
+    $('#t-in', el).value = ctx.input != null ? ctx.input.trim() : Math.floor(Date.now() / 1000); conv();
     return () => clearInterval(iv);
   }
 });
