@@ -1,0 +1,45 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Smoke test
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium
+          npm test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DevHub
+          path: dist/DevHub.html
+
+      # Tag pushes (v1.2.3) publish a GitHub Release with the built file attached.
+      - name: Check tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          test "${GITHUB_REF_NAME#v}" = "$(node -p "require('./package.json').version")" || { echo "Tag $GITHUB_REF_NAME does not match package.json version"; exit 1; }
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp dist/DevHub.html "dist/DevHub-${GITHUB_REF_NAME}.html"
+          gh release create "$GITHUB_REF_NAME" dist/DevHub.html "dist/DevHub-${GITHUB_REF_NAME}.html" \
+            --title "DevHub $GITHUB_REF_NAME" --generate-notes

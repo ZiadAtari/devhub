@@ -4,6 +4,7 @@
   "private": true,
   "description": "An offline toolbox for everyday engineering work, built into one self-contained HTML file.",
   "type": "module",
+  "repository": "https://github.com/ZiadAtari/devhub",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
