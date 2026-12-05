@@ -23,7 +23,7 @@ function gen(o) {
 }
 
 DevHub.register({
-  id: 'password', order: 20, name: 'Password generator', group: 'Generate', icon: 'key', desc: 'Cryptographically random passwords',
+  id: 'password', order: 60, name: 'Password generator', group: 'Generate', icon: 'key', desc: 'Cryptographically random passwords',
   keywords: 'pass pwd secret random strong',
   render(el, ctx) {
     const o = Object.assign({ length: 24, upper: true, lower: true, digits: true, symbols: true, noAmbig: false, requireEach: true, symbolSet: DEFAULT_SYMBOLS }, store.get('pw-opts', {}));

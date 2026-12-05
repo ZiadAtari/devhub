@@ -1,6 +1,6 @@
 # DevHub
 
-An offline toolbox for everyday engineering work: a task board plus JSON, encode/decode, hash/HMAC, JWT, timestamp, password and secret tools. It ships as **one self-contained HTML file** that you open straight from disk. It needs no server and no install, and it makes no network requests (a Content-Security-Policy blocks them all).
+An offline toolbox for everyday engineering work: paste an error, a log, a token, a curl command or a blob of data and DevHub tells you what it is and what to do with it. It has 31 tools, from a stack-trace analyzer to a cert decoder. It ships as **one self-contained HTML file** that you open straight from disk. It needs no server and no install, and it makes no network requests (a Content-Security-Policy blocks them all).
 
 The source is a normal project, so each tool can be changed on its own. The build puts everything back into a single `DevHub.html`.
 
@@ -10,7 +10,23 @@ The source is a normal project, so each tool can be changed on its own. The buil
 2. Keep it in a fixed place, for example `Documents/DevHub/DevHub.html`, and open it in Chrome or Edge. Bookmark it.
 3. On Home, choose **Create data file…** and save `devhub-data.json` somewhere safe, such as a OneDrive folder.
 
-`Ctrl/Cmd+K` jumps to any tool, action or ticket.
+`Ctrl/Cmd+K` jumps to any tool, action, ticket, snippet or cheat-sheet command.
+
+**Paste anything.** Paste with nothing focused (or into Ctrl+K, or the box on Home) and DevHub recognises it: stack traces, logs, JWTs, certificates, curl commands, JSON/YAML/XML/CSV/.env, SQL, cron expressions, UUIDs/ULIDs/ObjectIds/snowflakes, timestamps, URLs, IPs and CIDRs, colours, HTTP and error codes, base64, hex, merge conflicts and hidden characters. It offers the right tool with the text already filled in.
+
+Other keys: `?` lists shortcuts, `P` pins the current tool to the top of the sidebar (or use the star), `g h` goes home. Sidebar sections fold.
+
+### Tools
+
+| Section | Tools |
+| --- | --- |
+| Work | Tasks board, Snippets (saved commands with `{{placeholders}}`) |
+| Debug | Error lens (stack traces from JS, Python, Java, .NET, Go, Rust, Ruby, PHP: root cause, your frames, ~80 known errors with fixes), Log analyzer, Text inspector (invisible/confusable chars, mojibake), Diff, Regex tester (with plain-English explanation and code), Error & status codes |
+| Transform | JSON, Convert data (JSON/YAML/XML/CSV/TSV/.env/query string/Markdown/SQL INSERT), Encode/Decode, SQL format & lint, JSON to types (TS, Zod, Go, Python, C#, Java, Kotlin, Rust, JSON Schema), Text tools, Numbers & bits, Timestamps |
+| Inspect | JWT, Hash & HMAC, ID inspector (UUID v1–v7, ULID, ObjectId, KSUID, Snowflake) |
+| Web & network | HTTP request builder (curl in, code out for 10 languages), URL inspector, Subnet calculator, Certificate decoder, Colour |
+| Generate | Passwords, Secrets & keys, Mock data |
+| Reference | Cron, chmod, Cheat sheets (git rescue, docker, k8s, shell, PowerShell, Postgres, Node, Python, HTTP headers, semver) |
 
 ### Where your data lives
 
@@ -50,6 +66,8 @@ src/core/
   storage-ui.js          storage status, Data & about dialog, Home banner, backups
   ui.js                  toast, copy, download, pickFile, modal
   util.js                DOM, text and byte helpers
+  detect.js              recognises pasted text and suggests a tool
+  diff.js                Myers line/word diff
   icons.js               the icon set
   version.js             version and build date (filled in at build time)
 src/styles/              shared CSS (theme variables, layout, controls, shared tool styles)
@@ -79,7 +97,7 @@ DevHub.register({
   icon: 'search',                          // a key from src/core/icons.js
   desc: 'Test regular expressions',        // top bar and Home card
   keywords: 'regexp pattern match',        // extra Ctrl+K search words
-  render(el, ctx) {                        // el: main area; ctx.actions: top-bar slot; ctx.onKey(fn); ctx.arg
+  render(el, ctx) {                        // el: main area; ctx.actions: top-bar slot; ctx.onKey(fn); ctx.arg; ctx.input (text handed over)
     el.innerHTML = `<div class="panel">…</div>`;
     return () => {};                       // optional cleanup when leaving the tool
   },
@@ -93,7 +111,9 @@ To save something:
 - `DevHub.store.get(key, fallback)` / `.set(key, value)` for per-browser preferences.
 - `DevHub.data.get(key, fallback)` / `.set(key, value)` for real data that should also go into the data file. `DevHub.data.on(key, ({ external }) => …)` tells you when it changed underneath you (file loaded, backup imported, another tab).
 
-Built-in `order` values: Home 0, Tasks 10, Password 20, Secrets 21, Encode 30, JWT 40, Hash 41, JSON 50, Timestamps 51.
+Built-in `order` values: Home 0, Work 10–12, Debug 20–25, Transform 30–37, Inspect 40–42, Web & network 50–54, Generate 60–62, Reference 70–72.
+
+To hand text to another tool, call `DevHub.send('json', text)`; the target reads it as `ctx.input`. To make Paste-anything offer your tool, add a rule to `src/core/detect.js`. `DevHub.paletteSources.push(q => [...])` adds Ctrl+K items.
 
 Keep tools offline. The built page blocks network requests, so `fetch` calls to other hosts will fail.
 

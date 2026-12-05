@@ -8,4 +8,5 @@
   #view{padding:16px}
   #storage-status span span,#version{display:none}
   .sidebar-foot2{justify-content:center}
+  .nav-group.closed .nav-items{display:block}
 }

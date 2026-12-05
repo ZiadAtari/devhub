@@ -13,9 +13,9 @@ const CODECS = {
   json: { name: 'JSON string', enc: s => JSON.stringify(s), dec: s => { const v = JSON.parse(/^\s*"/.test(s) ? s : '"' + s + '"'); if (typeof v !== 'string') throw new Error('Not a JSON string'); return v; } },
 };
 DevHub.register({
-  id: 'encode', order: 30, name: 'Encode / Decode', group: 'Transform', icon: 'swap', desc: 'Base64, Base64URL, URL, HTML, hex, JSON escaping',
+  id: 'encode', order: 32, name: 'Encode / Decode', group: 'Transform', icon: 'swap', desc: 'Base64, Base64URL, URL, HTML, hex, JSON escaping',
   keywords: 'base64 b64 url encode decode hex html entities escape unescape',
-  render(el) {
+  render(el, ctx) {
     const st = Object.assign({ codec: 'base64', dir: 'enc' }, DevHub.store.get('enc-opts', {}));
     el.innerHTML = `<div class="row" style="margin-bottom:14px">
         <div class="seg" id="ed-codec">${Object.entries(CODECS).map(([k, c]) => `<button data-v="${k}">${c.name}</button>`).join('')}</div>
@@ -44,6 +44,10 @@ DevHub.register({
     inp.addEventListener('input', run);
     $('#ed-swap', el).addEventListener('click', () => { inp.value = out.value; st.dir = st.dir === 'enc' ? 'dec' : 'enc'; run(); });
     $('#ed-clear', el).addEventListener('click', () => { inp.value = ''; run(); inp.focus(); });
+    if (ctx.input != null) { // came from paste detection: guess the codec and decode
+      const v = ctx.input.trim(); inp.value = v; st.dir = 'dec';
+      st.codec = /%[0-9a-f]{2}/i.test(v) ? 'url' : /^(0x)?([0-9a-f]{2}[\s:]?)+$/i.test(v) ? 'hex' : /&[#\w]+;/.test(v) ? 'html' : /[-_]/.test(v) && !/[+/]/.test(v) ? 'base64url' : 'base64';
+    }
     run(); inp.focus();
   }
 });

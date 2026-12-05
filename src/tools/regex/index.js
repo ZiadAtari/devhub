@@ -1,0 +1,153 @@
+/* =============================================================================
+   REGEX TESTER: live matches and groups, replace preview, a plain-English
+   explanation of the pattern, a library of common patterns, and code to copy.
+   ============================================================================= */
+import DevHub from '../../core/hub.js';
+import './regex.css';
+
+const { $, esc, icon, store } = DevHub;
+let mem = null;
+
+const LIB = [
+  ['Email (practical)', '[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+', 'gi'],
+  ['URL', 'https?:\\/\\/[^\\s/$.?#][^\\s]*', 'gi'],
+  ['IPv4 address', '\\b(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\b', 'g'],
+  ['UUID', '\\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\b', 'gi'],
+  ['ISO 8601 date-time', '\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?', 'g'],
+  ['Semantic version', '\\bv?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-([\\w.-]+))?(?:\\+([\\w.-]+))?\\b', 'g'],
+  ['Hex colour', '#(?:[0-9a-fA-F]{3,4}){1,2}\\b', 'g'],
+  ['JWT', 'eyJ[\\w-]+\\.eyJ[\\w-]+\\.[\\w-]*', 'g'],
+  ['Phone (E.164)', '\\+[1-9]\\d{6,14}', 'g'],
+  ['Slug', '^[a-z0-9]+(?:-[a-z0-9]+)*$', 'gm'],
+  ['Strong password (8+, upper, lower, digit, symbol)', '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^\\w\\s]).{8,}$', 'gm'],
+  ['Log level + message', '^(?<time>\\S+\\s\\S+)\\s+(?<level>INFO|WARN|ERROR|DEBUG)\\s+(?<msg>.*)$', 'gm'],
+  ['Key=value pairs', '(?<key>\\w+)=(?<value>"[^"]*"|\\S+)', 'g'],
+  ['Duplicate words', '\\b(\\w+)\\s+\\1\\b', 'gi'],
+  ['Trailing whitespace', '[ \\t]+$', 'gm'],
+  ['Blank lines', '^\\s*$\\n', 'gm'],
+  ['HTML tag', '<\\/?([a-zA-Z][\\w-]*)\\b[^>]*>', 'g'],
+  ['Quoted string', '"(?:[^"\\\\]|\\\\.)*"', 'g'],
+  ['Number (int/float/exp)', '-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?', 'g'],
+  ['File path + line (stack frames)', '(?<file>[\\w./\\\\-]+\\.\\w+):(?<line>\\d+)(?::(?<col>\\d+))?', 'g'],
+];
+const SAMPLE = `2026-12-05 10:14:22 INFO  Server listening on http://localhost:3000
+2026-12-05 10:14:25 WARN  Slow query (812 ms) user=alice@example.com id=7f3c2a10-4b1d-4e8a-9c2f-1a2b3c4d5e6f
+2026-12-05 10:14:31 ERROR Request failed status=502 path="/api/orders" ip=10.0.3.17 version=v2.4.1`;
+
+// Plain-English explanation of a JS regex, token by token.
+function explain(src) {
+  const out = []; let i = 0;
+  const Q = q => q === '*' ? 'zero or more' : q === '+' ? 'one or more' : q === '?' ? 'optional' : (m => m ? (m[2] === undefined ? `exactly ${m[1]}` : m[2] === '' ? `${m[1]} or more` : `${m[1]} to ${m[2]}`) : q)(/^\{(\d+)(?:,(\d*))?\}$/.exec(q));
+  const ESC = { d: 'a digit', D: 'a non-digit', w: 'a word character (letter, digit, _)', W: 'a non-word character', s: 'whitespace', S: 'non-whitespace', b: 'a word boundary', B: 'not a word boundary', n: 'newline', r: 'carriage return', t: 'tab', '0': 'NUL' };
+  while (i < src.length) {
+    let tok = '', desc = '', c = src[i];
+    if (c === '\\') {
+      const n = src[i + 1];
+      if (/[1-9]/.test(n)) { const m = /^\\(\d+)/.exec(src.slice(i)); tok = m[0]; desc = `the same text as group ${m[1]}`; }
+      else if (n === 'k') { const m = /^\\k<(\w+)>/.exec(src.slice(i)); tok = m ? m[0] : '\\k'; desc = m ? `the same text as group "${m[1]}"` : 'named backreference'; }
+      else if (n === 'u' || n === 'x') { const m = /^\\(u\{[0-9a-f]+\}|u[0-9a-f]{4}|x[0-9a-f]{2})/i.exec(src.slice(i)); tok = m ? m[0] : src.slice(i, i + 2); desc = 'the character ' + tok; }
+      else if (n === 'p' || n === 'P') { const m = /^\\[pP]\{[^}]+\}/.exec(src.slice(i)); tok = m ? m[0] : src.slice(i, i + 2); desc = (n === 'P' ? 'not ' : '') + 'a Unicode ' + tok.slice(3, -1) + ' character'; }
+      else { tok = src.slice(i, i + 2); desc = ESC[n] || `a literal "${n}"`; }
+    } else if (c === '[') {
+      let j = i + 1; if (src[j] === '^') j++; if (src[j] === ']') j++;
+      while (j < src.length && src[j] !== ']') { if (src[j] === '\\') j++; j++; }
+      tok = src.slice(i, j + 1); desc = (tok[1] === '^' ? 'any character except ' : 'one of ') + tok.slice(tok[1] === '^' ? 2 : 1, -1);
+    } else if (c === '(') {
+      const m = /^\((\?(:|=|!|<=|<!|<(\w+)>))?/.exec(src.slice(i)); tok = m[0];
+      desc = !m[1] ? 'start of a capturing group' : m[2] === ':' ? 'start of a non-capturing group' : m[2] === '=' ? 'followed by (lookahead):' : m[2] === '!' ? 'NOT followed by:' : m[2] === '<=' ? 'preceded by (lookbehind):' : m[2] === '<!' ? 'NOT preceded by:' : `start of group "${m[3]}"`;
+    } else if (c === ')') { tok = ')'; desc = 'end of group'; }
+    else if (c === '|') { tok = '|'; desc = 'OR'; }
+    else if (c === '^') { tok = '^'; desc = 'start of the line/string'; }
+    else if (c === '$') { tok = '$'; desc = 'end of the line/string'; }
+    else if (c === '.') { tok = '.'; desc = 'any character (except newline unless the s flag is on)'; }
+    else { const m = /^[^\\[\]().|^$*+?{}]+/.exec(src.slice(i)); tok = m ? m[0] : c; desc = m ? `the text "${tok}"` : `"${c}"`; }
+    i += tok.length || 1;
+    const q = /^(\*|\+|\?|\{\d+(?:,\d*)?\})(\?|\+)?/.exec(src.slice(i));
+    if (q) { i += q[0].length; desc += ` — ${Q(q[1])}${q[2] === '?' ? ' (as few as possible)' : ''}`; tok += q[0]; }
+    out.push([tok, desc]);
+  }
+  return out;
+}
+function codeFor(lang, src, flags, repl) {
+  const g = flags.includes('g');
+  const pyFlags = [flags.includes('i') && 're.IGNORECASE', flags.includes('m') && 're.MULTILINE', flags.includes('s') && 're.DOTALL'].filter(Boolean).join(' | ');
+  const javaFlags = [flags.includes('i') && 'Pattern.CASE_INSENSITIVE', flags.includes('m') && 'Pattern.MULTILINE', flags.includes('s') && 'Pattern.DOTALL'].filter(Boolean).join(' | ');
+  const csFlags = [flags.includes('i') && 'RegexOptions.IgnoreCase', flags.includes('m') && 'RegexOptions.Multiline', flags.includes('s') && 'RegexOptions.Singleline'].filter(Boolean).join(' | ');
+  const jstr = s => JSON.stringify(s);
+  const pySrc = src.replace(/\(\?<(\w+)>/g, '(?P<$1>');
+  if (lang === 'js') return `const re = /${src.replace(/\//g, '\\/')}/${flags};\n${g ? `for (const m of text.matchAll(re)) {\n  console.log(m[0], m.index, m.groups);\n}` : `const m = text.match(re);`}${repl != null ? `\nconst result = text.replace(re, ${jstr(repl)});` : ''}`;
+  if (lang === 'py') return `import re\n\npattern = re.compile(r${pySrc.includes('"') ? "'" + pySrc + "'" : '"' + pySrc + '"'}${pyFlags ? ', ' + pyFlags : ''})\nfor m in pattern.finditer(text):\n    print(m.group(0), m.start(), m.groupdict())${repl != null ? `\nresult = pattern.sub(${jstr(repl.replace(/\$(\d)/g, '\\$1').replace(/\$<(\w+)>/g, '\\g<$1>'))}, text)` : ''}`;
+  if (lang === 'java') return `Pattern p = Pattern.compile(${jstr(src)}${javaFlags ? ', ' + javaFlags : ''});\nMatcher m = p.matcher(text);\nwhile (m.find()) {\n    System.out.println(m.group() + " at " + m.start());\n}${repl != null ? `\nString result = p.matcher(text).replaceAll(${jstr(repl.replace(/\$<(\w+)>/g, '${$1}'))});` : ''}`;
+  if (lang === 'cs') return `var re = new Regex(@"${src.replace(/"/g, '""')}"${csFlags ? ', ' + csFlags : ''});\nforeach (Match m in re.Matches(text))\n{\n    Console.WriteLine($"{m.Value} at {m.Index}");\n}${repl != null ? `\nvar result = re.Replace(text, ${jstr(repl.replace(/\$<(\w+)>/g, '${$1}'))});` : ''}`;
+  if (lang === 'go') return `re := regexp.MustCompile(\`${(flags.match(/[ims]/g) || []).length ? '(?' + (flags.match(/[ims]/g) || []).join('') + ')' : ''}${src.replace(/\(\?<(\w+)>/g, '(?P<$1>')}\`)\nfor _, m := range re.FindAllStringSubmatchIndex(text, -1) {\n\tfmt.Println(text[m[0]:m[1]], m[0])\n}${repl != null ? `\nresult := re.ReplaceAllString(text, ${jstr(repl.replace(/\$(\d)/g, '${$1}').replace(/\$<(\w+)>/g, '${$1}'))})` : ''}\n// Note: Go's RE2 has no lookarounds or backreferences.`;
+  return '';
+}
+
+DevHub.register({
+  id: 'regex', order: 24, name: 'Regex tester', group: 'Debug', icon: 'regex',
+  desc: 'Live matches, groups, replace, plain-English explanation and code',
+  keywords: 'regex regexp regular expression pattern match test replace groups capture',
+  render(el, ctx) {
+    mem = mem || store.get('regex-last', { src: '(?<level>INFO|WARN|ERROR)\\s+(?<msg>.*)', flags: 'gm', text: SAMPLE, repl: '', useRepl: false });
+    if (ctx.input != null) mem.text = ctx.input;
+    let lang = store.get('regex-lang', 'js');
+    el.innerHTML = `<div class="panel" style="padding:14px 16px">
+        <div class="rx-pat"><span class="rx-sl">/</span><input class="input mono" id="rx-src" spellcheck="false" placeholder="pattern"><span class="rx-sl">/</span>
+          <div class="rx-flags" id="rx-flags">${['g', 'i', 'm', 's', 'u', 'y'].map(f => `<button data-f="${f}" title="${{ g: 'global: all matches', i: 'ignore case', m: 'multiline: ^ and $ match at line breaks', s: 'dotAll: . matches newlines', u: 'unicode', y: 'sticky' }[f]}">${f}</button>`).join('')}</div>
+          <div class="menu-wrap"><button class="btn" id="rx-lib-b">${icon('book', 14)} Library</button><div class="menu" id="rx-lib" hidden style="max-height:60vh;overflow:auto;width:340px">${LIB.map((l, i) => `<button data-lib="${i}"><span>${esc(l[0])}</span></button>`).join('')}</div></div></div>
+        <div id="rx-err"></div></div>
+      <div class="split">
+        <div><div class="field-row"><label>Test text</label><span class="faint" id="rx-count" style="font-size:12.5px"></span></div>
+          <div class="rx-ed"><div class="rx-hl mono" id="rx-hl" aria-hidden="true"></div><textarea class="input mono" id="rx-text" spellcheck="false"></textarea></div>
+          <div class="field-row" style="margin-top:14px"><label class="check" style="text-transform:none;letter-spacing:0;font-size:13px;color:var(--text)"><input type="checkbox" id="rx-userepl"> Replace with</label></div>
+          <input class="input mono" id="rx-repl" style="width:100%" placeholder="$1, $<name>, $& (whole match)" spellcheck="false">
+          <div id="rx-replout"></div></div>
+        <div><div class="panel" style="padding:12px 14px"><div class="panel-head" style="margin-bottom:6px"><h3>Matches</h3></div><div id="rx-matches" class="rx-matches"></div></div>
+          <div class="panel" style="padding:12px 14px"><div class="panel-head" style="margin-bottom:6px"><h3>Explanation</h3></div><div id="rx-exp" class="rx-exp"></div></div>
+          <div class="panel" style="padding:12px 14px"><div class="panel-head" style="margin-bottom:8px"><h3>Code</h3><div class="spacer"></div><div class="seg" id="rx-lang">${[['js', 'JS'], ['py', 'Python'], ['java', 'Java'], ['cs', 'C#'], ['go', 'Go']].map(([k, n]) => `<button data-v="${k}">${n}</button>`).join('')}</div><button class="btn sm ghost icon" data-copy="#rx-code" title="Copy">${icon('copy', 14)}</button></div><pre class="code-out" id="rx-code" style="min-height:0"></pre></div></div></div>`;
+    const src = $('#rx-src', el), text = $('#rx-text', el), hl = $('#rx-hl', el), repl = $('#rx-repl', el), userepl = $('#rx-userepl', el);
+    src.value = mem.src; text.value = mem.text; repl.value = mem.repl; userepl.checked = mem.useRepl;
+    function run() {
+      Object.assign(mem, { src: src.value, text: text.value, repl: repl.value, useRepl: userepl.checked });
+      store.set('regex-last', { src: mem.src, flags: mem.flags, repl: mem.repl, useRepl: mem.useRepl, text: mem.text.length < 4000 ? mem.text : '' });
+      [...$('#rx-flags', el).children].forEach(b => b.classList.toggle('on', mem.flags.includes(b.dataset.f)));
+      [...$('#rx-lang', el).children].forEach(b => b.classList.toggle('on', b.dataset.v === lang));
+      $('#rx-err', el).innerHTML = ''; repl.disabled = !userepl.checked;
+      let re;
+      try { re = new RegExp(src.value, mem.flags.includes('d') ? mem.flags : mem.flags); }
+      catch (e) { $('#rx-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; hl.innerHTML = esc(text.value) + '\n'; $('#rx-matches', el).innerHTML = ''; $('#rx-count', el).textContent = ''; return; }
+      if (/\((?:[^()]*[+*])\)[+*]|\(\.\*\)\+|(\.\*){2,}/.test(src.value)) $('#rx-err', el).innerHTML = `<div class="msg warn">${icon('alert', 13)} Nested quantifiers like <code>(a+)+</code> can backtrack catastrophically on long input (ReDoS).</div>`;
+      const s = text.value, ms = [];
+      if (src.value) {
+        const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+        let m, n = 0, t0 = performance.now();
+        while ((m = g.exec(s)) && n < 5000) { ms.push(m); n++; if (m[0] === '' ) g.lastIndex++; if (!re.flags.includes('g')) break; if (performance.now() - t0 > 400) { $('#rx-err', el).innerHTML = `<div class="msg warn">Stopped after 400 ms: the pattern is very slow on this text.</div>`; break; } }
+      }
+      $('#rx-count', el).textContent = src.value ? `${ms.length}${ms.length >= 5000 ? '+' : ''} match${ms.length === 1 ? '' : 'es'}` : '';
+      // highlight
+      let h = '', at = 0;
+      ms.forEach((m, i) => { h += esc(s.slice(at, m.index)) + `<mark class="m${i % 2}">${esc(m[0]) || '<i class="rx-empty"></i>'}</mark>`; at = m.index + m[0].length; });
+      hl.innerHTML = h + esc(s.slice(at)) + '\n';
+      // matches table
+      $('#rx-matches', el).innerHTML = !src.value ? '<span class="faint">Type a pattern.</span>' : !ms.length ? '<span class="muted">No matches.</span>' : ms.slice(0, 200).map((m, i) => `<div class="rx-m"><div><span class="faint">#${i + 1}</span> <code>${esc(m[0]) || '<i>empty</i>'}</code> <span class="faint">at ${m.index}</span></div>${m.length > 1 ? `<div class="rx-groups">${m.slice(1).map((g, j) => { const name = m.groups ? Object.keys(m.groups).find(k => m.groups[k] === g && g !== undefined) : null; return `<span><b>${name ? esc(name) : j + 1}</b> ${g === undefined ? '<i class="faint">unmatched</i>' : `<code>${esc(g)}</code>`}</span>`; }).join('')}</div>` : ''}</div>`).join('') + (ms.length > 200 ? `<div class="faint">…and ${ms.length - 200} more</div>` : '');
+      $('#rx-exp', el).innerHTML = src.value ? explain(src.value).map(([t, d]) => `<div><code>${esc(t)}</code><span>${esc(d)}</span></div>`).join('') : '';
+      $('#rx-replout', el).innerHTML = userepl.checked && src.value ? `<div class="lbl" style="margin-top:12px">Result</div><div class="out" id="rx-res" style="white-space:pre-wrap;max-height:240px;overflow:auto">${esc(s.replace(re, repl.value))}</div><div class="row" style="margin-top:6px"><button class="btn sm" data-copy="#rx-res">${icon('copy', 13)} Copy result</button></div>` : '';
+      $('#rx-code', el).textContent = src.value ? codeFor(lang, src.value, mem.flags, userepl.checked ? repl.value : null) : '';
+      sync();
+    }
+    const sync = () => { hl.scrollTop = text.scrollTop; hl.style.height = text.offsetHeight + 'px'; };
+    text.addEventListener('scroll', sync);
+    new ResizeObserver(sync).observe(text);
+    $('#rx-flags', el).onclick = e => { const b = e.target.closest('button'); if (!b) return; const f = b.dataset.f; mem.flags = mem.flags.includes(f) ? mem.flags.replace(f, '') : mem.flags + f; run(); };
+    $('#rx-lang', el).onclick = e => { const b = e.target.closest('button'); if (!b) return; lang = b.dataset.v; store.set('regex-lang', lang); run(); };
+    const lib = $('#rx-lib', el);
+    $('#rx-lib-b', el).onclick = e => { e.stopPropagation(); lib.hidden = !lib.hidden; };
+    lib.onclick = e => { const b = e.target.closest('[data-lib]'); if (!b) return; const l = LIB[+b.dataset.lib]; src.value = l[1]; mem.flags = l[2]; lib.hidden = true; run(); };
+    const close = e => { if (!e.target.closest('.menu-wrap')) lib.hidden = true; };
+    document.addEventListener('click', close);
+    const deb = DevHub.debounce(run, 80);
+    src.oninput = deb; text.oninput = deb; repl.oninput = deb; userepl.onchange = run;
+    run(); src.focus();
+    return () => document.removeEventListener('click', close);
+  }
+});

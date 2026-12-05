@@ -58,9 +58,9 @@ function locate(e, text) {
   return { msg, pos, line: before.split('\n').length, col: pos - before.lastIndexOf('\n') };
 }
 DevHub.register({
-  id: 'json', order: 50, name: 'JSON', group: 'Transform', icon: 'braces', desc: 'Format, minify, validate and sort JSON',
+  id: 'json', order: 30, name: 'JSON', group: 'Transform', icon: 'braces', desc: 'Format, minify, validate and sort JSON',
   keywords: 'json format pretty print beautify minify validate lint sort',
-  render(el) {
+  render(el, ctx) {
     let indent = DevHub.store.get('json-indent', 2);
     el.innerHTML = `<div class="row" style="margin-bottom:12px">
         <button class="btn primary" data-act="format">Format</button><button class="btn" data-act="minify">Minify</button><button class="btn" data-act="sort">Sort keys</button>
@@ -100,6 +100,7 @@ DevHub.register({
       if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); const s = ed.selectionStart; ed.setRangeText(indent === 'tab' ? '\t' : ' '.repeat(+indent), s, ed.selectionEnd, 'end'); }
     });
     ed.addEventListener('paste', () => setTimeout(() => { if (status()) act('format'); }, 0));
+    if (ctx.input != null) { ed.value = ctx.input; if (status()) act('format'); }
     status(); ed.focus();
   }
 });

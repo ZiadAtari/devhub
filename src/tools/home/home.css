@@ -20,3 +20,13 @@
 .privacy{display:flex;gap:10px;align-items:flex-start;margin-top:24px;padding:12px 14px;border-radius:10px;background:var(--ok-weak);font-size:13px;color:var(--text)}
 .privacy .ic{color:var(--ok);margin-top:1px}
 
+.hsmart{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:22px;transition:border-color .12s}
+.hsmart:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-weak)}
+.hsmart-in{display:flex;gap:10px;align-items:flex-start}
+.hsmart-in .ic{color:var(--accent2);margin-top:3px}
+.hsmart textarea{flex:1;border:0;background:none;outline:none;resize:none;font:13.5px/1.5 var(--mono);color:var(--text);min-height:22px}
+.hsmart textarea::placeholder{font-family:var(--sans);color:var(--faint)}
+.hsmart-out{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.hsmart-out:not(:empty){margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
+.tool-group{margin-bottom:16px}
+.tool-group-name{font-size:12.5px;font-weight:600;color:var(--muted);margin:0 0 8px 2px}
