@@ -2,3 +2,6 @@ node_modules/
 dist/
 *.local
 .DS_Store
+
+# Old single-file prototype, kept locally for reference
+Prototype/
