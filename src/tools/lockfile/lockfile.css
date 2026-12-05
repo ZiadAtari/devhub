@@ -1,0 +1,12 @@
+.lk-list{display:flex;gap:6px;flex-wrap:wrap}
+.lk-list .chip,.lk-chain .chip{font-family:var(--mono);font-weight:500}
+.lk-why{padding:12px 0;border-bottom:1px solid var(--border)}
+.lk-why:last-child{border-bottom:0}
+.lk-why-h{font:600 14px var(--mono);margin-bottom:8px}
+.lk-direct{display:flex;align-items:center;gap:6px;color:var(--ok);font-size:13px;margin-bottom:6px}
+.lk-chain{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.lk-tree{font-size:13px;padding:10px 12px;max-height:70vh;overflow:auto}
+.lk-node{display:flex;align-items:center;gap:6px;padding:2px 0;white-space:nowrap}
+.lk-tog{width:18px;height:18px;border-radius:5px;border:1px solid var(--border2);background:var(--panel2);color:var(--muted);font:600 12px/1 var(--mono);cursor:pointer;padding:0;flex:none}
+.lk-tog:hover{color:var(--text);border-color:var(--accent)}
+.lk-tog.none{border:0;background:none;cursor:default}
