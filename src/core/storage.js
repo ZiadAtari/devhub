@@ -1,0 +1,187 @@
+/* =============================================================================
+   STORAGE
+   - store:    small per-browser settings (theme, last tool, tool options).
+               Kept in localStorage only. Never written to the data file.
+   - data:     your real data (tasks, and anything a tool saves with
+               DevHub.data.set). Kept in localStorage AND, when linked, mirrored
+               to a .json file you choose, so it survives cleared browser data.
+   - dataFile: the link to that .json file (File System Access API, Chrome/Edge).
+               The file handle is remembered in IndexedDB.
+   ============================================================================= */
+import { toast } from './ui.js';
+import { VERSION } from './version.js';
+
+/* ---- persistent settings (namespaced localStorage) ---- */
+export const store = {
+  ns: 'devhub:',
+  get(k, d) { try { const v = localStorage.getItem(this.ns + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(this.ns + k, JSON.stringify(v)); return true; } catch (e) { toast('Could not write to browser storage', 'error'); return false; } },
+  del(k) { try { localStorage.removeItem(this.ns + k); } catch (e) {} }
+};
+
+
+/* ---- tiny IndexedDB key/value (used to remember a linked data file) ---- */
+export const idb = {
+  open() { return new Promise((res, rej) => { const r = indexedDB.open('devhub', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async get(k) { const db = await this.open(); return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
+  async set(k, v) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); },
+  async del(k) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete(k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
+};
+
+/* ---- data file format ----
+   { app: 'devhub', format: 2, appVersion, savedAt, exportedAt, data: { tasks: {...}, <key>: ... } }
+   Older task-only files ({ app, version: 1, tasks: [...] }) are read as { data: { tasks: file } }. */
+export function parseDataFile(text) {
+  if (!text || !text.trim()) return null; // brand-new empty file
+  let obj;
+  try { obj = JSON.parse(text); } catch (e) { throw new Error('That file is not valid JSON'); }
+  if (obj && obj.format === 2 && obj.data && typeof obj.data === 'object') return { savedAt: +obj.savedAt || 0, items: obj.data };
+  if (obj && Array.isArray(obj.tasks)) return { savedAt: +obj.savedAt || 0, items: { tasks: obj } };
+  throw new Error('That file is not a DevHub data file');
+}
+
+const DATA_KEY = 'data';
+export const data = {
+  doc: { savedAt: 0, items: {} },
+  subs: new Map(),
+  load() {
+    let d = store.get(DATA_KEY, null);
+    if (!d) { // migrate from the single-file prototype, which kept tasks under devhub:tasks
+      const legacy = store.get('tasks', null);
+      if (legacy && Array.isArray(legacy.tasks)) { d = { savedAt: legacy.savedAt || 0, items: { tasks: legacy } }; store.set(DATA_KEY, d); }
+    }
+    this.doc = d && d.items ? d : { savedAt: 0, items: {} };
+  },
+  get(key, fallback) { return Object.prototype.hasOwnProperty.call(this.doc.items, key) ? this.doc.items[key] : fallback; },
+  set(key, value) {
+    this.doc.items[key] = value; this.doc.savedAt = Date.now();
+    store.set(DATA_KEY, this.doc);
+    dataFile.queueWrite();
+    this.emit([key], false);
+  },
+  isEmpty() { return !Object.keys(this.doc.items).length; },
+  // Replace everything (merge = keep keys the incoming doc doesn't have). Tools are told it came from outside.
+  replace(incoming, merge) {
+    const old = Object.keys(this.doc.items);
+    this.doc = { savedAt: incoming.savedAt || Date.now(), items: merge ? Object.assign({}, this.doc.items, incoming.items) : Object.assign({}, incoming.items) };
+    store.set(DATA_KEY, this.doc);
+    this.emit([...new Set(old.concat(Object.keys(this.doc.items)))], true);
+  },
+  touch() { this.doc.savedAt = Date.now(); store.set(DATA_KEY, this.doc); dataFile.queueWrite(); },
+  // fn({ external }) runs after `key` changes. external = true when the change came from the file, an import or another tab.
+  on(key, fn) { if (!this.subs.has(key)) this.subs.set(key, new Set()); this.subs.get(key).add(fn); return () => this.subs.get(key).delete(fn); },
+  emit(keys, external) {
+    keys.concat('*').forEach(k => (this.subs.get(k) || []).forEach(fn => { try { fn({ key: k, external }); } catch (e) { console.error(e); } }));
+  },
+  serialize() {
+    return JSON.stringify({ app: 'devhub', format: 2, appVersion: VERSION, savedAt: this.doc.savedAt, exportedAt: new Date().toISOString(), data: this.doc.items }, null, 2);
+  },
+};
+
+/* ---- mirror every change into a .json file (Chrome / Edge) ---- */
+const PICK = { types: [{ description: 'DevHub data', accept: { 'application/json': ['.json'] } }] };
+export const dataFile = {
+  supported: typeof window.showSaveFilePicker === 'function' && typeof window.showOpenFilePicker === 'function',
+  handle: null, status: 'none', name: '', timer: null, lastError: '', listeners: new Set(),
+  // status: none | linked | needs-permission | error
+  onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); },
+  changed() { this.listeners.forEach(f => { try { f(); } catch (e) { console.error(e); } }); },
+  set(h, status) { this.handle = h; this.name = h ? h.name : ''; this.status = status; this.changed(); },
+
+  async init() {
+    if (!this.supported) return;
+    try {
+      const h = await idb.get('dataFile');
+      if (!h) return;
+      const p = await h.queryPermission({ mode: 'readwrite' });
+      this.set(h, p === 'granted' ? 'linked' : 'needs-permission');
+      if (this.status === 'linked') await this.sync(false);
+    } catch (e) { console.warn(e); }
+    // Pick up edits made elsewhere (another PC via OneDrive, another browser) when you come back to the tab,
+    // and flush pending writes when you leave it.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') { if (this.status === 'linked') this.sync(true); }
+      else this.flush();
+    });
+    window.addEventListener('pagehide', () => this.flush());
+  },
+  // Create a new file and start saving to it.
+  async link() {
+    try {
+      const h = await showSaveFilePicker(Object.assign({ suggestedName: 'devhub-data.json' }, PICK));
+      await idb.set('dataFile', h);
+      this.set(h, 'linked');
+      await this.write(); toast('Saving every change to ' + h.name);
+    } catch (e) { if (e.name !== 'AbortError') toast('Could not link file: ' + e.message, 'error'); }
+  },
+  // Open a file you already have (e.g. after browser data was cleared, or on a second PC).
+  async openExisting() {
+    try {
+      const [h] = await showOpenFilePicker(PICK);
+      const incoming = parseDataFile(await (await h.getFile()).text());
+      const p = await h.requestPermission({ mode: 'readwrite' });
+      if (p !== 'granted') throw new Error('Write permission was not granted');
+      if (incoming && !data.isEmpty() && JSON.stringify(incoming.items) !== JSON.stringify(data.doc.items)
+        && !confirm(`Replace the data in this browser with the data in ${h.name}?\n\nTip: use "Export backup" first if you're unsure.`)) return;
+      await idb.set('dataFile', h);
+      this.set(h, 'linked');
+      if (incoming) data.replace(incoming); else await this.write();
+      toast('Loaded and linked ' + h.name);
+    } catch (e) { if (e.name !== 'AbortError') toast(e.message, 'error'); }
+  },
+  // Browsers ask again for write access after a restart; this needs a click.
+  async reconnect() {
+    if (!this.handle) return;
+    try {
+      const p = await this.handle.requestPermission({ mode: 'readwrite' });
+      if (p !== 'granted') return toast('Permission not granted', 'error');
+      this.set(this.handle, 'linked'); await this.sync(true);
+    } catch (e) { this.lastError = e.message; this.set(this.handle, 'error'); toast('Could not open ' + this.name + ': ' + e.message, 'error'); }
+  },
+  // The newer side wins: load the file if it was saved later than this browser's copy, otherwise write ours.
+  async sync(announce) {
+    if (!this.handle) return;
+    let incoming;
+    try { incoming = parseDataFile(await (await this.handle.getFile()).text()); }
+    catch (e) {
+      if (e.name === 'NotFoundError') { this.lastError = 'The file was moved or deleted'; this.set(this.handle, 'error'); return; }
+      if (e.name === 'NotAllowedError') { this.set(this.handle, 'needs-permission'); return; }
+      console.warn(e); incoming = null; // unreadable content: our copy overwrites it below
+    }
+    if (incoming && incoming.savedAt > (data.doc.savedAt || 0)) {
+      data.replace(incoming);
+      if (announce) toast('Loaded newer data from ' + this.name);
+    } else if (!incoming || incoming.savedAt < (data.doc.savedAt || 0)) await this.write();
+  },
+  async unlink() {
+    clearTimeout(this.timer); this.timer = null;
+    try { await idb.del('dataFile'); } catch (e) {}
+    this.set(null, 'none'); toast('File unlinked. Data stays in this browser.');
+  },
+  queueWrite() { if (this.status !== 'linked') return; clearTimeout(this.timer); this.timer = setTimeout(() => this.write(), 350); },
+  flush() { if (this.timer) { clearTimeout(this.timer); this.write(); } },
+  async write() {
+    this.timer = null;
+    if (!this.handle) return;
+    try {
+      const w = await this.handle.createWritable(); await w.write(data.serialize()); await w.close();
+      if (this.status !== 'linked') this.set(this.handle, 'linked');
+    } catch (e) {
+      console.warn(e); this.lastError = e.message;
+      this.set(this.handle, e.name === 'NotAllowedError' ? 'needs-permission' : 'error');
+    }
+  },
+};
+
+// Keep tabs in sync when DevHub is open twice in the same browser.
+window.addEventListener('storage', e => {
+  if (e.key !== store.ns + DATA_KEY) return;
+  const keys = Object.keys(data.doc.items);
+  data.load();
+  data.emit([...new Set(keys.concat(Object.keys(data.doc.items)))], true);
+});
+
+// Ask the browser not to evict our storage under disk pressure (best effort; ignored where unsupported).
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
+
+data.load();

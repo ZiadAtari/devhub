@@ -1,0 +1,11 @@
+@media (max-width:900px){
+  #app{grid-template-columns:62px minmax(0,1fr)}
+  .brand span,.nav-label,.nav-item span,.nav-count,.jump span,.jump .kbd,.offline span{display:none}
+  .nav-item,.jump{justify-content:center}
+  .stats{grid-template-columns:1fr 1fr}
+  .io,.grid2,.checks{grid-template-columns:1fr}
+  .tk-fields{grid-template-columns:1fr 1fr}
+  #view{padding:16px}
+  #storage-status span span,#version{display:none}
+  .sidebar-foot2{justify-content:center}
+}

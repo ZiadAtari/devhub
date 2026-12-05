@@ -1,0 +1,19 @@
+{
+  "name": "devhub",
+  "version": "0.2.0",
+  "private": true,
+  "description": "An offline toolbox for everyday engineering work, built into one self-contained HTML file.",
+  "type": "module",
+  "repository": "https://github.com/ZiadAtari/devhub",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "new-tool": "node scripts/new-tool.mjs",
+    "test": "node scripts/smoke-test.mjs"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0",
+    "vite-plugin-singlefile": "^2.3.0"
+  }
+}

@@ -1,0 +1,13 @@
+/* ---------- added in the modular version: storage status, version, data dialog ---------- */
+.sidebar-foot2{display:flex;align-items:center;gap:6px;padding-top:8px;min-width:0}
+#storage-status{min-width:0}
+#storage-status .chip,#storage-status .btn{max-width:100%;overflow:hidden;white-space:nowrap}
+#version{font:11.5px var(--mono);color:var(--faint);background:none;border:0;padding:2px 4px;cursor:pointer;border-radius:5px}
+#version:hover{color:var(--muted);background:var(--hover)}
+.modal.data-dlg{width:min(560px,94vw)}
+.dlg{padding:18px 20px}
+.dlg-head{display:flex;align-items:center;margin-bottom:14px;font-size:15px}
+.dlg-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.dlg a{color:var(--accent)}
+.home-banner:empty{display:none}
+.home-banner{margin-bottom:6px}

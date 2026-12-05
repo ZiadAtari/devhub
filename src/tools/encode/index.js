@@ -1,0 +1,49 @@
+/* =============================================================================
+   ENCODE / DECODE
+   ============================================================================= */
+import DevHub from '../../core/hub.js';
+
+const { $, esc, icon, utf8enc, toHex, fromHex, bytesToB64, b64ToBytes, b64url, bytesToText } = DevHub;
+const CODECS = {
+  base64: { name: 'Base64', enc: s => bytesToB64(utf8enc.encode(s)), dec: s => bytesToText(b64ToBytes(s)) },
+  base64url: { name: 'Base64URL', enc: s => b64url(bytesToB64(utf8enc.encode(s))), dec: s => bytesToText(b64ToBytes(s)) },
+  url: { name: 'URL', enc: s => encodeURIComponent(s), dec: s => { try { return decodeURIComponent(s.replace(/\+/g, ' ')); } catch (e) { throw new Error('Malformed URL encoding (a stray % sign?)'); } } },
+  html: { name: 'HTML entities', enc: s => esc(s), dec: s => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; } },
+  hex: { name: 'Hex', enc: s => toHex(utf8enc.encode(s)), dec: s => bytesToText(fromHex(s)) },
+  json: { name: 'JSON string', enc: s => JSON.stringify(s), dec: s => { const v = JSON.parse(/^\s*"/.test(s) ? s : '"' + s + '"'); if (typeof v !== 'string') throw new Error('Not a JSON string'); return v; } },
+};
+DevHub.register({
+  id: 'encode', order: 30, name: 'Encode / Decode', group: 'Transform', icon: 'swap', desc: 'Base64, Base64URL, URL, HTML, hex, JSON escaping',
+  keywords: 'base64 b64 url encode decode hex html entities escape unescape',
+  render(el) {
+    const st = Object.assign({ codec: 'base64', dir: 'enc' }, DevHub.store.get('enc-opts', {}));
+    el.innerHTML = `<div class="row" style="margin-bottom:14px">
+        <div class="seg" id="ed-codec">${Object.entries(CODECS).map(([k, c]) => `<button data-v="${k}">${c.name}</button>`).join('')}</div>
+        <div class="seg" id="ed-dir"><button data-v="enc">Encode</button><button data-v="dec">Decode</button></div>
+      </div>
+      <div class="io">
+        <div><div class="lbl" id="ed-in-l">Input</div><textarea class="input mono" id="ed-in" spellcheck="false" placeholder="Type or paste…"></textarea></div>
+        <div><div class="lbl" id="ed-out-l">Output</div><textarea class="input mono" id="ed-out" readonly spellcheck="false"></textarea></div>
+      </div>
+      <div id="ed-err"></div>
+      <div class="row" style="margin-top:12px"><button class="btn primary" data-copy="#ed-out">${icon('copy')} Copy output</button><button class="btn" id="ed-swap">${icon('swap')} Use output as input</button><button class="btn ghost" id="ed-clear">Clear</button><div class="spacer"></div><span class="faint" id="ed-len" style="font-size:12.5px"></span></div>`;
+    const inp = $('#ed-in', el), out = $('#ed-out', el);
+    function run() {
+      [...$('#ed-codec', el).children].forEach(b => b.classList.toggle('on', b.dataset.v === st.codec));
+      [...$('#ed-dir', el).children].forEach(b => b.classList.toggle('on', b.dataset.v === st.dir));
+      $('#ed-in-l', el).textContent = st.dir === 'enc' ? 'Plain text' : CODECS[st.codec].name;
+      $('#ed-out-l', el).textContent = st.dir === 'enc' ? CODECS[st.codec].name : 'Plain text';
+      DevHub.store.set('enc-opts', { codec: st.codec, dir: st.dir });
+      $('#ed-err', el).innerHTML = '';
+      if (!inp.value) { out.value = ''; $('#ed-len', el).textContent = ''; return; }
+      try { out.value = CODECS[st.codec][st.dir](inp.value); $('#ed-len', el).textContent = `${inp.value.length} → ${out.value.length} chars`; }
+      catch (e) { out.value = ''; $('#ed-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+    }
+    $('#ed-codec', el).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { st.codec = b.dataset.v; run(); } });
+    $('#ed-dir', el).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { st.dir = b.dataset.v; run(); } });
+    inp.addEventListener('input', run);
+    $('#ed-swap', el).addEventListener('click', () => { inp.value = out.value; st.dir = st.dir === 'enc' ? 'dec' : 'enc'; run(); });
+    $('#ed-clear', el).addEventListener('click', () => { inp.value = ''; run(); inp.focus(); });
+    run(); inp.focus();
+  }
+});

@@ -1,0 +1,144 @@
+/* =============================================================================
+   JWT: decode, verify (HS/RS/PS/ES), create HS tokens
+   ============================================================================= */
+import DevHub from '../../core/hub.js';
+
+const { $, esc, icon, utf8enc, bytesToB64, b64ToBytes, b64url, bytesToText, hlJSON, relTime } = DevHub;
+const HS = { HS256: 'SHA-256', HS384: 'SHA-384', HS512: 'SHA-512' };
+const ASYM = {
+  RS256: [{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, { name: 'RSASSA-PKCS1-v1_5' }],
+  RS384: [{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-384' }, { name: 'RSASSA-PKCS1-v1_5' }],
+  RS512: [{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-512' }, { name: 'RSASSA-PKCS1-v1_5' }],
+  PS256: [{ name: 'RSA-PSS', hash: 'SHA-256' }, { name: 'RSA-PSS', saltLength: 32 }],
+  PS384: [{ name: 'RSA-PSS', hash: 'SHA-384' }, { name: 'RSA-PSS', saltLength: 48 }],
+  PS512: [{ name: 'RSA-PSS', hash: 'SHA-512' }, { name: 'RSA-PSS', saltLength: 64 }],
+  ES256: [{ name: 'ECDSA', namedCurve: 'P-256' }, { name: 'ECDSA', hash: 'SHA-256' }],
+  ES384: [{ name: 'ECDSA', namedCurve: 'P-384' }, { name: 'ECDSA', hash: 'SHA-384' }],
+  ES512: [{ name: 'ECDSA', namedCurve: 'P-521' }, { name: 'ECDSA', hash: 'SHA-512' }],
+};
+const TIME_CLAIMS = { exp: 'Expires', iat: 'Issued at', nbf: 'Not before', auth_time: 'Authenticated' };
+const encPart = o => b64url(bytesToB64(utf8enc.encode(JSON.stringify(o))));
+const secretBytes = (s, isB64) => isB64 ? b64ToBytes(s.trim()) : utf8enc.encode(s);
+async function hmac(hash, key, data) {
+  if (!key.length) throw new Error('Enter a secret');
+  const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
+}
+async function importPub(text, alg, kid) {
+  const [imp] = ASYM[alg]; text = text.trim();
+  if (text.startsWith('{')) {
+    let jwk = JSON.parse(text);
+    if (Array.isArray(jwk.keys)) jwk = jwk.keys.find(k => kid && k.kid === kid) || jwk.keys.find(k => !k.alg || k.alg === alg) || jwk.keys[0];
+    if (!jwk) throw new Error('No key found in JWKS');
+    jwk = Object.assign({}, jwk); delete jwk.key_ops; delete jwk.use; delete jwk.alg;
+    return crypto.subtle.importKey('jwk', jwk, imp, false, ['verify']);
+  }
+  if (/BEGIN RSA PUBLIC KEY/.test(text)) throw new Error('PKCS#1 "RSA PUBLIC KEY" is not supported. Convert it first: openssl rsa -RSAPublicKey_in -in key.pem -pubout');
+  if (/BEGIN CERTIFICATE/.test(text)) throw new Error('That is a certificate. Extract the public key: openssl x509 -pubkey -noout -in cert.pem');
+  if (/PRIVATE KEY/.test(text)) throw new Error('That is a PRIVATE key. Paste the public key only.');
+  return crypto.subtle.importKey('spki', b64ToBytes(text.replace(/-----[^-]+-----/g, '')), imp, false, ['verify']);
+}
+
+DevHub.register({
+  id: 'jwt', order: 40, name: 'JWT', group: 'Inspect', icon: 'badge', desc: 'Decode, verify and create JSON Web Tokens',
+  keywords: 'jwt token bearer jws oauth claims decode verify sign',
+  render(el) {
+    el.innerHTML = `<div style="max-width:1100px">
+      <div class="panel"><div class="panel-head"><h3>Token</h3><div class="spacer"></div><span id="jw-status"></span></div>
+        <textarea class="input mono" id="jw-in" rows="4" style="width:100%" placeholder="Paste a JWT (with or without “Bearer ”)" spellcheck="false"></textarea>
+        <div id="jw-err"></div>
+        <div class="jwt-raw" id="jw-raw" style="margin-top:10px"></div></div>
+      <div id="jw-parts" hidden>
+        <div class="grid2">
+          <div class="panel"><div class="panel-head"><h3>Header</h3><div class="spacer"></div><button class="btn sm ghost" data-copy="#jw-h">${icon('copy', 14)}</button></div><pre class="code" id="jw-h"></pre></div>
+          <div class="panel"><div class="panel-head"><h3>Payload</h3><div class="spacer"></div><button class="btn sm ghost" data-copy="#jw-p">${icon('copy', 14)}</button></div><pre class="code" id="jw-p"></pre></div>
+        </div>
+        <div class="grid2">
+          <div class="panel"><div class="panel-head"><h3>Claims</h3></div><table class="claims" id="jw-claims"></table></div>
+          <div class="panel"><div class="panel-head"><h3>Verify signature</h3><div class="spacer"></div><span class="chip mono" id="jw-alg"></span></div>
+            <div id="jw-vbox"></div><div id="jw-vres"></div></div>
+        </div>
+      </div>
+      <details class="panel" id="jw-create"><summary style="cursor:pointer;font-weight:650">Create a test token (HS256 / HS384 / HS512)</summary>
+        <div class="grid2" style="margin-top:14px">
+          <div><div class="lbl">Header</div><textarea class="input mono" id="jc-h" rows="4" style="width:100%" spellcheck="false">{\n  "alg": "HS256",\n  "typ": "JWT"\n}</textarea></div>
+          <div><div class="lbl">Payload</div><textarea class="input mono" id="jc-p" rows="8" style="width:100%" spellcheck="false"></textarea>
+            <div class="row" style="margin-top:6px"><button class="btn sm" data-exp="3600">exp +1h</button><button class="btn sm" data-exp="86400">exp +1d</button><button class="btn sm" data-exp="-60">expired</button><button class="btn sm" id="jc-iat">iat = now</button></div></div>
+        </div>
+        <div class="row" style="margin-top:12px"><input class="input mono" id="jc-s" placeholder="Secret" style="flex:1" spellcheck="false"><label class="check"><input type="checkbox" id="jc-b64"> Secret is Base64</label><button class="btn primary" id="jc-go">Sign</button></div>
+        <div id="jc-err"></div>
+        <div class="out-row" style="margin-top:12px"><div class="out" id="jc-out"></div><button class="btn icon" data-copy="#jc-out" title="Copy">${icon('copy')}</button><button class="btn" id="jc-use">Decode it</button></div>
+      </details></div>`;
+    const inp = $('#jw-in', el);
+    let cur = null;
+    function decode() {
+      $('#jw-err', el).innerHTML = ''; $('#jw-raw', el).innerHTML = ''; $('#jw-status', el).innerHTML = ''; $('#jw-vres', el).innerHTML = '';
+      const raw = inp.value.trim().replace(/^bearer\s+/i, '').replace(/\s/g, '');
+      if (!raw) { $('#jw-parts', el).hidden = true; cur = null; return; }
+      const parts = raw.split('.');
+      try {
+        if (parts.length === 5) throw new Error('This looks like an encrypted JWE (5 parts). Only signed JWTs can be decoded without the key.');
+        if (parts.length !== 3) throw new Error(`A JWT has 3 dot-separated parts; this has ${parts.length}.`);
+        const header = JSON.parse(bytesToText(b64ToBytes(parts[0])));
+        let payload; const pt = bytesToText(b64ToBytes(parts[1]));
+        try { payload = JSON.parse(pt); } catch (e) { payload = pt; }
+        cur = { parts, header, payload };
+      } catch (e) { $('#jw-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $('#jw-parts', el).hidden = true; cur = null; return; }
+      $('#jw-raw', el).innerHTML = `<span class="jwt-h">${esc(parts[0])}</span>.<span class="jwt-p">${esc(parts[1])}</span>.<span class="jwt-s">${esc(parts[2])}</span>`;
+      $('#jw-h', el).innerHTML = hlJSON(cur.header);
+      $('#jw-p', el).innerHTML = typeof cur.payload === 'string' ? esc(cur.payload) : hlJSON(cur.payload);
+      $('#jw-parts', el).hidden = false;
+      // claims
+      const p = typeof cur.payload === 'object' && cur.payload ? cur.payload : {};
+      const now = Date.now() / 1000;
+      let rows = '';
+      Object.keys(TIME_CLAIMS).forEach(k => { if (typeof p[k] === 'number') rows += `<tr><td>${k}</td><td>${TIME_CLAIMS[k]}: <b>${esc(new Date(p[k] * 1000).toLocaleString())}</b><br><span class="muted">${esc(relTime(p[k] * 1000))} · ${esc(new Date(p[k] * 1000).toISOString())}</span></td></tr>`; });
+      ['iss', 'sub', 'aud', 'azp', 'scope', 'jti'].forEach(k => { if (p[k] != null) rows += `<tr><td>${k}</td><td class="mono" style="word-break:break-all">${esc(Array.isArray(p[k]) ? p[k].join(', ') : String(p[k]))}</td></tr>`; });
+      $('#jw-claims', el).innerHTML = rows || `<tr><td colspan="2" class="muted">No registered claims</td></tr>`;
+      let status;
+      if (typeof p.exp === 'number') status = p.exp < now ? `<span class="chip err">Expired ${esc(relTime(p.exp * 1000))}</span>` : `<span class="chip ok">Valid · expires ${esc(relTime(p.exp * 1000))}</span>`;
+      else status = `<span class="chip warn">No expiry</span>`;
+      if (typeof p.nbf === 'number' && p.nbf > now) status = `<span class="chip warn">Not valid yet (${esc(relTime(p.nbf * 1000))})</span>`;
+      $('#jw-status', el).innerHTML = status;
+      // verify box
+      const alg = cur.header.alg || '?';
+      $('#jw-alg', el).textContent = alg;
+      if (HS[alg]) $('#jw-vbox', el).innerHTML = `<div class="row"><input class="input mono" id="jv-s" placeholder="Shared secret" style="flex:1" spellcheck="false"><label class="check"><input type="checkbox" id="jv-b64"> Base64</label><button class="btn" id="jv-go">Verify</button></div>`;
+      else if (ASYM[alg]) $('#jw-vbox', el).innerHTML = `<textarea class="input mono" id="jv-k" rows="5" style="width:100%" placeholder="Public key: PEM (-----BEGIN PUBLIC KEY-----), JWK or JWKS JSON" spellcheck="false"></textarea><div class="row" style="margin-top:8px"><button class="btn" id="jv-go">Verify</button>${cur.header.kid ? `<span class="faint mono" style="font-size:12px">kid: ${esc(cur.header.kid)}</span>` : ''}</div>`;
+      else $('#jw-vbox', el).innerHTML = `<div class="muted">${alg === 'none' ? 'Unsigned token (alg: none). There is nothing to verify.' : 'Verification is not supported for ' + esc(alg) + '.'}</div>`;
+      const go = $('#jv-go', el); if (go) go.addEventListener('click', verify);
+    }
+    async function verify() {
+      const res = $('#jw-vres', el); res.innerHTML = '';
+      try {
+        if (!crypto.subtle) throw new Error('WebCrypto is unavailable in this browser context.');
+        const alg = cur.header.alg, data = utf8enc.encode(cur.parts[0] + '.' + cur.parts[1]), sig = b64ToBytes(cur.parts[2]);
+        let ok;
+        if (HS[alg]) { const mac = await hmac(HS[alg], secretBytes($('#jv-s', el).value, $('#jv-b64', el).checked), data); ok = b64url(bytesToB64(mac)) === b64url(bytesToB64(sig)); }
+        else { const txt = $('#jv-k', el).value; if (!txt.trim()) throw new Error('Paste a public key'); const key = await importPub(txt, alg, cur.header.kid); ok = await crypto.subtle.verify(ASYM[alg][1], key, sig, data); }
+        res.innerHTML = ok ? `<div class="msg ok">${icon('check', 14)} Signature verified</div>` : `<div class="msg err">Invalid signature: either this is the wrong key, or the token was changed after signing.</div>`;
+      } catch (e) { res.innerHTML = `<div class="msg err">${esc(e.message || String(e))}</div>`; }
+    }
+    // create
+    const now = () => Math.floor(Date.now() / 1000);
+    $('#jc-p', el).value = JSON.stringify({ sub: 'user-123', name: 'Test User', iat: now(), exp: now() + 3600 }, null, 2);
+    const editPayload = fn => { try { const p = JSON.parse($('#jc-p', el).value); fn(p); $('#jc-p', el).value = JSON.stringify(p, null, 2); } catch (e) { $('#jc-err', el).innerHTML = `<div class="msg err">Payload is not valid JSON</div>`; } };
+    $('#jw-create', el).addEventListener('click', e => { const b = e.target.closest('[data-exp]'); if (b) editPayload(p => { p.exp = now() + +b.dataset.exp; }); });
+    $('#jc-iat', el).addEventListener('click', () => editPayload(p => { p.iat = now(); }));
+    $('#jc-go', el).addEventListener('click', async () => {
+      $('#jc-err', el).innerHTML = '';
+      try {
+        let h, p;
+        try { h = JSON.parse($('#jc-h', el).value); } catch (e) { throw new Error('Header is not valid JSON'); }
+        try { p = JSON.parse($('#jc-p', el).value); } catch (e) { throw new Error('Payload is not valid JSON'); }
+        if (!HS[h.alg]) throw new Error('Only HS256, HS384 and HS512 can be signed here (set "alg" in the header).');
+        const input = encPart(h) + '.' + encPart(p);
+        const mac = await hmac(HS[h.alg], secretBytes($('#jc-s', el).value, $('#jc-b64', el).checked), utf8enc.encode(input));
+        $('#jc-out', el).textContent = input + '.' + b64url(bytesToB64(mac));
+      } catch (e) { $('#jc-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+    });
+    $('#jc-use', el).addEventListener('click', () => { const t = $('#jc-out', el).textContent; if (!t) return; inp.value = t; decode(); el.scrollTo ? el.scrollTo({ top: 0 }) : 0; $('#view').scrollTop = 0; });
+    inp.addEventListener('input', decode);
+    inp.focus();
+  }
+});
