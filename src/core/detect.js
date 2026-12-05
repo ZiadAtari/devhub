@@ -41,6 +41,24 @@ export function detect(input) {
   if (/^(<<<<<<<|=======|>>>>>>>) /m.test(s) && /^>>>>>>> /m.test(s)) add('cheats', 'a merge conflict', 'Git conflict help');
   if (/^(diff --git|--- a\/|\+\+\+ b\/|@@ -\d)/m.test(s)) add('diff', 'a patch', 'Open in Diff');
 
+  // Node.js files (before the generic JSON / YAML checks, so the specific tool comes first)
+  let obj = null;
+  if (/^[\[{]/.test(s)) { try { obj = JSON.parse(s); } catch (e) {} }
+  if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+    if (obj.lockfileVersion != null && (obj.packages || obj.dependencies)) add('lockfile', 'a package-lock.json', 'Inspect this lockfile');
+    else if (Array.isArray(obj.nodes) && obj.nodes[0] && obj.nodes[0].callFrame) add('profile', 'a CPU profile', 'Show the flame graph');
+    else if (obj.head && obj.head.callFrame) add('profile', 'a heap profile', 'Show the flame graph');
+    else if (obj.snapshot && obj.snapshot.meta) add('profile', 'a heap snapshot', 'Summarise this heap snapshot');
+    else if (obj.compilerOptions && typeof obj.compilerOptions === 'object') add('tsconfig', 'a tsconfig.json', 'Explain this tsconfig');
+    else if ((obj.name || obj.version) && (obj.dependencies || obj.devDependencies || obj.scripts || obj.main || obj.exports || obj.engines || obj.type)) { add('pkg', 'a package.json', 'Check this package.json'); if (obj.scripts) add('npm-scripts', 'a package.json', 'Explain its npm scripts'); }
+    else if (obj.scripts && typeof obj.scripts === 'object' && Object.keys(obj).length <= 2) add('npm-scripts', 'npm scripts', 'Explain these npm scripts');
+  }
+  if (!obj && /^\s*\{/.test(s) && /"compilerOptions"\s*:/.test(s)) add('tsconfig', 'a tsconfig.json', 'Explain this tsconfig');
+  if (!obj && /^\s*"scripts"\s*:\s*\{/.test(s)) add('npm-scripts', 'npm scripts', 'Explain these npm scripts');
+  if (/^# yarn lockfile v1/m.test(s) || /^__metadata:\s*$/m.test(s) && /^\s+resolution: "/m.test(s) || /^lockfileVersion: ['"]?\d/m.test(s) && /^(importers|packages|dependencies):/m.test(s)) add('lockfile', /^lockfileVersion/m.test(s) ? 'a pnpm-lock.yaml' : 'a yarn.lock', 'Inspect this lockfile');
+  if (!one && /\b[\w$]+\s*\.\s*(get|post|put|patch|delete|all|route)\s*\(\s*(['"`])[/*][^'"`\n]*\2\s*[,)]/.test(s) && /\b(express|Router|fastify|koa|hono|app|router|server)\b/i.test(s) || /@(Get|Post|Put|Patch|Delete)\s*\(/.test(s) && /@Controller\s*\(/.test(s)) add('routes', 'router code', 'Map these routes');
+  if (!/^(UND_)?ERR_[A-Z_]+$/.test(s) && /\bERR_[A-Z][A-Z_]{3,}\b|\bnpm (ERR!|error) |FATAL ERROR: (Reached heap limit|Ineffective mark-compacts)|MaxListenersExceededWarning|\[DEP0\d{3}\]|\bUND_ERR_[A-Z_]+/.test(s)) add('errors', 'a Node.js error', 'Explain this error');
+
   // structured data
   if (/^[\[{]/.test(s)) {
     try { JSON.parse(s); add('json', 'JSON', 'Format this JSON'); add('types', 'JSON', 'Generate types from this JSON'); add('convert', 'JSON', 'Convert to YAML / CSV / …'); }
@@ -48,7 +66,7 @@ export function detect(input) {
   }
   if (/^\s*</.test(s) && /<\/?[A-Za-z][\w:.-]*[\s>/]/.test(s) && />\s*$/.test(s)) add('convert', 'XML / HTML', 'Format or convert this XML');
   if (!one && !/^[\[{<]/.test(s) && /^[\w"'.-]+:\s/m.test(s) && lines(s).filter(l => /^\s*(- |[\w"'.-]+:(\s|$)|#)/.test(l) || !l.trim()).length / lines(s).length > 0.8) add('convert', 'YAML', 'Convert or validate this YAML');
-  if (!one && lines(s).filter(l => /^\s*(export\s+)?[A-Za-z_][A-Za-z0-9_]*=/.test(l) || /^\s*(#|$)/.test(l)).length === lines(s).length) add('convert', 'a .env file', 'Convert this .env');
+  if (!one && lines(s).filter(l => /^\s*(export\s+)?[A-Za-z_][A-Za-z0-9_]*=/.test(l) || /^\s*(#|$)/.test(l)).length === lines(s).length) { add('dotenv', 'a .env file', 'Check this .env file'); add('convert', 'a .env file', 'Convert this .env'); }
   if (!one && /,/.test(lines(s)[0]) && lines(s).length > 1 && lines(s).slice(0, 5).every(l => (l.match(/,/g) || []).length === (lines(s)[0].match(/,/g) || []).length)) add('convert', 'CSV', 'Convert this CSV to JSON');
   if (/^\s*(SELECT|INSERT\s+INTO|UPDATE|DELETE\s+FROM|WITH|CREATE\s+(TABLE|INDEX|VIEW|OR)|ALTER\s+TABLE|MERGE\s+INTO)\b/i.test(s)) add('sql', 'SQL', 'Format this SQL');
 
@@ -70,7 +88,8 @@ export function detect(input) {
     if (/^[1-5]\d\d$/.test(s)) add('codes', 'an HTTP status', 'Look up this status code');
     if (/^(E[A-Z0-9]{3,}|SIG[A-Z]+|exit (code )?\d+|[0-9A-Z]{5}|ORA-\d{5}|0x[0-9a-f]{8})$/i.test(s) && !/^\d+$/.test(s)) add('codes', 'an error code', 'Look up this code');
     if (/^(0x[0-9a-f]+|0b[01]+|0o[0-7]+)$/i.test(s) || /^\d+$/.test(s) && !out.length) add('numbers', 'a number', 'Convert between bases');
-    if (/^[\^~><=]*\d+\.\d+\.\d+/.test(s)) add('cheats', 'a version', 'Semver cheat sheet');
+    if (/^(\^|~|[<>]=?|=)?\s*v?\d+(\.(\d+|[xX*]))?(\.(\d+|[xX*]))?(-[\w.]+)?(\s*(\|\||-|\s)\s*(\^|~|[<>]=?|=)?\s*v?\d+(\.(\d+|[xX*])){0,2}(-[\w.]+)?)*$/.test(s) && /\d\.(\d|[xX*])|[\^~<>]/.test(s) && !/^\d+\.\d+$/.test(s) && !/^(\d{1,3}\.){3}\d{1,3}/.test(s)) add('semver', /^[\^~<>=]|\s/.test(s) ? 'a version range' : 'a version', 'Test this version range');
+    if (/^ERR_[A-Z][A-Z_]{3,}$|^UND_ERR_[A-Z_]+$/.test(s)) add('codes', 'a Node.js error code', 'Look up this code');
     if (/%[0-9a-f]{2}/i.test(s)) add('encode', 'URL-encoded text', 'Decode this text');
     if (s.length >= 12 && s.length % 4 !== 1 && /^[A-Za-z0-9+/_-]+={0,2}$/.test(s) && /[A-Z]/.test(s) && /[a-z0-9]/.test(s) && !out.length) add('encode', 'Base64', 'Decode this Base64');
     if (/^(0x)?([0-9a-f]{2}[\s:]?){8,}$/i.test(s) && !out.length) add('encode', 'hex bytes', 'Decode this hex');

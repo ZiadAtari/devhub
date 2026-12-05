@@ -1,0 +1,9 @@
+.ns-grid{display:flex;flex-wrap:wrap;gap:6px}
+.ns-item{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--border);background:var(--panel2);color:var(--text);cursor:pointer;font-size:12.5px}
+.ns-item:hover{border-color:var(--border2)}
+.ns-item.on{border-color:var(--accent);background:var(--accent-weak)}
+.ns-seq{display:flex;flex-direction:column;gap:8px}
+.ns-step{display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:start}
+.ns-n{width:22px;height:22px;border-radius:50%;background:var(--panel2);border:1px solid var(--border);display:grid;place-items:center;font:600 11px var(--mono);color:var(--muted)}
+.ns-cmd{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin-top:4px}
+.ns-sep{font:600 12px var(--mono);color:var(--accent2);cursor:help}
