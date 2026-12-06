@@ -56,6 +56,18 @@ DevHub.register({
           <pre class="code-out" id="sn-out" style="min-height:0"></pre></div>`;
       const out = () => { $('#sn-out', el).textContent = fill(s.body, vals); };
       out();
+      // tickets this snippet is attached to, and a shortcut to attach it to the ticket you're working on
+      const T = DevHub.tasks;
+      if (T && !s.example) {
+        const used = T.usingSnippet(s.id), act = T.active();
+        if (used.length || act) {
+          $('#sn-main', el).insertAdjacentHTML('beforeend', `<div class="panel sn-used"><div class="row" style="gap:6px">${icon('tasks', 14)}<b style="font-size:13px">Tickets</b>
+            ${used.map(t => `<a class="tref" href="#/tasks/${esc(encodeURIComponent(t.id))}" title="${esc(t.title)}">${esc(t.id)}</a>`).join(' ') || '<span class="faint" style="font-size:12.5px">Not attached to a ticket yet</span>'}
+            <div class="spacer"></div>${act && !used.includes(act) ? `<button class="btn sm" id="sn-attach">${icon('link', 13)} Attach to ${esc(act.id)}</button>` : ''}</div></div>`);
+          const b = $('#sn-attach', el);
+          if (b) b.onclick = () => { T.attachSnippet(act.id, s.id); drawMain(); };
+        }
+      }
       const upd = patch => { Object.assign(s, patch, { updated: Date.now() }); persist(); drawList(); };
       $('#sn-title', el).oninput = DevHub.debounce(e => upd({ title: e.target.value }), 300);
       $('#sn-lang', el).onchange = e => upd({ lang: e.target.value });

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0
+
+Tasks got rich text, links and context.
+
+- **Formatting** in descriptions and work-log notes, with a toolbar, Write/Preview and a `?` cheat sheet. Markdown plus the Slack and Jira syntax you type out of habit: `*bold*`/`**bold**`, `_italic_`, `~strike~`, `` `code` ``/`{{code}}`, `==highlight==`, `||spoiler||`, headings (`#` or `h2.`), quotes (`>` or `bq.`), `> [!WARNING]` callouts, lists, clickable `- [ ]` checklists, tables, code blocks (```` ``` ```` or `{code:js}`) with a Copy button, links (`[a](url)`, `[a|url]`, `<url|a>`, bare URLs), `@mentions` and `:emoji:`.
+- Descriptions show formatted, Jira style: click to edit, Esc or click away to finish. `Ctrl+B/I/E`, `Ctrl+Shift+X`, `Ctrl+K` (with text selected) for links, pasting a URL over selected text makes a link, lists continue on Enter and indent with Tab. Pasting from Jira, Confluence, Slack or a web page keeps the formatting.
+- Rendering is offline and safe: text is escaped first and only http(s)/mailto links are allowed.
+- **Ticket references**: type `#` for a ticket picker. `T-12`, `#T-12` and `[[T-12]]` become links that open the ticket (struck through when done), and each ticket lists the tickets that mention it.
+- **Linked tickets**: subtasks/parent, blocks/blocked by, relates to, duplicates, causes, stored on both tickets. Add a subtask by typing its title, turn a checklist step into a subtask, or link to a title that doesn't exist yet to create it. Cards show blockers, subtask progress and parent; hovering a card highlights what it's linked to; finishing a ticket tells you which tickets it unblocked. Moving between linked tickets has a Back button.
+- **Context** on each ticket: attach PR and doc links, files and folders, branches and commits, commands and saved Snippets (shown with a preview and Copy). DevHub guesses what you pasted; GitHub, GitLab and Jira links get short names. A command can be saved to Snippets in one click, and Snippets shows which tickets use each snippet.
+- **Working on**: Start working on a ticket to pin it in the sidebar with a timer. Ctrl+K then offers "Add a note to T-12", copy its context, or stop; time spent is kept on the ticket.
+- **Copy context** as Markdown (for AI chats, docs, PR descriptions), for Slack, or for Jira: the ticket, checklist, links, context items, snippet code and latest notes.
+- Notes can be edited. Search understands `is:blocked`, `is:working`, `is:open`, `is:done`, `is:subtask`, `has:subtasks`, `has:links`, `links:T-12`, `@name`, `#tag`, `p:1`, and also searches notes and context. CSV export has parent and links columns.
+- Existing tickets and data files load unchanged; the new fields are added on first load.
+
 ## 0.4.0
 
 - New **Node.js** section with 9 tools, all offline:

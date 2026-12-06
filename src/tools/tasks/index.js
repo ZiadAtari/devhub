@@ -5,215 +5,85 @@ import DevHub from '../../core/hub.js';
 import './tasks.css';
 
 import { exportBackup, importBackup, statusHTML, lastBackup } from '../../core/storage-ui.js';
+import { DB, STATUSES, PRI, statusName, LINKS, fmtDur } from './db.js';
+import { openTicket, hooks, copyContext, editorOpts } from './ticket.js';
+import { taskCount } from '../../core/markup.js';
+import { createEditor } from '../../core/editor.js';
 
-const { $, $$, esc, icon, store, data, dataFile, toast, modal, download, go, todayStr, fmtDate } = DevHub;
-
-// Edit these to change workflow columns / priorities.
-const STATUSES = [
-  { id: 'backlog', name: 'Backlog' },
-  { id: 'todo', name: 'To do' },
-  { id: 'doing', name: 'In progress' },
-  { id: 'blocked', name: 'Blocked' },
-  { id: 'done', name: 'Done' },
-];
-const PRI = { 1: 'Urgent', 2: 'High', 3: 'Normal', 4: 'Low' };
-const statusName = id => (STATUSES.find(s => s.id === id) || { name: id }).name;
+const { $, $$, esc, icon, store, data, dataFile, toast, modal, download, go, todayStr } = DevHub;
 const fmtDue = due => new Date(due + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-
-/* ---- data ---- */
-const DB = {
-  state: null, listeners: new Set(),
-  normalize(s) {
-    if (!s || !Array.isArray(s.tasks)) s = { app: 'devhub', version: 1, prefix: 'T', seq: 0, tasks: [], lastBackup: null, savedAt: 0 };
-    s.prefix = s.prefix || 'T';
-    s.tasks.forEach(t => {
-      t.title = t.title || ''; t.desc = t.desc || ''; t.tags = Array.isArray(t.tags) ? t.tags : [];
-      t.checklist = Array.isArray(t.checklist) ? t.checklist : []; t.log = Array.isArray(t.log) ? t.log : [];
-      if (!STATUSES.some(x => x.id === t.status)) t.status = 'todo';
-      t.priority = [1, 2, 3, 4].includes(+t.priority) ? +t.priority : 3;
-      if (typeof t.order !== 'number') t.order = 0;
-      t.created = t.created || Date.now(); t.updated = t.updated || t.created; t.due = t.due || ''; t.archived = !!t.archived;
-    });
-    const maxN = s.tasks.reduce((m, t) => Math.max(m, parseInt(String(t.id).split('-').pop(), 10) || 0), 0);
-    s.seq = Math.max(s.seq || 0, maxN);
-    return s;
-  },
-  load() { this.state = this.normalize(data.get('tasks', null)); },
-  save() {
-    this.state.savedAt = Date.now();
-    data.set('tasks', this.state); // also written to the linked data file, if any
-    this.listeners.forEach(f => { try { f(); } catch (e) { console.error(e); } });
-  },
-  all() { return this.state.tasks; },
-  get(id) { return this.state.tasks.find(t => t.id === id); },
-  create(f) {
-    f = f || {};
-    const now = Date.now(), status = f.status || 'todo';
-    const col = this.state.tasks.filter(t => t.status === status).map(t => t.order);
-    const t = {
-      id: this.state.prefix + '-' + (++this.state.seq), title: '', desc: '', status, priority: 3, tags: [], due: '',
-      checklist: [], log: [{ at: now, kind: 'event', text: 'Created' }], archived: false, created: now, updated: now,
-      order: f.top ? Math.min(0, ...col) - 1 : Math.max(0, ...col) + 1,
-    };
-    ['title', 'priority', 'due', 'tags', 'desc'].forEach(k => { if (f[k] != null) t[k] = f[k]; });
-    this.state.tasks.push(t); this.save(); return t;
-  },
-  update(id, patch) {
-    const t = this.get(id); if (!t) return;
-    if (patch.status && patch.status !== t.status) {
-      t.log.push({ at: Date.now(), kind: 'event', text: `${statusName(t.status)} → ${statusName(patch.status)}` });
-      if (patch.status === 'done') t.doneAt = Date.now();
-    }
-    if (patch.priority && +patch.priority !== t.priority) t.log.push({ at: Date.now(), kind: 'event', text: `Priority: ${PRI[t.priority]} → ${PRI[patch.priority]}` });
-    Object.assign(t, patch); t.updated = Date.now(); this.save(); return t;
-  },
-  remove(id) { this.state.tasks = this.state.tasks.filter(t => t.id !== id); this.save(); },
-  replace(s) { this.state = this.normalize(s); this.save(); },
-  stats() {
-    const today = todayStr(), open = this.state.tasks.filter(t => !t.archived && t.status !== 'done');
-    return { open: open.length, doing: open.filter(t => t.status === 'doing').length, overdue: open.filter(t => t.due && t.due < today).length, today: open.filter(t => t.due === today).length };
-  },
-  urgency(t) { // lower = more urgent; used for "Up next"
-    const today = todayStr();
-    const dueScore = !t.due ? 50 : t.due < today ? 0 : t.due === today ? 5 : 20;
-    return dueScore + t.priority * 10 + (t.status === 'doing' ? -15 : t.status === 'blocked' ? 8 : 0);
-  },
-};
 
 /* Saving to a .json file, backups and imports live in core (src/core/storage.js, storage-ui.js). */
 
 function exportCSV() {
-  const cols = ['id', 'title', 'status', 'priority', 'due', 'tags', 'created', 'updated', 'description'];
+  const cols = ['id', 'title', 'status', 'priority', 'due', 'tags', 'parent', 'links', 'created', 'updated', 'description'];
   const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-  const rows = DB.all().filter(t => !t.archived).map(t => [t.id, t.title, statusName(t.status), PRI[t.priority], t.due, t.tags.join(', '), new Date(t.created).toISOString(), new Date(t.updated).toISOString(), t.desc].map(q).join(','));
+  const rows = DB.all().filter(t => !t.archived).map(t => [t.id, t.title, statusName(t.status), PRI[t.priority], t.due, t.tags.join(', '),
+    (DB.parentOf(t) || {}).id || '', t.links.filter(l => l.type !== 'parent').map(l => `${LINKS[l.type].verb} ${l.id}`).join('; '),
+    new Date(t.created).toISOString(), new Date(t.updated).toISOString(), t.desc].map(q).join(','));
   download(`devhub-tasks-${todayStr()}.csv`, '\ufeff' + [cols.join(','), ...rows].join('\r\n'), 'text/csv');
 }
 
 /* ---- view state + rendering (set while the Tasks view is mounted) ---- */
-const ui = { refresh() {} };
+const ui = { refresh() {}, search: null };
+hooks.refresh = () => ui.refresh();
 
 function cardHTML(t) {
   const today = todayStr();
-  const done = t.checklist.filter(c => c.done).length;
+  const dt = taskCount(t.desc), clTotal = t.checklist.length + dt.total, clDone = t.checklist.filter(c => c.done).length + dt.done;
   const notes = t.log.filter(l => l.kind === 'note').length;
+  const blockers = t.status === 'done' ? [] : DB.openBlockers(t), subs = DB.subtasks(t), parent = DB.parentOf(t);
+  const others = t.links.filter(l => l.type !== 'parent' && l.type !== 'child' && l.type !== 'blocked-by').length + t.resources.length;
+  const a = DB.active(), working = a && a.t === t;
   const due = t.due ? `<span class="due ${t.status !== 'done' && t.due < today ? 'over' : t.status !== 'done' && t.due === today ? 'today' : ''}">${icon('cal', 12)} ${esc(fmtDue(t.due))}</span>` : '';
-  const meta = t.tags.map(g => `<span class="tag">${esc(g)}</span>`).join('') + due
-    + (t.checklist.length ? `<span class="meta-i">${icon('checklist', 12)} ${done}/${t.checklist.length}</span>` : '')
-    + (notes ? `<span class="meta-i">${icon('note', 12)} ${notes}</span>` : '');
-  return `<article class="card pr-${t.priority}${t.archived ? ' archived' : ''}${t.status === 'done' ? ' is-done' : ''}" draggable="true" data-id="${esc(t.id)}">
-    <div class="card-top"><span class="tid">${esc(t.id)}</span>${t.priority <= 2 ? `<span class="pri-badge">${PRI[t.priority]}</span>` : ''}</div>
+  const meta = (blockers.length ? `<span class="meta-i blk" title="Blocked by ${esc(blockers.map(b => b.id + ' ' + b.title).join(', '))}">${icon('lock', 12)} ${esc(blockers.map(b => b.id).join(', '))}</span>` : '')
+    + t.tags.map(g => `<span class="tag">${esc(g)}</span>`).join('') + due
+    + (subs.length ? `<span class="meta-i" title="Subtasks done">${icon('tree', 12)} ${subs.filter(s => s.status === 'done').length}/${subs.length}</span>` : '')
+    + (clTotal ? `<span class="meta-i" title="Checklist">${icon('checklist', 12)} ${clDone}/${clTotal}</span>` : '')
+    + (others ? `<span class="meta-i" title="Links and context">${icon('link', 12)} ${others}</span>` : '')
+    + (notes ? `<span class="meta-i" title="Notes">${icon('note', 12)} ${notes}</span>` : '');
+  return `<article class="card pr-${t.priority}${t.archived ? ' archived' : ''}${t.status === 'done' ? ' is-done' : ''}${working ? ' is-working' : ''}${blockers.length ? ' is-blocked' : ''}" draggable="true" data-id="${esc(t.id)}">
+    <div class="card-top"><span class="tid">${esc(t.id)}</span>${parent ? `<span class="card-parent" title="Subtask of ${esc(parent.id)}: ${esc(parent.title)}">↳ ${esc(parent.id)}</span>` : ''}${working ? '<span class="card-working"><span class="pulse"></span>Working</span>' : ''}${t.priority <= 2 ? `<span class="pri-badge">${PRI[t.priority]}</span>` : ''}</div>
     <div class="card-title">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}</div>
     ${meta ? `<div class="card-meta">${meta}</div>` : ''}
   </article>`;
 }
 
-function openTicket(id, isNew) {
-  const t = DB.get(id); if (!t) return toast('Ticket ' + id + ' not found', 'error');
-  const m = modal({
-    onClose() {
-      const empty = !t.title.trim() && !t.desc.trim() && !t.checklist.length && !t.log.some(l => l.kind === 'note');
-      if (isNew && empty && DB.get(t.id)) DB.remove(t.id);
-      ui.refresh();
-    }
-  });
-  m.box.innerHTML = `<div class="tk">
-    <div class="tk-head"><span class="tid" style="font-size:12.5px">${esc(t.id)}</span><span id="tk-arch-chip"></span><div class="spacer"></div>
-      <button class="btn ghost sm icon" title="Copy ID and title" id="tk-copyid">${icon('copy', 14)}</button>
-      <button class="btn ghost sm icon" data-close title="Close (Esc)">${icon('x')}</button></div>
-    <input class="tk-title" placeholder="What needs to be done?" maxlength="300">
-    <div class="tk-fields">
-      <label>Status<select class="input sm" data-f="status">${STATUSES.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}</select></label>
-      <label>Priority<select class="input sm" data-f="priority">${Object.entries(PRI).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-      <label>Due<input class="input sm" type="date" data-f="due"></label>
-      <label>Tags<input class="input sm" data-f="tags" placeholder="api, bug, infra" list="tk-taglist"></label>
-    </div>
-    <datalist id="tk-taglist">${[...new Set(DB.all().flatMap(x => x.tags))].sort().map(g => `<option value="${esc(g)}">`).join('')}</datalist>
-    <div class="lbl">Description</div>
-    <textarea class="input tk-desc" placeholder="Context, links, acceptance criteria, commands…"></textarea>
-    <div class="tk-sec"><div class="lbl">Checklist <span class="cl-progress"><div></div></span><span class="faint" id="cl-count" style="text-transform:none;letter-spacing:0"></span></div>
-      <div id="cl-list"></div>
-      <input class="input sm" id="cl-add" placeholder="+ Add a step and press Enter" style="width:100%;margin-top:4px"></div>
-    <div class="tk-sec"><div class="lbl">Work log</div>
-      <div class="note-add"><textarea class="input" id="note-in" rows="2" placeholder="What did you find or do? (Ctrl+Enter to add)"></textarea><button class="btn" id="note-btn">Add</button></div>
-      <div id="log-list" style="margin-top:12px"></div></div>
-    <div class="tk-foot"><span class="faint" id="tk-dates"></span><div class="spacer"></div>
-      <button class="btn ghost sm" id="tk-archive">${icon('archive', 14)} <span></span></button>
-      <button class="btn ghost sm danger" id="tk-delete">${icon('trash', 14)} Delete</button></div>
-  </div>`;
-  const B = m.box, title = $('.tk-title', B), desc = $('.tk-desc', B);
-  const grow = () => { desc.style.height = 'auto'; desc.style.height = Math.min(480, Math.max(96, desc.scrollHeight + 2)) + 'px'; };
-  title.value = t.title; desc.value = t.desc;
-  $('[data-f=status]', B).value = t.status; $('[data-f=priority]', B).value = t.priority;
-  $('[data-f=due]', B).value = t.due; $('[data-f=tags]', B).value = t.tags.join(', ');
-  const upd = patch => { DB.update(t.id, patch); renderMeta(); };
-  title.addEventListener('input', () => upd({ title: title.value }));
-  title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); desc.focus(); } });
-  desc.addEventListener('input', () => { upd({ desc: desc.value }); grow(); });
-  $('[data-f=status]', B).addEventListener('change', e => { upd({ status: e.target.value }); renderLog(); });
-  $('[data-f=priority]', B).addEventListener('change', e => { upd({ priority: +e.target.value }); renderLog(); });
-  $('[data-f=due]', B).addEventListener('change', e => upd({ due: e.target.value }));
-  $('[data-f=tags]', B).addEventListener('change', e => {
-    const tags = [...new Set(e.target.value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean))];
-    e.target.value = tags.join(', '); upd({ tags });
-  });
-  $('#tk-copyid', B).addEventListener('click', () => DevHub.copy(`${t.id}: ${t.title}`));
-
-  function renderMeta() {
-    $('#tk-dates', B).textContent = `Created ${fmtDate(t.created)} · Updated ${DevHub.relTime(t.updated)}`;
-    $('#tk-archive span', B).textContent = t.archived ? 'Unarchive' : 'Archive';
-    $('#tk-arch-chip', B).innerHTML = t.archived ? '<span class="chip">Archived</span>' : '';
-  }
-  function renderChecklist() {
-    const done = t.checklist.filter(c => c.done).length;
-    $('#cl-count', B).textContent = t.checklist.length ? `${done} of ${t.checklist.length}` : '';
-    $('.cl-progress', B).style.display = t.checklist.length ? '' : 'none';
-    $('.cl-progress div', B).style.width = (t.checklist.length ? done / t.checklist.length * 100 : 0) + '%';
-    $('#cl-list', B).innerHTML = t.checklist.map((c, i) => `<div class="cl-item${c.done ? ' done' : ''}" data-i="${i}"><input type="checkbox" ${c.done ? 'checked' : ''}><input class="cl-text" value="${esc(c.text)}"><button class="btn ghost sm icon" title="Remove">${icon('x', 14)}</button></div>`).join('');
-  }
-  $('#cl-list', B).addEventListener('change', e => {
-    const row = e.target.closest('.cl-item'); if (!row) return; const c = t.checklist[+row.dataset.i];
-    if (e.target.type === 'checkbox') c.done = e.target.checked; else c.text = e.target.value;
-    upd({ checklist: t.checklist }); renderChecklist();
-  });
-  $('#cl-list', B).addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    t.checklist.splice(+b.closest('.cl-item').dataset.i, 1); upd({ checklist: t.checklist }); renderChecklist();
-  });
-  $('#cl-list', B).addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('cl-text')) { e.preventDefault(); e.target.blur(); } });
-  $('#cl-add', B).addEventListener('keydown', e => {
-    if (e.key !== 'Enter' || !e.target.value.trim()) return;
-    t.checklist.push({ text: e.target.value.trim(), done: false }); e.target.value = '';
-    upd({ checklist: t.checklist }); renderChecklist();
-  });
-
-  function renderLog() {
-    $('#log-list', B).innerHTML = t.log.map((l, i) => ({ l, i })).reverse().map(({ l, i }) => l.kind === 'note'
-      ? `<div class="log note" data-i="${i}"><div class="log-meta">${esc(fmtDate(l.at))}<button class="btn ghost sm icon" title="Delete note">${icon('x', 13)}</button></div><div class="log-text">${esc(l.text)}</div></div>`
-      : `<div class="log event"><div class="log-text">${esc(l.text)} <span class="faint">· ${esc(fmtDate(l.at))}</span></div></div>`).join('');
-  }
-  const addNote = () => {
-    const v = $('#note-in', B).value.trim(); if (!v) return;
-    t.log.push({ at: Date.now(), kind: 'note', text: v }); $('#note-in', B).value = '';
-    upd({ log: t.log }); renderLog();
-  };
-  $('#note-btn', B).addEventListener('click', addNote);
-  $('#note-in', B).addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addNote(); } });
-  $('#log-list', B).addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    if (!confirm('Delete this note?')) return;
-    t.log.splice(+b.closest('.log').dataset.i, 1); upd({ log: t.log }); renderLog();
-  });
-  $('#tk-archive', B).addEventListener('click', () => { upd({ archived: !t.archived }); toast(t.archived ? 'Archived' : 'Unarchived'); m.close(); });
-  $('#tk-delete', B).addEventListener('click', () => { if (confirm(`Delete ${t.id} permanently?`)) { DB.remove(t.id); m.close(); toast('Deleted ' + t.id); } });
-
-  renderMeta(); renderChecklist(); renderLog();
-  requestAnimationFrame(grow);
-  if (isNew) title.focus();
+function listBadges(t) {
+  const b = t.status === 'done' ? [] : DB.openBlockers(t), subs = DB.subtasks(t), p = DB.parentOf(t);
+  return (p ? ` <span class="faint mono" style="font-size:11px">↳ ${esc(p.id)}</span>` : '')
+    + (b.length ? ` <span class="meta-i blk">${icon('lock', 12)} ${esc(b.map(x => x.id).join(', '))}</span>` : '')
+    + (subs.length ? ` <span class="meta-i">${icon('tree', 12)} ${subs.filter(s => s.status === 'done').length}/${subs.length}</span>` : '');
 }
 
 function newTicket(fields) {
   const t = DB.create(Object.assign({ top: true }, fields || {}));
   ui.refresh(); openTicket(t.id, true);
+}
+
+/* ---- search: free text plus qualifiers ---- */
+const SEARCH_HELP = 'is:blocked  is:working  is:open  is:done  is:subtask  has:subtasks  has:links  links:T-12  @name  #tag  p:1';
+function matcher(q) {
+  const words = [], tests = [];
+  q.trim().split(/\s+/).filter(Boolean).forEach(w => {
+    const lw = w.toLowerCase(); let m;
+    if (lw === 'is:blocked') tests.push(t => t.status === 'blocked' || DB.openBlockers(t).length > 0);
+    else if (lw === 'is:working' || lw === 'is:active') tests.push(t => { const a = DB.active(); return a && a.t === t; });
+    else if (lw === 'is:open') tests.push(t => t.status !== 'done');
+    else if (lw === 'is:done') tests.push(t => t.status === 'done');
+    else if (lw === 'is:subtask') tests.push(t => !!DB.parentOf(t));
+    else if (lw === 'has:subtasks') tests.push(t => DB.subtasks(t).length > 0);
+    else if (lw === 'has:links') tests.push(t => t.links.length > 0 || t.resources.length > 0);
+    else if ((m = lw.match(/^(?:links?|ref):#?(.+)$/))) { const id = m[1].toUpperCase(); tests.push(t => t.id.toUpperCase() === id || t.links.some(l => l.id.toUpperCase() === id) || DB.mentionedIn(id).includes(t)); }
+    else if ((m = lw.match(/^p:([1-4])$/))) tests.push(t => t.priority === +m[1]);
+    else if ((m = lw.match(/^@([\w.-]+)$/))) tests.push(t => new RegExp('(^|[^\\w@])@' + m[1].replace(/[.]/g, '\\.') + '(?![\\w])', 'i').test(t.desc + ' ' + t.log.map(l => l.text).join(' ')));
+    else if ((m = lw.match(/^#([\w-]+)$/)) && !DB.get(m[1])) tests.push(t => t.tags.includes(m[1]));
+    else words.push(lw.replace(/^#/, ''));
+  });
+  return t => tests.every(f => f(t)) && (!words.length || (() => {
+    const hay = (t.id + ' ' + t.title + ' ' + t.desc + ' ' + t.tags.join(' ') + ' ' + t.log.filter(l => l.kind === 'note').map(l => l.text).join(' ') + ' ' + t.resources.map(r => (r.title || '') + ' ' + r.value).join(' ')).toLowerCase();
+    return words.every(w => hay.includes(w));
+  })());
 }
 
 /* ---- the Tasks tool ---- */
@@ -223,13 +93,13 @@ DevHub.register({
   onArg(arg) { handleArg(arg); },
   render(el, ctx) {
     const U = Object.assign({ view: 'board', pri: '', tag: '', archived: false, sortKey: 'updated', sortDir: -1 }, store.get('tasks-ui', {}));
-    U.q = '';
+    U.q = store.get('tasks-q', ''); store.del('tasks-q');
     const saveUI = () => store.set('tasks-ui', { view: U.view, pri: U.pri, tag: U.tag, archived: U.archived, sortKey: U.sortKey, sortDir: U.sortDir });
 
     ctx.actions.innerHTML = `<span id="tk-storage"></span><button class="btn primary" id="tk-new">${icon('plus')} New ticket <span class="kbd">N</span></button>`;
     el.innerHTML = `<div id="tk-banner"></div>
       <div class="toolbar">
-        <div class="search">${icon('search', 15)}<input class="input" id="tk-q" placeholder="Search tickets…" spellcheck="false"></div>
+        <div class="search">${icon('search', 15)}<input class="input" id="tk-q" placeholder="Search…  try is:blocked, @name, links:T-1" spellcheck="false" title="${esc(SEARCH_HELP)}"></div>
         <select class="input" id="tk-pri"><option value="">All priorities</option>${Object.entries(PRI).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
         <select class="input" id="tk-tag"></select>
         <label class="check"><input type="checkbox" id="tk-arch"> Show archived</label>
@@ -239,12 +109,11 @@ DevHub.register({
       </div>
       <div id="tk-body"></div>`;
     const body = $('#tk-body', el);
-    $('#tk-pri', el).value = U.pri; $('#tk-arch', el).checked = U.archived;
+    $('#tk-pri', el).value = U.pri; $('#tk-arch', el).checked = U.archived; $('#tk-q', el).value = U.q;
 
     function filtered() {
-      const words = U.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      return DB.all().filter(t => (U.archived || !t.archived) && (!U.pri || t.priority === +U.pri) && (!U.tag || t.tags.includes(U.tag))
-        && (!words.length || words.every(w => (t.id + ' ' + t.title + ' ' + t.desc + ' ' + t.tags.join(' ')).toLowerCase().includes(w))));
+      const match = matcher(U.q);
+      return DB.all().filter(t => (U.archived || !t.archived) && (!U.pri || t.priority === +U.pri) && (!U.tag || t.tags.includes(U.tag)) && match(t));
     }
     function renderTags() {
       const tags = [...new Set(DB.all().flatMap(t => t.tags))].sort();
@@ -286,7 +155,7 @@ DevHub.register({
       const today = todayStr();
       const cols = [['id', 'ID'], ['title', 'Title'], ['status', 'Status'], ['priority', 'Priority'], ['due', 'Due'], ['tags', 'Tags'], ['updated', 'Updated']];
       body.innerHTML = tasks.length ? `<table class="list"><thead><tr>${cols.map(([c, n]) => `<th data-k="${c}">${n}${c === k ? (dir > 0 ? ' ↑' : ' ↓') : ''}</th>`).join('')}</tr></thead><tbody>${tasks.map(t => `<tr data-id="${esc(t.id)}" class="pr-${t.priority}${t.archived ? ' archived' : ''}" ${t.archived ? 'style="opacity:.55"' : ''}>
-        <td class="tid">${esc(t.id)}</td><td class="t-title">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}</td>
+        <td class="tid">${esc(t.id)}</td><td class="t-title">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}${listBadges(t)}</td>
         <td><span class="row" style="gap:6px"><span class="sdot s-${t.status}"></span>${esc(statusName(t.status))}</span></td>
         <td><span class="pdot"></span>${PRI[t.priority]}</td>
         <td>${t.due ? `<span class="due ${t.status !== 'done' && t.due < today ? 'over' : t.status !== 'done' && t.due === today ? 'today' : ''}">${esc(fmtDue(t.due))}</span>` : '<span class="faint">·</span>'}</td>
@@ -301,6 +170,7 @@ DevHub.register({
       renderStorage();
     }
     ui.refresh = refresh;
+    ui.search = q => { $('#tk-q', el).value = q; U.q = q; refresh(); };
 
     /* toolbar events */
     $('#tk-q', el).addEventListener('input', DevHub.debounce(e => { U.q = e.target.value; U.view === 'board' ? renderBoard() : renderList(); }, 80));
@@ -347,6 +217,17 @@ DevHub.register({
       if (th) { const k = th.dataset.k; U.sortDir = U.sortKey === k ? -U.sortDir : (k === 'updated' ? -1 : 1); U.sortKey = k; saveUI(); return renderList(); }
       const c = e.target.closest('.card,tr[data-id]'); if (c) openTicket(c.dataset.id);
     });
+    // hovering a card highlights the tickets it's linked to
+    const REL = ['rel-src', 'rel', 'rel-blk'];
+    const clearRel = () => $$('.rel-src,.rel,.rel-blk', body).forEach(x => x.classList.remove(...REL));
+    body.addEventListener('mouseover', e => {
+      const c = e.target.closest('.card'); if (!c || c.classList.contains('rel-src')) return;
+      clearRel();
+      const t = DB.get(c.dataset.id); if (!t || !t.links.length) return;
+      c.classList.add('rel-src');
+      t.links.forEach(l => { const o = $(`.card[data-id="${CSS.escape(l.id)}"]`, body); if (o) o.classList.add(l.type === 'blocked-by' || l.type === 'blocks' ? 'rel-blk' : 'rel'); });
+    });
+    body.addEventListener('mouseleave', clearRel);
     body.addEventListener('submit', e => {
       e.preventDefault();
       const inp = $('input', e.target), title = inp.value.trim(); if (!title) return;
@@ -385,7 +266,7 @@ DevHub.register({
 
     refresh();
     handleArg(ctx.arg);
-    return () => { document.removeEventListener('click', closeMenu); ui.refresh = () => {}; };
+    return () => { document.removeEventListener('click', closeMenu); ui.refresh = () => {}; ui.search = null; };
   }
 });
 function handleArg(arg) {
@@ -394,13 +275,66 @@ function handleArg(arg) {
   if (arg === 'new') newTicket(); else openTicket(arg);
 }
 
+/* ---- "Working on": the current ticket, shown in the sidebar and reachable from anywhere ---- */
+function quickCapture(prefill) {
+  const a = DB.active(); if (!a) return toast('Start working on a ticket first', 'error');
+  const t = a.t;
+  const m = modal({ cls: 'qc-modal' });
+  m.box.innerHTML = `<div class="qc"><div class="row" style="gap:8px;margin-bottom:10px"><span class="pulse"></span><b class="tid" style="font-size:12.5px">${esc(t.id)}</b><b class="qc-t">${esc(t.title || 'Untitled')}</b><div class="spacer"></div><button class="btn ghost sm icon" data-close>${icon('x')}</button></div>
+    <div id="qc-ed"></div>
+    <div class="row" style="margin-top:10px;gap:6px"><span class="faint" style="font-size:12px">Ctrl+Enter adds a note. A URL, path, branch or command can go to Context instead.</span><div class="spacer"></div>
+      <button class="btn sm" id="qc-res">${icon('layers', 14)} Attach to context</button><button class="btn sm primary" id="qc-note">Add note</button></div></div>`;
+  const note = () => { const v = ed.value.trim(); if (!v) return; t.log.push({ at: Date.now(), kind: 'note', text: v }); DB.update(t.id, { log: t.log }); m.close(); toast('Note added to ' + t.id); };
+  const ed = createEditor($('#qc-ed', m.box), editorOpts({ value: prefill || '', mode: 'write', minHeight: 90, placeholder: `Note for ${t.id}… (Markdown, Slack and Jira formatting work)`, onSubmit: note }));
+  $('#qc-note', m.box).onclick = note;
+  $('#qc-res', m.box).onclick = () => { const v = ed.value.trim(); if (!v) return; if (DB.addResource(t.id, { value: v })) { m.close(); toast('Attached to ' + t.id); } };
+  ed.focus();
+}
+function renderFocus() {
+  let box = $('#tk-focus');
+  if (!box) {
+    const jump = $('#jump'); if (!jump) return;
+    jump.insertAdjacentHTML('afterend', '<div id="tk-focus" hidden></div>');
+    box = $('#tk-focus');
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-f]'); const a = DB.active(); if (!a) return;
+      if (!b) return go('tasks', a.t.id);
+      if (b.dataset.f === 'note') quickCapture();
+      if (b.dataset.f === 'stop') { DB.stopWork(); ui.refresh(); }
+    });
+  }
+  const a = DB.active();
+  box.hidden = !a;
+  if (!a) return;
+  box.title = `Working on ${a.t.id}: ${a.t.title}. Click to open.`;
+  box.innerHTML = `<span class="pulse"></span><span class="tkf-main"><span class="tid">${esc(a.t.id)}</span> <span class="tkf-t">${esc(a.t.title || 'Untitled')}</span><span class="tkf-time">${fmtDur(Date.now() - a.since)} this session</span></span>
+    <button class="btn ghost sm icon" data-f="note" title="Add a note or attach something (Ctrl+K: “note”)">${icon('plus', 14)}</button><button class="btn ghost sm icon" data-f="stop" title="Stop working">${icon('x', 14)}</button>`;
+}
+setInterval(renderFocus, 60000);
+
 /* ---- expose + hook into palette / nav ---- */
-DevHub.tasks = { all: () => DB.all(), stats: () => DB.stats(), urgency: t => DB.urgency(t), fmtDue, statusName };
+DevHub.tasks = {
+  all: () => DB.all(), stats: () => DB.stats(), urgency: t => DB.urgency(t), fmtDue, statusName,
+  active: () => { const a = DB.active(); return a && a.t; },
+  // attach text from another tool to the current ticket: DevHub.tasks.capture(text)
+  capture: text => quickCapture(text),
+  usingSnippet: sid => DB.ticketsUsingSnippet(sid),
+  attachSnippet: (id, sid) => { if (DB.addResource(id, { kind: 'snippet', value: sid })) toast('Attached to ' + id); },
+  search: q => { if (ui.search) ui.search(q); else { store.set('tasks-q', q); go('tasks'); } },
+  open: id => go('tasks', id),
+};
 DevHub.paletteSources.push(q => {
   const acts = [
     { section: 'Actions', label: 'New ticket', icon: 'plus', kw: 'create add task issue', run: () => go('tasks', 'new') },
     { section: 'Actions', label: 'Export full backup', icon: 'download', kw: 'backup save json', run: exportBackup },
   ];
+  const a = DB.active();
+  if (a) acts.unshift(
+    { section: 'Working on ' + a.t.id, label: `Add a note to ${a.t.id}`, icon: 'note', kw: 'note log capture working current ticket attach context', run: () => quickCapture() },
+    { section: 'Working on ' + a.t.id, label: `Open ${a.t.id}  ${a.t.title || 'Untitled'}`, icon: 'tasks', kw: 'working current ticket open', run: () => go('tasks', a.t.id) },
+    { section: 'Working on ' + a.t.id, label: `Copy ${a.t.id} context as Markdown`, icon: 'copy', kw: 'copy context markdown ai handover summary', run: () => copyContext(a.t, 'md') },
+    { section: 'Working on ' + a.t.id, label: `Stop working on ${a.t.id}`, icon: 'x', kw: 'stop working timer pause', run: () => { DB.stopWork(); ui.refresh(); } },
+  );
   if (!q) return acts;
   return acts.concat(DB.all().filter(t => !t.archived).map(t => ({
     section: 'Tickets', label: `${t.id}  ${t.title || 'Untitled'}`, hint: statusName(t.status), icon: 'tasks', searchOnly: true,
@@ -410,7 +344,9 @@ DevHub.paletteSources.push(q => {
 DB.load();
 const updateCount = () => DevHub.setNavCount('tasks', DB.stats().open);
 DB.listeners.add(updateCount);
+DB.listeners.add(renderFocus);
 DevHub.hooks.navCounts.push(updateCount);
 // reload when tasks change from outside: the data file, an imported backup, or another tab
-data.on('tasks', ({ external }) => { if (external) { DB.load(); updateCount(); ui.refresh(); } });
+data.on('tasks', ({ external }) => { if (external) { DB.load(); updateCount(); renderFocus(); ui.refresh(); } });
 dataFile.onChange(() => ui.refresh());
+renderFocus();
