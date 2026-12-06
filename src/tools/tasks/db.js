@@ -40,12 +40,12 @@ export const LINK_ORDER = Object.keys(LINKS);
 
 // Context items you can attach to a ticket.
 export const RES = {
-  url: { label: 'Link', icon: 'globe' },
-  file: { label: 'File or folder', icon: 'file' },
-  git: { label: 'Branch, commit or PR', icon: 'diff' },
-  cmd: { label: 'Command', icon: 'terminal' },
-  snippet: { label: 'Snippet', icon: 'snippet' },
-  text: { label: 'Text', icon: 'text' },
+  url: { label: 'Link', noun: 'link', icon: 'globe' },
+  file: { label: 'File or folder', noun: 'file', icon: 'file' },
+  git: { label: 'Branch or commit', noun: 'branch', icon: 'diff' },
+  cmd: { label: 'Command', noun: 'command', icon: 'terminal' },
+  snippet: { label: 'Snippet', noun: 'snippet', icon: 'snippet' },
+  text: { label: 'Note', noun: 'note', icon: 'text' },
 };
 // Guess what a pasted value is.
 export function guessKind(v) {
@@ -71,6 +71,12 @@ export function resTitle(kind, v) {
   return v.replace(/^\$\s+/, '').split('\n')[0].slice(0, 120);
 }
 
+// History lines. The same line twice within 10 minutes is kept once.
+function logEvent(t, at, text) {
+  const last = t.log[t.log.length - 1];
+  if (last && last.kind === 'event' && last.text === text && at - last.at < 10 * 6e4) { last.at = at; return; }
+  t.log.push({ at, kind: 'event', text });
+}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export const fmtDur = ms => { const m = Math.round(ms / 6e4); if (m < 1) return '<1m'; const h = Math.floor(m / 60); return h ? `${h}h ${m % 60}m` : `${m}m`; };
 
@@ -169,7 +175,7 @@ export const DB = {
     const t = this.get(id); if (!t) return;
     const unblocked = [];
     if (patch.status && patch.status !== t.status) {
-      t.log.push({ at: Date.now(), kind: 'event', text: `${statusName(t.status)} → ${statusName(patch.status)}` });
+      logEvent(t, Date.now(), `${statusName(t.status)} → ${statusName(patch.status)}`);
       if (patch.status === 'done') {
         t.doneAt = Date.now();
         if (this.state.active && this.state.active.id === t.id) this.stopWork(true);
@@ -179,7 +185,7 @@ export const DB = {
         });
       }
     }
-    if (patch.priority && +patch.priority !== t.priority) t.log.push({ at: Date.now(), kind: 'event', text: `Priority: ${PRI[t.priority]} → ${PRI[patch.priority]}` });
+    if (patch.priority && +patch.priority !== t.priority) logEvent(t, Date.now(), `Priority: ${PRI[t.priority]} → ${PRI[patch.priority]}`);
     Object.assign(t, patch); t.updated = Date.now(); this.save();
     if (unblocked.length) DevHub.toast(`Unblocked: ${unblocked.map(o => o.id).join(', ')}`);
     return t;
@@ -208,8 +214,8 @@ export const DB = {
     }
     a.links.push({ type, id: b.id }); b.links.push({ type: LINKS[type].inv, id: a.id });
     const now = Date.now();
-    a.log.push({ at: now, kind: 'event', text: `Linked: ${LINKS[type].verb} ${b.id}` });
-    b.log.push({ at: now, kind: 'event', text: `Linked: ${LINKS[LINKS[type].inv].verb} ${a.id}` });
+    logEvent(a, now, `Linked: ${LINKS[type].verb} ${b.id}`);
+    logEvent(b, now, `Linked: ${LINKS[LINKS[type].inv].verb} ${a.id}`);
     a.updated = b.updated = now; this.save(); return '';
   },
   _unlinkQuiet(a, type, b) {
@@ -221,7 +227,7 @@ export const DB = {
   unlink(aId, type, bId) {
     const a = this.get(aId), b = this.get(bId); if (!a || !b) return;
     this._unlinkQuiet(a, type, b);
-    a.log.push({ at: Date.now(), kind: 'event', text: `Unlinked: ${LINKS[type].verb} ${b.id}` });
+    logEvent(a, Date.now(), `Unlinked: ${LINKS[type].verb} ${b.id}`);
     a.updated = Date.now(); this.save();
   },
   linked(t, type) { return t.links.filter(l => !type || l.type === type).map(l => ({ type: l.type, t: this.get(l.id) })).filter(x => x.t); },
@@ -237,10 +243,19 @@ export const DB = {
     if (t.resources.some(x => x.kind === kind && x.value === v)) { DevHub.toast('Already attached'); return null; }
     const res = { id: uid(), kind, value: v, title: (r.title || '').trim(), at: Date.now() };
     t.resources.push(res);
-    t.log.push({ at: res.at, kind: 'event', text: `Attached ${RES[kind].label.toLowerCase()}: ${r.title || resTitle(kind, v)}` });
+    logEvent(t, res.at, `Attached ${RES[kind].noun}: ${r.title || (kind === 'snippet' ? ((snippets.get(v) || {}).title || 'snippet') : resTitle(kind, v))}`);
     t.updated = Date.now(); this.save(); return res;
   },
-  removeResource(id, rid) { const t = this.get(id); if (!t) return; t.resources = t.resources.filter(r => r.id !== rid); t.updated = Date.now(); this.save(); },
+  removeResource(id, rid) {
+    const t = this.get(id); if (!t) return;
+    const r = t.resources.find(x => x.id === rid); if (!r) return;
+    t.resources = t.resources.filter(x => x !== r);
+    // removing something you just attached leaves no trace in the history
+    const i = t.log.length - 1, last = t.log[i];
+    if (last && last.kind === 'event' && last.at >= r.at && /^Attached /.test(last.text) && Date.now() - r.at < 10 * 6e4) t.log.splice(i, 1);
+    else logEvent(t, Date.now(), `Removed ${RES[r.kind].noun}: ${r.title || (r.kind === 'snippet' ? ((snippets.get(r.value) || {}).title || 'snippet') : resTitle(r.kind, r.value))}`);
+    t.updated = Date.now(); this.save();
+  },
   ticketsUsingSnippet(sid) { return this.state.tasks.filter(t => t.resources.some(r => r.kind === 'snippet' && r.value === sid)); },
 
   /* ---- working on ---- */
@@ -250,13 +265,18 @@ export const DB = {
     if (this.state.active && this.state.active.id === id) return;
     if (this.state.active) this.stopWork(true);
     this.state.active = { id: t.id, since: Date.now() };
-    t.log.push({ at: Date.now(), kind: 'event', text: 'Started working' });
+    logEvent(t, Date.now(), 'Started working');
     if (t.status === 'backlog' || t.status === 'todo' || t.status === 'blocked') this.update(t.id, { status: 'doing' }); else { t.updated = Date.now(); this.save(); }
   },
   stopWork(quiet) {
     const a = this.state.active; if (!a) return;
     const t = this.get(a.id); this.state.active = null;
-    if (t) { const d = Math.max(0, Date.now() - a.since); t.time += d; t.log.push({ at: Date.now(), kind: 'event', text: `Stopped working (${fmtDur(d)})` }); }
+    if (t) {
+      const d = Math.max(0, Date.now() - a.since); t.time += d;
+      // a start and stop within a minute is noise: drop the "Started working" line instead of adding another
+      const last = t.log[t.log.length - 1];
+      if (d < 6e4 && last && last.kind === 'event' && last.text === 'Started working') t.log.pop(); else logEvent(t, Date.now(), `Stopped working (${fmtDur(d)})`);
+    }
     if (!quiet) this.save();
   },
   timeOn(t) { const a = this.state.active; return t.time + (a && a.id === t.id ? Date.now() - a.since : 0); },
