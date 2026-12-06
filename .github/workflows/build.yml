@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  release:
+    types: [published]
   pull_request:
 
 permissions:
@@ -41,5 +43,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp dist/DevHub.html "dist/DevHub-${GITHUB_REF_NAME}.html"
-          gh release create "$GITHUB_REF_NAME" dist/DevHub.html "dist/DevHub-${GITHUB_REF_NAME}.html" \
-            --title "DevHub $GITHUB_REF_NAME" --generate-notes
+          # A release made on github.com (Releases > Draft a new release) already exists: attach the files to it.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/DevHub.html "dist/DevHub-${GITHUB_REF_NAME}.html" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/DevHub.html "dist/DevHub-${GITHUB_REF_NAME}.html" \
+              --title "DevHub $GITHUB_REF_NAME" --generate-notes
+          fi
