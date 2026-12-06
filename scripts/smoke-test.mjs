@@ -53,6 +53,35 @@ await page.reload();
 const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('devhub:data')));
 stored && stored.items && stored.items.tasks && stored.items.tasks.tasks.length === 2 ? ok('stored under devhub:data') : fail('unexpected storage: ' + JSON.stringify(stored).slice(0, 200));
 
+// 3b. Rich text, ticket links, context and "working on".
+page.on('dialog', d => d.accept());
+await page.click('.card:has-text("Legacy ticket")');
+await page.click('#tk-desc .mx-out');
+await page.fill('#tk-desc textarea', 'Waits on T-2 and *ships* `soon`\n- [ ] step one\n<img src=x onerror="window.__xss=1"> [bad](javascript:alert(1)) [ok](https://example.com)');
+await page.click('.tk-title'); await page.waitForTimeout(250);
+const descOk = await page.evaluate(() => {
+  const d = document.querySelector('#tk-desc .mx-out');
+  return !!d.querySelector('a.tref[data-tref="T-2"]') && !!d.querySelector('strong') && !!d.querySelector('code') && !!d.querySelector('input[data-line]')
+    && !d.querySelector('img') && !d.querySelector('a[href^="javascript"]') && !!d.querySelector('a[href="https://example.com"][rel~="noopener"]');
+});
+descOk ? ok('description renders markup safely') : fail('description markup: ' + await page.innerHTML('#tk-desc .mx-out'));
+await page.selectOption('#ln-type', 'blocked-by'); await page.fill('#ln-target', 'T-2'); await page.press('#ln-target', 'Enter');
+await page.fill('#tk-subadd input', 'Smoke subtask'); await page.press('#tk-subadd input', 'Enter');
+await page.fill('#res-in', 'https://github.com/ZiadAtari/devhub/pull/1'); await page.press('#res-in', 'Enter');
+await page.click('#tk-work');
+await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+const linked = await page.evaluate(() => { const ts = JSON.parse(localStorage.getItem('devhub:data')).items.tasks.tasks; const a = ts.find(t => t.id === 'T-1'), b = ts.find(t => t.id === 'T-2'), c = ts.find(t => t.title === 'Smoke subtask');
+  return a.links.some(l => l.type === 'blocked-by' && l.id === 'T-2') && b.links.some(l => l.type === 'blocks' && l.id === 'T-1') && c.links.some(l => l.type === 'parent' && l.id === 'T-1') && a.resources[0].kind === 'url'; });
+linked ? ok('links stored on both tickets, subtask and context item saved') : fail('links not stored');
+(await page.locator('#tk-focus:not([hidden])', { hasText: 'T-1' }).count()) ? ok('working-on ticket shown in sidebar') : fail('no working-on chip');
+(await page.locator('.card[data-id="T-1"] .blk', { hasText: 'T-2' }).count()) ? ok('card shows its blocker') : fail('blocker not on card');
+await page.fill('#tk-q', 'is:blocked'); await page.waitForTimeout(150);
+(await page.locator('.card').count()) === 1 ? ok('search is:blocked') : fail('is:blocked matched ' + await page.locator('.card').count());
+await page.fill('#tk-q', ''); await page.waitForTimeout(150);
+await page.goto(url + '#/tasks/T-2'); await page.waitForTimeout(200);
+(await page.locator('#tk-backrefs [data-open="T-1"]').count()) ? ok('backlink: mentioned in T-1') : fail('no backlink');
+await page.keyboard.press('Escape');
+
 // 4. Version, CSP, palette, data dialog.
 const ver = await page.textContent('#version');
 /^v\d+\.\d+\.\d+/.test(ver) ? ok('version shown: ' + ver) : fail('version text: ' + ver);

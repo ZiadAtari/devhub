@@ -76,3 +76,65 @@ table.list{width:100%;border-collapse:separate;border-spacing:0;background:var(-
 .log:hover .btn{opacity:1}
 .tk-foot{display:flex;align-items:center;gap:8px;margin-top:20px;padding-top:14px;border-top:1px solid var(--border);font-size:12px;flex-wrap:wrap}
 
+
+/* ---------- 0.5: links, context, working on ---------- */
+.modal.tk-modal{width:min(1080px,100%)}
+.tk-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px;align-items:start}
+.tk-side{border-left:1px solid var(--border);padding-left:18px;min-width:0}
+.tk-side .tk-fields{grid-template-columns:1fr 1fr;margin-bottom:0}
+.tk-side .tk-fields label:nth-child(4){grid-column:1/-1}
+.tk-side .tk-sec{margin-top:16px}
+.tk-side .lbl{display:flex;align-items:center;gap:6px}
+.tk-hint{font-size:11.5px;margin-top:5px;line-height:1.4}
+.tk-addlink,.tk-addres{display:flex;gap:5px;margin-top:6px}
+.tk-addlink select{flex:0 0 118px;min-width:0}
+.tk-addlink input,.tk-addres input{flex:1;min-width:0}
+.tk-addres select{flex:0 0 92px;min-width:0}
+.tk-subadd{margin-top:6px}
+.tk-subadd .input{width:100%;background:transparent;border-color:transparent}
+.tk-subadd .input:hover,.tk-subadd .input:focus{background:var(--panel);border-color:var(--border2)}
+.ln-group{margin-bottom:6px}
+.ln-type{font-size:11.5px;font-weight:600;color:var(--muted);margin:6px 0 3px}
+.ln-row{display:flex;align-items:center;gap:4px}
+.ln-row .btn{opacity:0}
+.ln-row:hover .btn{opacity:1}
+.tk-chip{display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:4px 7px;border-radius:7px;cursor:pointer;font-size:13px}
+.tk-chip:hover{background:var(--hover)}
+.tk-chip .tid{flex:none}
+.tk-chip-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-chip.done .tk-chip-t{text-decoration:line-through;color:var(--muted)}
+.res-row{display:flex;align-items:center;gap:6px;padding:3px 2px;border-radius:7px;font-size:13px;color:var(--muted)}
+.res-row:hover{background:var(--hover)}
+.res-row .res-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.res-row .res-t .mono{font-size:12px}
+.res-row a{color:var(--accent);text-decoration:none}
+.res-row a:hover{text-decoration:underline}
+.res-row .btn{opacity:0;flex:none}
+.res-row:hover .btn,.res-snip:hover .btn{opacity:1}
+.res-code{margin:2px 0 6px 22px;padding:6px 8px;font:11.5px var(--mono);background:var(--bg2);border:1px solid var(--border);border-radius:6px;white-space:pre;overflow:hidden;color:var(--muted)}
+.log-meta .spacer{flex:1}
+.log .log-text.md{white-space:normal}
+.log.note .log-text{margin-top:4px}
+.tk-working{border-color:var(--ok);color:var(--ok);background:var(--ok-weak)}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none;display:inline-block;box-shadow:0 0 0 0 var(--ok);animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent)}70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
+/* board */
+.card.is-working{border-color:color-mix(in srgb,var(--ok) 55%,var(--border));box-shadow:0 0 0 1px color-mix(in srgb,var(--ok) 35%,transparent)}
+.card-working{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;color:var(--ok);text-transform:uppercase;letter-spacing:.04em}
+.card-parent{font:600 10.5px var(--mono);color:var(--muted)}
+.card-top .pri-badge{margin-left:auto}
+.meta-i.blk{color:var(--err);font-weight:600}
+.card.rel-src{border-color:var(--accent)}
+.card.rel{box-shadow:0 0 0 2px var(--accent)}
+.card.rel-blk{box-shadow:0 0 0 2px var(--err)}
+/* sidebar "working on" */
+#tk-focus{display:flex;align-items:center;gap:8px;margin:8px 0 2px;padding:7px 6px 7px 10px;border:1px solid color-mix(in srgb,var(--ok) 40%,var(--border));background:var(--ok-weak);border-radius:9px;cursor:pointer;font-size:12.5px}
+#tk-focus[hidden]{display:none}
+#tk-focus .tkf-main{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+#tk-focus .tkf-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}
+#tk-focus .tkf-time{font-size:11px;color:var(--muted)}
+#tk-focus .btn{flex:none;width:24px;height:24px}
+.modal.qc-modal{width:min(640px,100%)}
+.qc{padding:16px 18px}
+.qc-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:860px){.tk-grid{grid-template-columns:1fr}.tk-side{border-left:0;padding-left:0;border-top:1px solid var(--border);padding-top:6px}}

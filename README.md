@@ -20,7 +20,7 @@ Other keys: `?` lists shortcuts, `P` pins the current tool to the top of the sid
 
 | Section | Tools |
 | --- | --- |
-| Work | Tasks board, Snippets (saved commands with `{{placeholders}}`) |
+| Work | Tasks board (rich text, linked tickets, context, time tracking), Snippets (saved commands with `{{placeholders}}`) |
 | Debug | Error lens (stack traces from JS, Python, Java, .NET, Go, Rust, Ruby, PHP: root cause, your frames, ~110 known errors with fixes, including Node's ERR_* and npm errors), Log analyzer, Text inspector (invisible/confusable chars, mojibake), Diff, Regex tester (with plain-English explanation and code), Error & status codes |
 | Transform | JSON, Convert data (JSON/YAML/XML/CSV/TSV/.env/query string/Markdown/SQL INSERT), Encode/Decode, SQL format & lint, JSON to types (TS, Zod, Go, Python, C#, Java, Kotlin, Rust, JSON Schema), Text tools, Numbers & bits, Timestamps |
 | Inspect | JWT, Hash & HMAC, ID inspector (UUID v1–v7, ULID, ObjectId, KSUID, Snowflake) |
