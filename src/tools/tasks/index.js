@@ -282,10 +282,10 @@ function quickCapture(prefill) {
   const m = modal({ cls: 'qc-modal' });
   m.box.innerHTML = `<div class="qc"><div class="row" style="gap:8px;margin-bottom:10px"><span class="pulse"></span><b class="tid" style="font-size:12.5px">${esc(t.id)}</b><b class="qc-t">${esc(t.title || 'Untitled')}</b><div class="spacer"></div><button class="btn ghost sm icon" data-close>${icon('x')}</button></div>
     <div id="qc-ed"></div>
-    <div class="row" style="margin-top:10px;gap:6px"><span class="faint" style="font-size:12px">Ctrl+Enter adds a note. A URL, path, branch or command can go to Context instead.</span><div class="spacer"></div>
+    <div class="row" style="margin-top:10px;gap:6px"><span class="faint" style="font-size:12px">Ctrl+Enter adds it as a note</span><div class="spacer"></div>
       <button class="btn sm" id="qc-res">${icon('layers', 14)} Attach to context</button><button class="btn sm primary" id="qc-note">Add note</button></div></div>`;
   const note = () => { const v = ed.value.trim(); if (!v) return; t.log.push({ at: Date.now(), kind: 'note', text: v }); DB.update(t.id, { log: t.log }); m.close(); toast('Note added to ' + t.id); };
-  const ed = createEditor($('#qc-ed', m.box), editorOpts({ value: prefill || '', mode: 'write', minHeight: 90, placeholder: `Note for ${t.id}… (Markdown, Slack and Jira formatting work)`, onSubmit: note }));
+  const ed = createEditor($('#qc-ed', m.box), editorOpts({ value: prefill || '', bar: 'always', minHeight: 70, placeholder: `Note for ${t.id}`, onSubmit: note }));
   $('#qc-note', m.box).onclick = note;
   $('#qc-res', m.box).onclick = () => { const v = ed.value.trim(); if (!v) return; if (DB.addResource(t.id, { value: v })) { m.close(); toast('Attached to ' + t.id); } };
   ed.focus();

@@ -1,32 +1,47 @@
-/* ---------- markup editor ---------- */
-.mx{position:relative}
-.mx-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:4px;border:1px solid var(--border);border-bottom:0;border-radius:9px 9px 0 0;background:var(--bg2)}
-.mx-tools{display:flex;align-items:center;gap:1px;flex-wrap:wrap}
-.mx-tools button,.mx-help-btn{height:26px;min-width:26px;padding:0 6px;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:13px}
-.mx-tools button:hover,.mx-help-btn:hover{background:var(--hover);color:var(--text)}
-.mx-t{font-weight:700;font-size:12.5px}
-.mx-sep{width:1px;height:16px;background:var(--border2);margin:0 4px}
-.mx-tabs{padding:2px}
-.mx-tabs button{padding:2px 9px;font-size:12px}
-.mx-help-btn{font-weight:700;border:1px solid var(--border)}
-.mx-ta{display:block;width:100%;border-radius:0 0 9px 9px;resize:vertical;line-height:1.5}
-.mx-out{display:none;border:1px solid var(--border);border-radius:0 0 9px 9px;padding:10px 12px;min-height:60px;background:var(--panel)}
-.mx.is-preview .mx-ta,.mx.is-view .mx-ta{display:none}
-.mx.is-preview .mx-out,.mx.is-view .mx-out{display:block}
-.mx.is-view .mx-bar{display:none}
-.mx.is-view .mx-out{border-radius:9px;border-color:transparent;padding:6px 8px;margin:0 -8px;cursor:text;background:none;min-height:0}
-.mx.is-view .mx-out:hover{background:var(--hover)}
-.mx.is-view .mx-help{display:none}
-.mx-empty{color:var(--faint)}
-.mx-help{border:1px solid var(--border);border-bottom:0;background:var(--panel2);padding:8px 10px;font-size:12.5px;max-height:260px;overflow:auto}
-.mx-help table{border-collapse:collapse;width:100%}
-.mx-help td{padding:3px 8px 3px 0;vertical-align:top;border-bottom:1px solid var(--border)}
-.mx-help td.mono{font-size:12px;color:var(--muted);width:55%}
-.mx-pop{position:absolute;z-index:30;min-width:240px;max-width:420px;background:var(--panel);border:1px solid var(--border2);border-radius:9px;box-shadow:var(--shadow);padding:4px;font-size:13px}
-.mx-opt{padding:6px 9px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mx-opt.on{background:var(--accent-weak)}
-.mx-opt.done{opacity:.65}
-.mx-opt .tid{margin-right:4px}
+/* ---------- rich-text editor ---------- */
+.rx{position:relative;border:1px solid transparent;border-radius:10px;transition:border-color .12s,background .12s,box-shadow .12s}
+.rx-ed{outline:none;padding:7px 10px;min-height:1.55em;cursor:text;border-radius:10px}
+.rx-ed:empty::before,.rx.is-empty .rx-ed::before{content:attr(data-placeholder);color:var(--faint);pointer-events:none;position:absolute}
+.rx.is-empty .rx-ed>p:only-child{min-height:1.55em}
+.rx-ed p{margin:0}
+.rx-ed p+p{margin-top:0}
+.rx-ed>*+ul,.rx-ed>*+ol,.rx-ed>*+pre,.rx-ed>*+blockquote,.rx-ed>*+.callout,.rx-ed>*+.md-table,.rx-ed>*+table{margin-top:6px}
+.rx-ed ul,.rx-ed ol,.rx-ed blockquote,.rx-ed .callout{margin-bottom:6px}
+.rx-ed a{cursor:pointer}
+.rx-bar{display:flex;align-items:center;gap:1px;padding:3px 6px 5px;flex-wrap:wrap}
+.rx-bar button[data-cmd]{height:26px;min-width:26px;padding:0 5px;border:0;border-radius:6px;background:none;color:var(--faint);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:13px}
+.rx-bar button[data-cmd]:hover{background:var(--hover);color:var(--text)}
+.rx-t{font-weight:700;font-size:12.5px}
+.rx-sep{width:1px;height:14px;background:var(--border);margin:0 5px}
+.rx-hint{font-size:11.5px;color:var(--faint);margin-right:8px}
+/* the toolbar shows while you edit (bar:'focus') or always (bar:'always', used for composers) */
+.rx-bar-focus .rx-bar{display:none}
+.rx-bar-focus.is-focused .rx-bar{display:flex}
+.rx-bar-focus:hover{background:var(--hover)}
+.rx.is-focused,.rx-bar-always{background:var(--panel);border-color:var(--border2)}
+.rx.is-focused{box-shadow:0 0 0 3px var(--accent-weak);border-color:var(--accent)}
+.rx-bar-always .rx-ed{padding:9px 11px 4px}
+.rx-pop{position:absolute;z-index:30;min-width:260px;max-width:440px;background:var(--panel);border:1px solid var(--border2);border-radius:10px;box-shadow:var(--shadow);padding:4px;font-size:13px}
+.rx-opt{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.rx-opt.on{background:var(--accent-weak)}
+.rx-opt.done .rx-opt-t{text-decoration:line-through;color:var(--muted)}
+.rx-opt .tid{flex:none}
+.rx-opt-t{overflow:hidden;text-overflow:ellipsis;flex:1}
+.rx-opt-s{font-size:11.5px;color:var(--faint);flex:none}
+.rx-emo{font-size:16px;width:20px;text-align:center}
+.rx-link{display:flex;gap:6px;padding:4px}
+.rx-link .input{flex:1;min-width:220px}
+/* editable checklist + code */
+.md li.task{list-style:none;margin-left:-20px;padding-left:24px;position:relative}
+.md li.task:not(:has(>input))::before{content:"";position:absolute;left:0;top:4px;width:15px;height:15px;border:1.5px solid var(--faint);border-radius:4px;cursor:pointer;background:var(--panel);user-select:none}
+.md li.task:not(:has(>input)):hover::before{border-color:var(--ok)}
+.md li.task[data-checked="1"]::before{background:var(--ok);border-color:var(--ok)}
+.md li.task[data-checked="1"]::after{content:"";position:absolute;left:5px;top:6px;width:4px;height:8px;border:solid var(--on-accent);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+.md li.task[data-checked="1"]{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--faint)}
+.md pre.md-pre{margin:0 0 6px;padding:22px 11px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);font:12.5px/1.5 var(--mono);white-space:pre-wrap;position:relative}
+.md pre.md-pre::before{content:attr(data-lang);position:absolute;top:4px;left:11px;font:600 10.5px var(--mono);color:var(--faint);text-transform:lowercase}
+.md pre.md-pre[data-lang=""]::before{content:"code"}
+.md .callout-t{user-select:none}
 
 /* ---------- rendered markup ---------- */
 .md{line-height:1.55;word-break:break-word}
@@ -37,7 +52,7 @@
 .md h1{font-size:19px} .md h2{font-size:16.5px} .md h3{font-size:15px} .md h4,.md h5,.md h6{font-size:13.5px;color:var(--muted)}
 .md ul,.md ol{margin:0 0 8px;padding-left:22px}
 .md li{margin:2px 0}
-.md li.task{list-style:none;margin-left:-20px;display:flex;gap:7px;align-items:flex-start}
+.md li.task:has(>input){display:flex;gap:7px;align-items:flex-start;padding-left:0}
 .md li.task>input{margin-top:4px;accent-color:var(--ok);width:15px;height:15px;cursor:pointer;flex:none}
 .md li.task.checked>span{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--faint)}
 .md li.task>span{flex:1;min-width:0}

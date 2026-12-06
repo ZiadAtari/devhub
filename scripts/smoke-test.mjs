@@ -56,18 +56,27 @@ stored && stored.items && stored.items.tasks && stored.items.tasks.tasks.length 
 // 3b. Rich text, ticket links, context and "working on".
 page.on('dialog', d => d.accept());
 await page.click('.card:has-text("Legacy ticket")');
-await page.click('#tk-desc .mx-out');
-await page.fill('#tk-desc textarea', 'Waits on T-2 and *ships* `soon`\n- [ ] step one\n<img src=x onerror="window.__xss=1"> [bad](javascript:alert(1)) [ok](https://example.com)');
-await page.click('.tk-title'); await page.waitForTimeout(250);
+// paste markup into the description: it shows formatted, unsafe parts stay inert, and it's saved as markup
+await page.click('#tk-desc .rx-ed');
+await page.evaluate(text => { const dt = new DataTransfer(); dt.setData('text/plain', text); document.querySelector('#tk-desc .rx-ed').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); },
+  'Waits on T-2 and *ships* `soon`\n- [ ] step one\n<img src=x onerror="window.__xss=1"> [bad](javascript:alert(1)) [ok](https://example.com)');
+await page.waitForTimeout(100);
+// typing formats as you go
+await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+await page.keyboard.type('Typed *live* text ');
+await page.click('.tk-title'); await page.waitForTimeout(300);
 const descOk = await page.evaluate(() => {
-  const d = document.querySelector('#tk-desc .mx-out');
-  return !!d.querySelector('a.tref[data-tref="T-2"]') && !!d.querySelector('strong') && !!d.querySelector('code') && !!d.querySelector('input[data-line]')
-    && !d.querySelector('img') && !d.querySelector('a[href^="javascript"]') && !!d.querySelector('a[href="https://example.com"][rel~="noopener"]');
+  const d = document.querySelector('#tk-desc .rx-ed');
+  return !!d.querySelector('a.tref[data-tref="T-2"]') && d.querySelectorAll('strong').length === 2 && !!d.querySelector('code') && !!d.querySelector('li.task')
+    && !d.querySelector('img') && !d.querySelector('a[href^="javascript"]') && !!d.querySelector('a[href="https://example.com"]') && !window.__xss;
 });
-descOk ? ok('description renders markup safely') : fail('description markup: ' + await page.innerHTML('#tk-desc .mx-out'));
+descOk ? ok('description formats as you type and stays safe') : fail('description editor: ' + await page.innerHTML('#tk-desc .rx-ed'));
+const savedDesc = await page.evaluate(() => DevHub.tasks.all().find(t => t.id === 'T-1').desc);
+/- \[ \] step one/.test(savedDesc) && /\*\*live\*\*/.test(savedDesc) && /T-2/.test(savedDesc) ? ok('description saved as markup') : fail('saved description: ' + JSON.stringify(savedDesc));
+await page.click('[data-toggle="tk-addlink"]');
 await page.selectOption('#ln-type', 'blocked-by'); await page.fill('#ln-target', 'T-2'); await page.press('#ln-target', 'Enter');
 await page.fill('#tk-subadd input', 'Smoke subtask'); await page.press('#tk-subadd input', 'Enter');
-await page.fill('#res-in', 'https://github.com/ZiadAtari/devhub/pull/1'); await page.press('#res-in', 'Enter');
+await page.click('[data-toggle="tk-addres"]'); await page.fill('#res-in', 'https://github.com/ZiadAtari/devhub/pull/1'); await page.press('#res-in', 'Enter');
 await page.click('#tk-work');
 await page.keyboard.press('Escape'); await page.waitForTimeout(150);
 const linked = await page.evaluate(() => { const ts = JSON.parse(localStorage.getItem('devhub:data')).items.tasks.tasks; const a = ts.find(t => t.id === 'T-1'), b = ts.find(t => t.id === 'T-2'), c = ts.find(t => t.title === 'Smoke subtask');

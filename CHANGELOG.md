@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0
+
+The ticket view, reworked.
+
+- Descriptions and notes format as you type, like Slack and Jira. `*bold*`, `_italic_`, `~strike~` and `` `code` `` apply once you close them; `-`, `1.`, `[ ]`, `>` and `#` followed by Space start a list, checklist, quote or heading; ```` ``` ```` and Enter starts a code block. Typing a ticket ID or URL turns it into a link. There is no Write/Preview switch any more, and descriptions are still saved as the same markup as before.
+- Ctrl+K adds or edits a link (it no longer opens the command palette while you're typing in a description). Backspace at the start of a heading, quote or checklist item turns it back into text. Enter on an empty line leaves a code block or list.
+- The formatting toolbar sits under the text and only shows while you edit the description. The note box has it always, with the Add note button.
+- Side panel: properties as a compact list (status, priority, due, tags, time spent). Linking a ticket and attaching context sit behind a + button, attachments wrap instead of being cut off, and they show their full path under the name.
+- Activity: notes are cards; the history between them folds into one line ("4 updates"). The same event twice in a row is kept once, a start/stop under a minute leaves no trace, removing something you just attached removes its history line, and snippets show their name instead of an ID.
+- The title wraps onto more lines, Copy and Archive/Delete moved into the header menus, and the parent ticket shows as a breadcrumb.
+
 ## 0.5.0
 
 Tasks got rich text, links and context.

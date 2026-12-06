@@ -57,7 +57,7 @@ function inline(text, o, depth) {
   const ref = id => {
     const t = o.refs && o.refs(id.toUpperCase());
     if (!t) return null;
-    return ph(`<a class="tref${t.done ? ' done' : ''}" data-tref="${esc(t.id)}" href="#/tasks/${esc(encodeURIComponent(t.id))}" title="${esc(t.title || 'Untitled')}${t.statusName ? ' · ' + esc(t.statusName) : ''}">${esc(t.id)}</a>`);
+    return ph(`<a class="tref${t.done ? ' done' : ''}"${o.editable ? ' contenteditable="false"' : ''} data-tref="${esc(t.id)}" href="#/tasks/${esc(encodeURIComponent(t.id))}" title="${esc(t.title || 'Untitled')}${t.statusName ? ' · ' + esc(t.statusName) : ''}">${esc(t.id)}</a>`);
   };
   const lbl = l => depth > 2 ? esc(l) : inline(l, Object.assign({}, o, { noLinks: true }), depth + 1);
   if (!o.noLinks) {
@@ -85,7 +85,7 @@ function inline(text, o, depth) {
     s = s.replace(re, (m, pre, id) => { const r = ref(id); return r ? pre + r : m; });
   }
   // @mentions (not emails, not inside words)
-  s = s.replace(/(^|[^\w@.\/])@([a-zA-Z][\w.-]{0,38}[\w]|[a-zA-Z])/g, (m, pre, n) => pre + ph(`<span class="mention" data-mention="${esc(n.toLowerCase())}">@${esc(n)}</span>`));
+  s = s.replace(/(^|[^\w@.\/])@([a-zA-Z][\w.-]{0,38}[\w]|[a-zA-Z])/g, (m, pre, n) => pre + ph(`<span class="mention"${o.editable ? ' contenteditable="false"' : ''} data-mention="${esc(n.toLowerCase())}">@${esc(n)}</span>`));
 
   // 3. escape what's left, then emphasis
   s = esc(s);
@@ -125,24 +125,29 @@ function blocks(lines, off, o, depth) {
   while (i < lines.length) {
     const l = lines[i];
     let m;
-    if (!l.trim()) { i++; continue; }
+    if (!l.trim()) {
+      i++;
+      // editable: a blank line between two paragraphs is an empty line the person typed
+      if (o.editable && /<\/p>$/.test(out) && !/<p><br><\/p>$/.test(out) && i < lines.length && lines[i].trim() && !isBlockStart(lines[i])) out += '<p><br></p>';
+      continue;
+    }
     // fenced code
     if ((m = l.match(RE.fence))) {
       const f = m[1], body = []; i++;
       while (i < lines.length && !(lines[i].trim().startsWith(f[0].repeat(f.length)) && !lines[i].trim().replace(/[`~]/g, ''))) body.push(lines[i++]);
       i++;
-      out += codeBlock(body.join('\n'), m[2]); continue;
+      out += codeBlock(body.join('\n'), m[2], o); continue;
     }
     if ((m = l.match(RE.jcode))) {
       const end = new RegExp('\\{' + m[1] + '\\}'), body = [];
       let first = m[3];
-      if (end.test(first)) { out += codeBlock(first.split(end)[0], m[2]); i++; continue; }
+      if (end.test(first)) { out += codeBlock(first.split(end)[0], m[2], o); i++; continue; }
       if (first) body.push(first);
       i++;
       while (i < lines.length && !end.test(lines[i])) body.push(lines[i++]);
       if (i < lines.length) { const tail = lines[i].split(end)[0]; if (tail.trim()) body.push(tail); }
       i++;
-      out += codeBlock(body.join('\n'), (m[2] || '').split('|')[0]); continue;
+      out += codeBlock(body.join('\n'), (m[2] || '').split('|')[0], o); continue;
     }
     if ((m = l.match(RE.head)) || (m = l.match(RE.jhead))) {
       const n = Math.min(6, m[1][0] === '#' ? m[1].length : +m[1]);
@@ -156,7 +161,7 @@ function blocks(lines, off, o, depth) {
       const c = body[0].match(/^\s*\[!(\w+)\]\s*(.*)$/);
       if (c && CALLOUTS[c[1].toUpperCase()]) {
         const kind = c[1].toUpperCase(), rest = body.slice(1);
-        out += `<div class="callout ${CALLOUTS[kind]}"><div class="callout-t">${esc(kind[0] + kind.slice(1).toLowerCase())}</div>${c[2] ? `<p>${inline(c[2], o)}</p>` : ''}${depth < 4 ? blocks(rest, off + start + 1, o, depth + 1) : esc(rest.join('\n'))}</div>`;
+        out += `<div class="callout ${CALLOUTS[kind]}" data-callout="${kind}"><div class="callout-t"${o.editable ? ' contenteditable="false"' : ''}>${esc(kind[0] + kind.slice(1).toLowerCase())}</div>${c[2] ? `<p>${inline(c[2], o)}</p>` : ''}${depth < 4 ? blocks(rest, off + start + 1, o, depth + 1) : esc(rest.join('\n'))}</div>`;
       } else out += `<blockquote>${depth < 4 ? blocks(body, off + start, o, depth + 1) : esc(body.join('\n'))}</blockquote>`;
       continue;
     }
@@ -189,7 +194,7 @@ function blocks(lines, off, o, depth) {
       if (para.length && (isBlockStart(lines[i]) || (lines[i].includes('|') && i + 1 < lines.length && RE.tsep.test(lines[i + 1]) && lines[i + 1].includes('-')))) break;
       para.push(lines[i++]);
     }
-    out += `<p>${para.map(p => inline(p.replace(/\s+$/, ''), o)).join('<br>')}</p>`;
+    out += o.editable ? para.map(p => `<p>${inline(p.replace(/\s+$/, ''), o) || '<br>'}</p>`).join('') : `<p>${para.map(p => inline(p.replace(/\s+$/, ''), o)).join('<br>')}</p>`;
   }
   return out;
 }
@@ -206,6 +211,7 @@ function listHTML(items, o) {
       if (it.ord !== ord) break;
       const task = it.text.match(/^\[([ xX])\]\s+([\s\S]*)$/);
       const body = (task ? task[2] : it.text).split('\n').map(p => inline(p, o)).join('<br>');
+      if (task && o.editable) { h += `<li class="task" data-checked="${task[1] !== ' ' ? '1' : '0'}">${body}</li>`; i++; continue; }
       h += task ? `<li class="task${task[1] !== ' ' ? ' checked' : ''}"><input type="checkbox" data-line="${it.line}"${task[1] !== ' ' ? ' checked' : ''}${o.readOnly ? ' disabled' : ''}><span>${body}</span></li>` : `<li>${body}</li>`;
       i++;
     }
@@ -215,8 +221,9 @@ function listHTML(items, o) {
   return html;
 }
 
-function codeBlock(code, lang) {
+function codeBlock(code, lang, o) {
   const l = String(lang || '').toLowerCase();
+  if (o && o.editable) return `<pre class="md-pre" data-lang="${esc(l)}">${esc(code)}\n</pre>`;
   return `<div class="md-code"><div class="md-code-h"><span>${esc(l || 'code')}</span><button class="md-copy" type="button" title="Copy">Copy</button></div><pre><code>${esc(code)}</code></pre></div>`;
 }
 
@@ -377,3 +384,95 @@ export function htmlToMarkup(html) {
 
 /** Does pasted HTML carry formatting worth keeping? */
 export const htmlHasFormatting = html => /<(b|strong|i|em|s|del|code|pre|a\s|h[1-6]|ul|ol|li|blockquote|table)\b/i.test(html || '');
+
+/* ---- rich-text editor DOM -> markup (the inverse of render with { editable: true }) ---- */
+const BLOCK = /^(P|DIV|H[1-6]|UL|OL|PRE|BLOCKQUOTE|TABLE|HR)$/;
+function inlineMd(n) {
+  if (n.nodeType === 3) return n.nodeValue.replace(/​/g, '').replace(/ /g, ' ');
+  if (n.nodeType !== 1) return '';
+  const tag = n.tagName, kids = () => Array.from(n.childNodes).map(inlineMd).join('');
+  const wrap = (a, b) => { const t = kids(); if (!t.trim()) return t; const m = t.match(/^(\s*)([\s\S]*?)(\s*)$/); return m[1] + a + m[2] + (b == null ? a : b) + m[3]; };
+  if (n.classList.contains('cb') || n.classList.contains('callout-t')) return '';
+  if (n.dataset.tref) return n.dataset.tref;
+  if (n.classList.contains('mention')) return '@' + (n.dataset.mention || n.textContent.replace(/^@/, ''));
+  if (n.classList.contains('spoiler')) return wrap('||');
+  switch (tag) {
+    case 'BR': return '\n';
+    case 'B': case 'STRONG': return wrap('**');
+    case 'I': case 'EM': return wrap('_');
+    case 'S': case 'DEL': case 'STRIKE': return wrap('~~');
+    case 'MARK': return wrap('==');
+    case 'CODE': { const t = n.textContent.replace(/​/g, ''); return t ? '`' + t + '`' : ''; }
+    case 'A': {
+      const h = safeUrl(n.getAttribute('href')), t = kids().trim();
+      if (!h) return t;
+      return !t || t === h || 'https://' + t === h ? h : `[${t}](${h})`;
+    }
+    case 'IMG': { const src = n.getAttribute('src') || ''; return /^data:image\//.test(src) || safeUrl(src) ? `![${n.getAttribute('alt') || ''}](${src})` : ''; }
+    case 'SPAN': {
+      const st = (n.getAttribute('style') || '').toLowerCase();
+      if (/font-weight:\s*(bold|[6-9]00)/.test(st)) return wrap('**');
+      if (/font-style:\s*italic/.test(st)) return wrap('_');
+      if (/line-through/.test(st)) return wrap('~~');
+      return kids();
+    }
+    default: return BLOCK.test(tag) ? '\n' + blockMd(n).join('\n') + '\n' : kids();
+  }
+}
+function listMd(list, depth) {
+  const out = []; let k = 0; const ord = list.tagName === 'OL', start = +list.getAttribute('start') || 1;
+  Array.from(list.children).forEach(li => {
+    if (li.tagName === 'UL' || li.tagName === 'OL') { out.push(...listMd(li, depth + 1)); return; }
+    if (li.tagName !== 'LI') return;
+    const inner = [], nested = [];
+    li.childNodes.forEach(c => (c.nodeType === 1 && (c.tagName === 'UL' || c.tagName === 'OL') ? nested : inner).push(c));
+    const text = inner.map(c => c.nodeType === 1 && /^(P|DIV)$/.test(c.tagName) ? Array.from(c.childNodes).map(inlineMd).join('') : inlineMd(c)).join('').replace(/\n+/g, ' ').trim();
+    const task = li.classList.contains('task') ? (li.dataset.checked === '1' ? '[x] ' : '[ ] ') : '';
+    out.push('  '.repeat(depth) + (ord ? (start + k++) + '. ' : '- ') + task + text);
+    nested.forEach(nl => out.push(...listMd(nl, depth + 1)));
+  });
+  return out;
+}
+// one entry per block: { kind: 'p' | 'empty' | 'block', text }
+function blockItems(root) {
+  const items = []; let buf = [];
+  const flush = () => { if (!buf.length) return; const t = buf.map(inlineMd).join(''); buf = []; t.split('\n').forEach(line => items.push(line.trim() ? { kind: 'p', text: line.replace(/\s+$/, '') } : { kind: 'empty' })); };
+  root.childNodes.forEach(n => {
+    if (n.nodeType !== 1 || !BLOCK.test(n.tagName)) { buf.push(n); return; }
+    flush();
+    const tag = n.tagName;
+    if (tag === 'P' || tag === 'DIV') {
+      if (n.classList.contains('callout')) { const inner = blockMd(n); items.push({ kind: 'block', text: [`> [!${n.dataset.callout || 'NOTE'}]`, ...inner.map(l => l ? '> ' + l : '>')].join('\n') }); return; }
+      if (n.querySelector(':scope > ' + 'p,div,ul,ol,pre,blockquote,table,h1,h2,h3,h4,h5,h6')) { blockItems(n).forEach(x => items.push(x)); return; }
+      const t = Array.from(n.childNodes).map(inlineMd).join('');
+      t.replace(/\n$/, '').split('\n').forEach(line => items.push(line.trim() ? { kind: 'p', text: line.replace(/\s+$/, '') } : { kind: 'empty' }));
+      return;
+    }
+    if (/^H[1-6]$/.test(tag)) { const t = Array.from(n.childNodes).map(inlineMd).join('').replace(/\n/g, ' ').trim(); if (t) items.push({ kind: 'block', text: '#'.repeat(+tag[1]) + ' ' + t }); return; }
+    if (tag === 'UL' || tag === 'OL') { const l = listMd(n, 0); if (l.length) items.push({ kind: 'block', text: l.join('\n') }); return; }
+    if (tag === 'PRE') { const code = n.textContent.replace(/​/g, '').replace(/\n$/, ''); items.push({ kind: 'block', text: '```' + (n.dataset.lang || '') + '\n' + code + '\n```' }); return; }
+    if (tag === 'BLOCKQUOTE') { const inner = blockMd(n); if (inner.some(l => l.trim())) items.push({ kind: 'block', text: inner.map(l => l ? '> ' + l : '>').join('\n') }); return; }
+    if (tag === 'HR') { items.push({ kind: 'block', text: '---' }); return; }
+    if (tag === 'TABLE') {
+      const rows = Array.from(n.querySelectorAll('tr')).map(tr => Array.from(tr.children).map(c => Array.from(c.childNodes).map(inlineMd).join('').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()));
+      if (!rows.length) return;
+      const w = Math.max(...rows.map(r => r.length)), line = r => '| ' + Array.from({ length: w }, (_, k) => r[k] || '').join(' | ') + ' |';
+      items.push({ kind: 'block', text: [line(rows[0]), '|' + ' --- |'.repeat(w), ...rows.slice(1).map(line)].join('\n') });
+    }
+  });
+  flush();
+  return items;
+}
+function blockMd(root) {
+  const items = blockItems(root), out = [];
+  // paragraphs that follow each other are lines of one paragraph; anything else gets a blank line around it
+  let prev = null;
+  items.forEach((it, i) => {
+    if (it.kind === 'empty') { if (prev && prev.kind === 'p' && items.slice(i + 1).find(x => x.kind !== 'empty' && true) && (items.slice(i + 1).find(x => x.kind !== 'empty') || {}).kind === 'p' && out[out.length - 1] !== '') out.push(''); return; }
+    if (prev && (prev.kind === 'block' || it.kind === 'block') && out[out.length - 1] !== '') out.push('');
+    out.push(it.text); prev = it;
+  });
+  return out;
+}
+/** Contenteditable DOM -> markup text. */
+export function domToMarkup(root) { return blockMd(root).join('\n').replace(/\n{3,}/g, '\n\n').trim(); }

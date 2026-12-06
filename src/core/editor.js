@@ -1,29 +1,25 @@
 /* =============================================================================
-   EDITOR: a markup textarea with toolbar, Write/Preview, shortcuts and
-   autocomplete for #tickets, @mentions and :emoji:. Also wires up rendered
-   markup (task checkboxes, ticket links, copy buttons on code blocks).
+   EDITOR: rich text that formats as you type, like Slack and Jira.
+   The text is stored as markup (see markup.js); the editor shows it formatted.
 
-     const ed = createEditor(host, { value, onChange, mode: 'view' | 'write', ... });
-     ed.value, ed.set(text), ed.focus(), ed.mode(m)
+     *bold*  _italic_  ~strike~  `code`  ==mark==        format when you close them
+     - or *  1.  [ ]  >  #  ##  ###  at the start of a line, then Space
+     ```  then Enter for a code block,  ---  then Enter for a divider
+     #  ticket picker,  @  people,  :  emoji
+
+     const ed = createEditor(host, { value, onChange, onSubmit, submitLabel, ... });
+     ed.value, ed.set(text), ed.focus()
    ============================================================================= */
 import { esc, isMac } from './util.js';
 import { icon } from './icons.js';
 import { copy } from './ui.js';
-import { render, toggleTask, htmlToMarkup, htmlHasFormatting, safeUrl, EMOJI_NAMES, emoji } from './markup.js';
+import { render, domToMarkup, htmlToMarkup, htmlHasFormatting, safeUrl, EMOJI_NAMES, emoji } from './markup.js';
 import './editor.css';
 
 const MOD = isMac ? '⌘' : 'Ctrl';
-const HELP = [
-  ['*bold* or **bold**', '<strong>bold</strong>'], ['_italic_', '<em>italic</em>'], ['~strike~ or ~~strike~~', '<del>strike</del>'],
-  ['`code` or {{code}}', '<code>code</code>'], ['==highlight==', '<mark>highlight</mark>'], ['||spoiler||', '<span class="spoiler">spoiler</span>'],
-  ['[label](https://…)<br>[label|https://…] <span class="faint">Jira</span><br>&lt;https://…|label&gt; <span class="faint">Slack</span>', '<a>label</a>'],
-  ['T-12, #T-12 or [[T-12]]', '<a class="tref">T-12</a> <span class="faint">ticket link</span>'], ['@name', '<span class="mention">@name</span>'], [':tada: :bug: :rocket:', '🎉 🐛 🚀'],
-  ['# Heading / h2. Heading', '<b>Heading</b>'], ['- item  /  1. item', '• item'], ['- [ ] to do  /  - [x] done', '☐ / ☑ <span class="faint">clickable</span>'],
-  ['> quote / bq. quote', '<span class="faint">│</span> quote'], ['> [!WARNING] text', 'callout (NOTE, TIP, WARNING, CAUTION)'],
-  ['```js … ```  or  {code:js} … {code}', 'code block with Copy'], ['| a | b |<br>|---|---|', 'table'], ['---', 'divider'],
-];
+const ZW = '​';
 
-/* ---- rendered markup: one delegated listener per container ---- */
+/* ---- read-only markup: one delegated listener per container ---- */
 export function wireMarkup(el, h) {
   el.addEventListener('click', e => {
     const cp = e.target.closest('.md-copy');
@@ -37,214 +33,345 @@ export function wireMarkup(el, h) {
   el.addEventListener('change', e => { const cb = e.target.closest('input[data-line]'); if (cb && h.onToggle) h.onToggle(+cb.dataset.line, cb.checked); });
 }
 
-/* caret position inside a textarea, relative to the textarea's box */
-function caretXY(ta, pos) {
-  const d = document.createElement('div'), cs = getComputedStyle(ta);
-  ['boxSizing', 'width', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderLeftWidth', 'borderRightWidth', 'tabSize', 'wordSpacing'].forEach(k => { d.style[k] = cs[k]; });
-  d.style.cssText += ';position:absolute;visibility:hidden;white-space:pre-wrap;word-wrap:break-word;overflow:hidden;top:0;left:-9999px';
-  d.textContent = ta.value.slice(0, pos);
-  const s = document.createElement('span'); s.textContent = ta.value.slice(pos) || '.'; d.appendChild(s);
-  document.body.appendChild(d);
-  const r = { x: s.offsetLeft, y: s.offsetTop - ta.scrollTop, h: parseFloat(cs.lineHeight) || 20 };
-  d.remove(); return r;
-}
+const TOOLS = [
+  ['bold', '<b>B</b>', `Bold  ${MOD}+B  or *text*`], ['italic', '<i>I</i>', `Italic  ${MOD}+I  or _text_`], ['strike', '<s>S</s>', `Strikethrough  ${MOD}+Shift+X  or ~text~`],
+  ['code', icon('code', 15), `Code  ${MOD}+E  or \`text\``], ['link', icon('link', 15), `Link  ${MOD}+K`], null,
+  ['ul', icon('list', 15), 'Bulleted list  ( - then Space )'], ['ol', '<span class="rx-t">1.</span>', 'Numbered list  ( 1. then Space )'], ['task', icon('checklist', 15), 'Checklist  ( [ ] then Space )'],
+  ['quote', '<span class="rx-t">❝</span>', 'Quote  ( > then Space )'], ['block', icon('braces', 15), 'Code block  ( ``` then Enter )'], null,
+  ['ref', '<span class="rx-t">#</span>', 'Link a ticket'], ['mention', '<span class="rx-t">@</span>', 'Mention someone'],
+];
 
 export function createEditor(host, opts) {
-  const o = Object.assign({ value: '', placeholder: '', mode: 'write', minHeight: 96, maxHeight: 520, emptyText: 'Click to add…' }, opts);
-  let mode = o.mode, value = o.value || '';
-  host.innerHTML = `<div class="mx">
-    <div class="mx-bar">
-      <div class="mx-tools">
-        <button type="button" data-cmd="bold" title="Bold (${MOD}+B)"><b>B</b></button>
-        <button type="button" data-cmd="italic" title="Italic (${MOD}+I)"><i>I</i></button>
-        <button type="button" data-cmd="strike" title="Strikethrough (${MOD}+Shift+X)"><s>S</s></button>
-        <button type="button" data-cmd="code" title="Inline code (${MOD}+E)">${icon('code', 15)}</button>
-        <button type="button" data-cmd="link" title="Link (${MOD}+K with text selected, or paste a URL over it)">${icon('link', 15)}</button>
-        <span class="mx-sep"></span>
-        <button type="button" data-cmd="ul" title="Bulleted list">${icon('list', 15)}</button>
-        <button type="button" data-cmd="ol" title="Numbered list"><span class="mx-t">1.</span></button>
-        <button type="button" data-cmd="task" title="Checklist item">${icon('checklist', 15)}</button>
-        <button type="button" data-cmd="quote" title="Quote"><span class="mx-t">❝</span></button>
-        <button type="button" data-cmd="block" title="Code block">${icon('braces', 15)}</button>
-        <span class="mx-sep"></span>
-        <button type="button" data-cmd="ref" title="Link a ticket (type #)"><span class="mx-t">#</span></button>
-        <button type="button" data-cmd="mention" title="Mention someone (type @)"><span class="mx-t">@</span></button>
-      </div>
-      <div class="spacer"></div>
-      <div class="seg mx-tabs"><button type="button" data-tab="write">Write</button><button type="button" data-tab="preview">Preview</button></div>
-      <button type="button" class="mx-help-btn" data-cmd="help" title="Formatting help">?</button>
-    </div>
-    <div class="mx-help" hidden><table>${HELP.map(([a, b]) => `<tr><td class="mono">${a}</td><td>${b}</td></tr>`).join('')}</table>
-      <div class="faint" style="margin-top:6px">Pasting from Jira, Confluence, Slack or a web page keeps bold, links, lists, tables and code. ${MOD}+Shift+V pastes plain text.</div></div>
-    <textarea class="input mx-ta" spellcheck="true"></textarea>
-    <div class="mx-out md"></div>
-    <div class="mx-pop" hidden></div>
+  const o = Object.assign({ value: '', placeholder: '', minHeight: 0, bar: 'focus' }, opts);
+  host.innerHTML = `<div class="rx rx-bar-${o.bar}">
+    <div class="rx-ed md" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true"></div>
+    <div class="rx-bar">${TOOLS.map(t => t ? `<button type="button" data-cmd="${t[0]}" title="${esc(t[2])}" tabindex="-1">${t[1]}</button>` : '<span class="rx-sep"></span>').join('')}
+      <span class="spacer"></span>${o.submitLabel ? `<span class="rx-hint">${MOD}+Enter</span><button type="button" class="btn sm primary rx-send">${esc(o.submitLabel)}</button>` : ''}</div>
+    <div class="rx-pop" hidden></div>
   </div>`;
-  const root = host.firstElementChild, ta = root.querySelector('.mx-ta'), out = root.querySelector('.mx-out'), pop = root.querySelector('.mx-pop'), help = root.querySelector('.mx-help');
-  ta.placeholder = o.placeholder; ta.value = value;
-
-  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(o.maxHeight, Math.max(o.minHeight, ta.scrollHeight + 2)) + 'px'; };
-  const draw = () => {
-    out.innerHTML = value.trim() ? render(value, { refs: o.refs, refPattern: o.refPattern && o.refPattern() }) : `<div class="mx-empty">${esc(mode === 'view' ? o.emptyText : 'Nothing to preview')}</div>`;
-  };
-  function setMode(m) {
-    mode = m;
-    root.classList.toggle('is-view', m === 'view'); root.classList.toggle('is-preview', m === 'preview'); root.classList.toggle('is-write', m === 'write');
-    root.querySelectorAll('.mx-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === (m === 'write' ? 'write' : 'preview')));
-    if (m !== 'write') { closePop(); draw(); } else requestAnimationFrame(grow);
+  const root = host.firstElementChild, ed = root.querySelector('.rx-ed'), pop = root.querySelector('.rx-pop');
+  ed.dataset.placeholder = o.placeholder;
+  if (o.minHeight) ed.style.minHeight = o.minHeight + 'px';
+  const rOpts = () => ({ refs: o.refs, refPattern: o.refPattern && o.refPattern(), editable: true });
+  let value = '';
+  const empty = () => { root.classList.toggle('is-empty', !ed.textContent.replace(/​/g, '').trim() && !ed.querySelector('li,pre,hr,table,img,.tref,.mention')); };
+  function load(md) {
+    value = md || '';
+    ed.innerHTML = value.trim() ? render(value, rOpts()) : '<p><br></p>';
+    empty();
   }
-  const changed = () => { value = ta.value; grow(); if (o.onChange) o.onChange(value); };
+  let timer = null;
+  function sync() { clearTimeout(timer); timer = null; const v = domToMarkup(ed); empty(); if (v !== value) { value = v; if (o.onChange) o.onChange(v); } }
+  const changed = () => { empty(); clearTimeout(timer); timer = setTimeout(sync, 200); };
 
-  /* ---- editing helpers (execCommand keeps the browser's undo history) ---- */
-  function replace(start, end, text, selFrom, selTo) {
-    ta.focus(); ta.setSelectionRange(start, end);
-    if (!document.execCommand('insertText', false, text)) { ta.setRangeText(text, start, end, 'end'); }
-    if (selFrom != null) ta.setSelectionRange(start + selFrom, start + (selTo == null ? selFrom : selTo));
+  /* ---- selection helpers ---- */
+  const sel = () => getSelection();
+  const range = () => { const s = sel(); return s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0) : null; };
+  const blockOf = node => { while (node && node !== ed) { if (node.nodeType === 1 && /^(P|DIV|LI|H[1-6]|PRE|BLOCKQUOTE|TD|TH)$/.test(node.tagName)) return node; node = node.parentNode; } return null; };
+  const inTag = (node, tag) => { while (node && node !== ed) { if (node.nodeType === 1 && node.tagName === tag) return node; node = node.parentNode; } return null; };
+  function caretAfter(node) { const r = document.createRange(); r.setStartAfter(node); r.collapse(true); const s = sel(); s.removeAllRanges(); s.addRange(r); }
+  function insertNode(node, trailing) {
+    const r = range(); if (!r) return;
+    r.deleteContents(); r.insertNode(node);
+    const t = document.createTextNode(trailing == null ? ZW : trailing);
+    node.after(t); const s = sel(); const rr = document.createRange(); rr.setStart(t, t.length); rr.collapse(true); s.removeAllRanges(); s.addRange(rr);
+  }
+  const html = h => { document.execCommand('insertHTML', false, h); };
+
+  /* ---- commands ---- */
+  function wrapInline(tag, cls) {
+    const r = range(); if (!r) return;
+    const existing = inTag(r.commonAncestorContainer, tag.toUpperCase());
+    if (existing) { existing.replaceWith(...existing.childNodes); return changed(); }
+    const el = document.createElement(tag); if (cls) el.className = cls;
+    if (r.collapsed) { el.textContent = ZW; insertNode(el, ''); const t = el.firstChild; const rr = document.createRange(); rr.setStart(t, 1); rr.collapse(true); sel().removeAllRanges(); sel().addRange(rr); }
+    else { el.appendChild(r.extractContents()); r.insertNode(el); caretAfter(el); }
     changed();
   }
-  function wrap(before, after, ph) {
-    const s = ta.selectionStart, e = ta.selectionEnd, sel = ta.value.slice(s, e);
-    if (sel && ta.value.slice(s - before.length, s) === before && ta.value.slice(e, e + after.length) === after) // toggle off
-      return replace(s - before.length, e + after.length, sel, 0, sel.length);
-    const t = sel || ph || '';
-    replace(s, e, before + t + after, before.length, before.length + t.length);
+  function setTask(on) {
+    const r = range(); if (!r) return;
+    let li = inTag(r.startContainer, 'LI');
+    if (!li) { document.execCommand('insertUnorderedList'); li = inTag(range().startContainer, 'LI'); }
+    if (!li) return;
+    if (on === false || (on !== true && li.classList.contains('task'))) { li.classList.remove('task'); delete li.dataset.checked; }
+    else { li.classList.add('task'); li.dataset.checked = '0'; }
+    changed();
   }
-  function linePrefix(fn) {
-    const v = ta.value, s = v.lastIndexOf('\n', ta.selectionStart - 1) + 1;
-    let e = v.indexOf('\n', ta.selectionEnd - (ta.selectionEnd > ta.selectionStart && v[ta.selectionEnd - 1] === '\n' ? 1 : 0)); if (e < 0) e = v.length;
-    const lines = v.slice(s, e).split('\n'), next = lines.map(fn).join('\n');
-    replace(s, e, next, next.length);
+  function codeBlock() {
+    const r = range(); if (!r) return;
+    const text = r.collapsed ? '' : r.toString();
+    const pre = document.createElement('pre'); pre.className = 'md-pre'; pre.dataset.lang = ''; pre.textContent = (text || '') + '\n';
+    const b = blockOf(r.startContainer);
+    if (b && b.parentNode === ed && !b.textContent.replace(/​/g, '').trim() && r.collapsed) b.replaceWith(pre); else { r.deleteContents(); (b && b.parentNode === ed ? b : null) ? b.after(pre) : r.insertNode(pre); }
+    const rr = document.createRange(); rr.setStart(pre.firstChild, text.length); rr.collapse(true); sel().removeAllRanges(); sel().addRange(rr);
+    changed();
   }
-  const LIST = /^(\s*)([-*+]|\d+[.)])(\s+)(\[[ xX]\]\s+)?/;
+  function linkPrompt() {
+    const r = range(); if (!r) return;
+    const saved = r.cloneRange(), text = r.toString(), cur = inTag(r.commonAncestorContainer, 'A');
+    const box = caretBox();
+    pop.innerHTML = `<form class="rx-link"><input class="input sm" placeholder="https://…" value="${esc(cur ? cur.getAttribute('href') : (safeUrl(text) || ''))}"><button class="btn sm primary">${cur ? 'Update' : 'Link'}</button>${cur ? `<button type="button" class="btn sm ghost" data-unlink>Remove</button>` : ''}</form>`;
+    place(box); pop.hidden = false; mode = 'link';
+    const inp = pop.querySelector('input'); inp.focus(); inp.select();
+    const restore = () => { ed.focus(); sel().removeAllRanges(); sel().addRange(saved); };
+    pop.querySelector('form').onsubmit = e => {
+      e.preventDefault(); const h = safeUrl(inp.value.trim()); closePop(); restore();
+      if (!h) return;
+      if (cur) cur.setAttribute('href', h);
+      else if (text) document.execCommand('createLink', false, h);
+      else html(`<a href="${esc(h)}">${esc(h)}</a>&nbsp;`);
+      changed();
+    };
+    const un = pop.querySelector('[data-unlink]'); if (un) un.onclick = () => { closePop(); restore(); cur.replaceWith(...cur.childNodes); changed(); };
+    inp.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(); restore(); } };
+  }
+  function trigger(ch) { ed.focus(); const r = range(); const before = r && r.startContainer.nodeType === 3 ? r.startContainer.nodeValue.slice(0, r.startOffset) : ''; document.execCommand('insertText', false, (before && !/\s$/.test(before) ? ' ' : '') + ch); suggest(); }
   const cmds = {
-    bold: () => wrap('**', '**', 'bold'), italic: () => wrap('_', '_', 'italic'), strike: () => wrap('~~', '~~', 'text'), code: () => wrap('`', '`', 'code'),
-    link() {
-      const s = ta.selectionStart, e = ta.selectionEnd, sel = ta.value.slice(s, e);
-      if (safeUrl(sel)) return replace(s, e, `[link](${sel})`, 1, 5);
-      replace(s, e, `[${sel || 'label'}](https://)`, sel ? sel.length + 3 : 1, sel ? sel.length + 11 : 6);
-    },
-    ul: () => linePrefix(l => LIST.test(l) ? l.replace(LIST, '$1') : '- ' + l),
-    ol: () => { let n = 0; linePrefix(l => LIST.test(l) ? l.replace(LIST, '$1') : (++n) + '. ' + l); },
-    task: () => linePrefix(l => /^\s*[-*+]\s+\[[ xX]\]\s/.test(l) ? l.replace(/^(\s*)[-*+]\s+\[[ xX]\]\s+/, '$1') : l.replace(LIST, '$1') .replace(/^(\s*)/, '$1- [ ] ')),
-    quote: () => linePrefix(l => /^\s*>\s?/.test(l) ? l.replace(/^\s*>\s?/, '') : '> ' + l),
-    block() {
-      const s = ta.selectionStart, e = ta.selectionEnd, sel = ta.value.slice(s, e), pre = s && ta.value[s - 1] !== '\n' ? '\n' : '';
-      replace(s, e, pre + '```\n' + (sel || '') + '\n```\n', pre.length + 3, pre.length + 3);
-    },
-    ref: () => { const s = ta.selectionStart, pre = s && !/\s/.test(ta.value[s - 1]) ? ' ' : ''; replace(s, ta.selectionEnd, pre + '#', pre.length + 1); suggest(); },
-    mention: () => { const s = ta.selectionStart, pre = s && !/\s/.test(ta.value[s - 1]) ? ' ' : ''; replace(s, ta.selectionEnd, pre + '@', pre.length + 1); suggest(); },
-    help: () => { help.hidden = !help.hidden; },
+    bold: () => document.execCommand('bold'), italic: () => document.execCommand('italic'), strike: () => document.execCommand('strikeThrough'),
+    code: () => wrapInline('code'), link: linkPrompt,
+    ul: () => document.execCommand('insertUnorderedList'), ol: () => document.execCommand('insertOrderedList'), task: () => setTask(),
+    quote: () => { const b = blockOf(range() && range().startContainer); document.execCommand('formatBlock', false, b && inTag(b, 'BLOCKQUOTE') ? 'p' : 'blockquote'); },
+    block: codeBlock, ref: () => trigger('#'), mention: () => trigger('@'),
   };
 
-  /* ---- autocomplete ---- */
-  let items = [], selI = 0, trig = null;
-  function closePop() { pop.hidden = true; items = []; trig = null; }
+  /* ---- markdown shortcuts while typing ---- */
+  const INLINE = [
+    [/(^|[^\w*])\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, 'strong'], [/(^|[^\w*])\*([^*\s](?:[^*]*[^*\s])?)\*$/, 'strong'],
+    [/(^|[^\w])_([^_\s](?:[^_]*[^_\s])?)_$/, 'em'], [/(^|[^\w~])~~?([^~\s](?:[^~]*[^~\s])?)~~?$/, 'del'],
+    [/(^|[^\w`])`([^`]+)`$/, 'code'], [/(^|[^=])==([^=\s](?:[^=]*[^=\s])?)==$/, 'mark'],
+  ];
+  function inlineRules() {
+    const r = range(); if (!r || !r.collapsed || r.startContainer.nodeType !== 3 || inTag(r.startContainer, 'PRE') || inTag(r.startContainer, 'CODE')) return false;
+    const node = r.startContainer, before = node.nodeValue.slice(0, r.startOffset);
+    for (const [re, tag] of INLINE) {
+      const m = before.match(re); if (!m) continue;
+      const start = m.index + m[1].length;
+      const rr = document.createRange(); rr.setStart(node, start); rr.setEnd(node, r.startOffset);
+      sel().removeAllRanges(); sel().addRange(rr);
+      const el = document.createElement(tag); el.textContent = m[2];
+      insertNode(el); changed(); return true;
+    }
+    return false;
+  }
+  function blockRules(key) { // on Space (or Enter for ``` and ---) at the start of a line
+    const r = range(); if (!r || !r.collapsed || r.startContainer.nodeType !== 3) return false;
+    const b = blockOf(r.startContainer); if (!b || inTag(b, 'PRE')) return false;
+    const before = r.startContainer.nodeValue.slice(0, r.startOffset).replace(/​/g, '');
+    const pre0 = document.createRange(); pre0.selectNodeContents(b); pre0.setEnd(r.startContainer, r.startOffset);
+    if (pre0.toString().replace(/\u200b/g, '') !== before) return false; // marker must be at the very start of the line
+    const clear = () => { const rr = document.createRange(); rr.setStart(r.startContainer, 0); rr.setEnd(r.startContainer, r.startOffset); sel().removeAllRanges(); sel().addRange(rr); document.execCommand('delete'); };
+    if (key === ' ') {
+      if (/^[-*+•]$/.test(before) && b.tagName !== 'LI') { clear(); document.execCommand('insertUnorderedList'); return true; }
+      if (/^1[.)]$/.test(before) && b.tagName !== 'LI') { clear(); document.execCommand('insertOrderedList'); return true; }
+      if (/^(-\s?)?\[[ xX]?\]$/.test(before)) { const done = /x/i.test(before); clear(); setTask(true); const li = inTag(range().startContainer, 'LI'); if (li && done) li.dataset.checked = '1'; return true; }
+      if (before === '>' && b.tagName !== 'LI') { clear(); document.execCommand('formatBlock', false, 'blockquote'); return true; }
+      const h = before.match(/^(#{1,3})$/);
+      if (h && b.tagName !== 'LI') { clear(); document.execCommand('formatBlock', false, 'h' + h[1].length); return true; }
+    }
+    if (key === 'Enter') {
+      const fence = before.match(/^```\s*([\w+#.-]*)$/);
+      if (fence) { clear(); codeBlock(); const pre = inTag(range().startContainer, 'PRE'); if (pre) pre.dataset.lang = fence[1].toLowerCase(); return true; }
+      if (/^(---|\*\*\*|___)$/.test(before)) { clear(); html('<hr><p><br></p>'); return true; }
+    }
+    return false;
+  }
+  function wordRules() { // on Space: a typed ticket id or URL becomes a link
+    const r = range(); if (!r || !r.collapsed || r.startContainer.nodeType !== 3 || inTag(r.startContainer, 'PRE') || inTag(r.startContainer, 'CODE') || inTag(r.startContainer, 'A')) return false;
+    const node = r.startContainer, before = node.nodeValue.slice(0, r.startOffset);
+    const m = before.match(/(^|[\s(])(#?([A-Za-z][A-Za-z0-9]{0,9}-\d+)|(?:https?:\/\/|www\.)\S+)$/); if (!m) return false;
+    const start = m.index + m[1].length;
+    let el;
+    if (m[3]) {
+      const t = o.refs && o.refs(m[3].toUpperCase()); if (!t) return false;
+      el = refEl(t);
+    } else {
+      const h = safeUrl(m[2]); if (!h) return false;
+      el = document.createElement('a'); el.href = h; el.textContent = m[2];
+    }
+    const rr = document.createRange(); rr.setStart(node, start); rr.setEnd(node, r.startOffset); sel().removeAllRanges(); sel().addRange(rr);
+    insertNode(el, ''); changed(); return true;
+  }
+  function refEl(t) {
+    const a = document.createElement('a'); a.className = 'tref' + (t.done ? ' done' : ''); a.dataset.tref = t.id; a.href = '#/tasks/' + encodeURIComponent(t.id);
+    a.contentEditable = 'false'; a.title = (t.title || 'Untitled') + (t.statusName ? ' · ' + t.statusName : ''); a.textContent = t.id; return a;
+  }
+
+  /* ---- autocomplete: #ticket  @person  :emoji ---- */
+  let items = [], selI = 0, trig = null, mode = null;
+  function closePop() { pop.hidden = true; items = []; trig = null; mode = null; }
+  function caretBox() {
+    const r = range(); if (!r) return { left: 0, top: 0 };
+    let rect = r.getBoundingClientRect();
+    if (!rect.height) { const b = blockOf(r.startContainer) || ed; rect = b.getBoundingClientRect(); }
+    const base = root.getBoundingClientRect();
+    return { left: rect.left - base.left, top: rect.bottom - base.top };
+  }
+  function place(box) { pop.style.left = Math.max(0, Math.min(box.left, root.clientWidth - 260)) + 'px'; pop.style.top = box.top + 6 + 'px'; }
   function suggest() {
-    const pos = ta.selectionStart, before = ta.value.slice(Math.max(0, pos - 60), pos);
-    let m, list = [], start;
+    if (mode === 'link') return;
+    const r = range();
+    if (!r || !r.collapsed || r.startContainer.nodeType !== 3 || inTag(r.startContainer, 'PRE') || inTag(r.startContainer, 'CODE')) return closePop();
+    const node = r.startContainer, before = node.nodeValue.slice(0, r.startOffset).replace(/​/g, '');
+    let m, list = [], len = 0;
     if ((m = before.match(/(?:^|[\s(])(#|\[\[)([\w-]{0,20})$/)) && o.tickets) {
-      start = pos - m[2].length - m[1].length;
-      list = o.tickets(m[2]).slice(0, 8).map(t => ({ html: `<span class="mono tid">${esc(t.id)}</span> ${esc(t.title || 'Untitled')}${t.statusName ? ` <span class="faint">· ${esc(t.statusName)}</span>` : ''}`, text: m[1] === '[[' ? `[[${t.id}]] ` : t.id + ' ', cls: t.done ? 'done' : '' }));
+      len = m[1].length + m[2].length;
+      list = o.tickets(m[2]).slice(0, 8).map(t => ({ html: `<span class="tid">${esc(t.id)}</span><span class="rx-opt-t">${esc(t.title || 'Untitled')}</span><span class="rx-opt-s">${esc(t.statusName || '')}</span>`, el: () => refEl(t), cls: t.done ? 'done' : '' }));
     } else if ((m = before.match(/(?:^|[\s(])@([\w.-]{0,30})$/)) && o.mentions) {
-      start = pos - m[1].length - 1;
-      const q = m[1].toLowerCase();
-      list = o.mentions().filter(n => n.startsWith(q) && n !== q).slice(0, 8).map(n => ({ html: `@${esc(n)}`, text: '@' + n + ' ' }));
+      len = m[1].length + 1; const q = m[1].toLowerCase();
+      list = o.mentions().filter(n => n.startsWith(q) && n !== q).slice(0, 8).map(n => ({ html: `<span class="mention">@${esc(n)}</span>`, el: () => { const s = document.createElement('span'); s.className = 'mention'; s.contentEditable = 'false'; s.dataset.mention = n; s.textContent = '@' + n; return s; } }));
     } else if ((m = before.match(/(?:^|\s):([a-z0-9_+-]{2,20})$/))) {
-      start = pos - m[1].length - 1;
-      list = EMOJI_NAMES.filter(n => n.includes(m[1])).sort((a, b) => a.indexOf(m[1]) - b.indexOf(m[1])).slice(0, 8).map(n => ({ html: `${emoji(n)} <span class="mono">:${esc(n)}:</span>`, text: emoji(n) }));
+      len = m[1].length + 1;
+      list = EMOJI_NAMES.filter(n => n.includes(m[1])).sort((a, b) => a.indexOf(m[1]) - b.indexOf(m[1])).slice(0, 8).map(n => ({ html: `<span class="rx-emo">${emoji(n)}</span><span class="rx-opt-t">:${esc(n)}:</span>`, text: emoji(n) }));
     }
     if (!list.length) return closePop();
-    items = list; selI = 0; trig = { start, end: pos };
-    pop.innerHTML = items.map((x, i) => `<div class="mx-opt${i === selI ? ' on' : ''} ${x.cls || ''}" data-i="${i}">${x.html}</div>`).join('');
-    const c = caretXY(ta, pos);
-    pop.style.left = Math.min(c.x, ta.clientWidth - 240) + ta.offsetLeft + 'px';
-    pop.style.top = ta.offsetTop + c.y + c.h + 4 + 'px';
-    pop.hidden = false;
+    items = list; selI = 0; mode = 'suggest';
+    // the trigger text sits right before the caret in this text node (ZW chars aside)
+    const full = node.nodeValue.slice(0, r.startOffset); let start = full.length, n = 0;
+    while (start > 0 && n < len) { start--; if (full[start] !== ZW) n++; }
+    trig = { node, start, end: r.startOffset };
+    pop.innerHTML = `<div class="rx-opts">${items.map((x, i) => `<div class="rx-opt${i === selI ? ' on' : ''} ${x.cls || ''}" data-i="${i}">${x.html}</div>`).join('')}</div>`;
+    place(caretBox()); pop.hidden = false;
   }
-  function pick(i) { const x = items[i]; if (!x || !trig) return; const t = trig; closePop(); replace(t.start, ta.selectionStart, x.text, x.text.length); }
-  pop.addEventListener('mousedown', e => { e.preventDefault(); const r = e.target.closest('.mx-opt'); if (r) pick(+r.dataset.i); });
+  function pick(i) {
+    const x = items[i], t = trig; if (!x || !t) return;
+    closePop();
+    const rr = document.createRange(); rr.setStart(t.node, t.start); rr.setEnd(t.node, Math.min(t.end, t.node.length)); sel().removeAllRanges(); sel().addRange(rr);
+    if (x.el) insertNode(x.el(), ' '); else document.execCommand('insertText', false, x.text);
+    changed();
+  }
+  pop.addEventListener('mousedown', e => { const r = e.target.closest('.rx-opt'); if (r) { e.preventDefault(); pick(+r.dataset.i); } });
 
   /* ---- events ---- */
-  ta.addEventListener('input', () => { changed(); suggest(); });
-  ta.addEventListener('click', () => { if (!pop.hidden) suggest(); });
-  ta.addEventListener('blur', () => setTimeout(closePop, 120));
-  ta.addEventListener('keydown', e => {
+  ed.addEventListener('input', () => {
+    if (!ed.firstChild || (ed.childNodes.length === 1 && ed.firstChild.nodeName === 'BR')) ed.innerHTML = '<p><br></p>';
+    // browsers sometimes put a list or heading inside a paragraph; lift it out
+    ed.querySelectorAll('p > ul, p > ol, p > pre, p > blockquote, p > h1, p > h2, p > h3, p > table').forEach(b => {
+      const p = b.parentNode; if (p.parentNode !== ed) return;
+      const r = range(), keep = r ? { n: r.startContainer, o: r.startOffset } : null;
+      const parts = []; let cur = null;
+      Array.from(p.childNodes).forEach(c => {
+        if (c.nodeType === 1 && /^(UL|OL|PRE|BLOCKQUOTE|H1|H2|H3|TABLE)$/.test(c.tagName)) { parts.push(c); cur = null; }
+        else if (!(c.nodeType === 3 && !c.nodeValue.trim() && !cur)) { if (!cur) { cur = document.createElement('p'); parts.push(cur); } cur.appendChild(c); }
+      });
+      p.replaceWith(...parts);
+      if (keep && ed.contains(keep.n)) { const rr = document.createRange(); rr.setStart(keep.n, Math.min(keep.o, keep.n.nodeType === 3 ? keep.n.length : keep.n.childNodes.length)); rr.collapse(true); sel().removeAllRanges(); sel().addRange(rr); }
+    });
+    // a stray line of text at the top level gets its own paragraph
+    Array.from(ed.childNodes).forEach(n => {
+      if (n.nodeType === 3 && n.nodeValue.replace(/\u200b/g, '').trim()) {
+        const r = range(), had = r && r.startContainer === n, off = had ? r.startOffset : 0;
+        const p = document.createElement('p'); n.replaceWith(p); p.appendChild(n);
+        if (had) { const rr = document.createRange(); rr.setStart(n, off); rr.collapse(true); sel().removeAllRanges(); sel().addRange(rr); }
+      }
+    });
+    changed(); suggest();
+  });
+  ed.addEventListener('keydown', e => {
     const mod = e.ctrlKey || e.metaKey;
-    if (!pop.hidden && items.length) {
+    if (mode === 'suggest' && items.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault(); selI = (selI + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
-        pop.querySelectorAll('.mx-opt').forEach((r, i) => r.classList.toggle('on', i === selI)); return;
+        pop.querySelectorAll('.rx-opt').forEach((r, i) => r.classList.toggle('on', i === selI)); return;
       }
       if ((e.key === 'Enter' || e.key === 'Tab') && !mod) { e.preventDefault(); return pick(selI); }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return closePop(); }
     }
-    if (mod && e.key === 'Enter' && o.onSubmit) { e.preventDefault(); return o.onSubmit(value); }
-    if (e.key === 'Escape' && o.mode === 'view' && value.trim()) { e.preventDefault(); e.stopPropagation(); setMode('view'); ta.blur(); return; }
+    if (mod && e.key === 'Enter') { e.preventDefault(); sync(); if (o.onSubmit) o.onSubmit(value); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sync(); ed.blur(); return; }
     if (mod && !e.altKey) {
       const k = e.key.toLowerCase();
       if (k === 'b' && !e.shiftKey) { e.preventDefault(); return cmds.bold(); }
       if (k === 'i' && !e.shiftKey) { e.preventDefault(); return cmds.italic(); }
+      if (k === 'u' && !e.shiftKey) { e.preventDefault(); return; } // no underline in markup
       if (k === 'e' && !e.shiftKey) { e.preventDefault(); return cmds.code(); }
       if (k === 'x' && e.shiftKey) { e.preventDefault(); return cmds.strike(); }
-      if (k === 'k' && ta.selectionStart !== ta.selectionEnd) { e.preventDefault(); e.stopPropagation(); return cmds.link(); }
+      if (k === 'k') { e.preventDefault(); e.stopPropagation(); return cmds.link(); }
     }
-    // lists: continue on Enter, end on an empty item, indent with Tab
-    if (e.key === 'Enter' && !mod && !e.shiftKey && ta.selectionStart === ta.selectionEnd) {
-      const v = ta.value, p = ta.selectionStart, ls = v.lastIndexOf('\n', p - 1) + 1, line = v.slice(ls, p), m = line.match(LIST);
-      if (m) {
+    if (e.key === ' ' && !mod) { if (blockRules(' ')) { e.preventDefault(); return changed(); } if (wordRules()) return; }
+    if (e.key === 'Enter' && !mod && !e.shiftKey) {
+      if (blockRules('Enter')) { e.preventDefault(); return changed(); }
+      const r = range(), pre = r && inTag(r.startContainer, 'PRE');
+      if (pre) { // newline inside code; Enter on an empty last line leaves the block
         e.preventDefault();
-        if (line.slice(m[0].length).trim() === '' && v.slice(p, v.indexOf('\n', p) < 0 ? v.length : v.indexOf('\n', p)).trim() === '') return replace(ls, p, '', 0);
-        const num = /\d/.test(m[2]) ? (parseInt(m[2], 10) + 1) + m[2].slice(-1) : m[2];
-        const next = '\n' + m[1] + num + m[3] + (m[4] ? '[ ] ' : '');
-        return replace(p, p, next, next.length);
+        const rb = document.createRange(); rb.selectNodeContents(pre); rb.setEnd(r.startContainer, r.startOffset);
+        const ra = document.createRange(); ra.selectNodeContents(pre); ra.setStart(r.endContainer, r.endOffset);
+        const before = rb.toString().replace(/\u200b/g, ''), after = ra.toString().replace(/\u200b/g, '');
+        if (!after.replace(/\n$/, '') && (before.endsWith('\n') || !before)) {
+          pre.textContent = before.replace(/\n+$/, '') + '\n';
+          const p = document.createElement('p'); p.innerHTML = '<br>'; pre.after(p);
+          if (!before.trim()) pre.remove();
+          const rr = document.createRange(); rr.setStart(p, 0); rr.collapse(true); sel().removeAllRanges(); sel().addRange(rr);
+        } else {
+          let next = before + '\n' + after; if (!after) next += '\n'; // a trailing newline keeps the caret on the new line
+          pre.textContent = next;
+          const rr = document.createRange(); rr.setStart(pre.firstChild, before.length + 1); rr.collapse(true); sel().removeAllRanges(); sel().addRange(rr);
+        }
+        return changed();
+      }
+      const li = r && inTag(r.startContainer, 'LI');
+      if (li && li.classList.contains('task') && !li.textContent.replace(/​/g, '').trim()) { e.preventDefault(); setTask(false); document.execCommand('insertUnorderedList'); return changed(); }
+      if (li && li.classList.contains('task')) { // new item is an unchecked task too
+        setTimeout(() => { const n = inTag(range() && range().startContainer, 'LI'); if (n && n !== li) { n.classList.add('task'); n.dataset.checked = '0'; changed(); } });
       }
     }
     if (e.key === 'Tab' && !mod) {
-      const v = ta.value, ls = v.lastIndexOf('\n', ta.selectionStart - 1) + 1;
-      if (LIST.test(v.slice(ls, v.indexOf('\n', ls) < 0 ? v.length : v.indexOf('\n', ls)))) {
-        e.preventDefault();
-        return linePrefix(l => e.shiftKey ? l.replace(/^ {1,2}/, '') : '  ' + l);
-      }
+      const r = range();
+      if (r && inTag(r.startContainer, 'LI')) { e.preventDefault(); document.execCommand(e.shiftKey ? 'outdent' : 'indent'); return changed(); }
+      if (r && inTag(r.startContainer, 'PRE')) { e.preventDefault(); document.execCommand('insertText', false, '  '); return; }
+    }
+    if (e.key === 'Backspace') { // Backspace at the start of a heading, quote or task turns it back into text
+      const r = range(); if (!r || !r.collapsed) return;
+      const b = blockOf(r.startContainer);
+      const atStart = b && (() => { const rr = document.createRange(); rr.selectNodeContents(b); rr.setEnd(r.startContainer, r.startOffset); return !rr.toString().replace(/​/g, ''); })();
+      if (!atStart) return;
+      if (/^H[1-6]$/.test(b.tagName) || inTag(b, 'BLOCKQUOTE')) { e.preventDefault(); document.execCommand('formatBlock', false, 'p'); return changed(); }
+      if (b.tagName === 'LI' && b.classList.contains('task')) { e.preventDefault(); setTask(false); return; }
     }
   });
-  ta.addEventListener('paste', e => {
+  ed.addEventListener('keyup', e => { if ((e.key === '*' || e.key === '_' || e.key === '~' || e.key === '`' || e.key === '=') && inlineRules()) suggest(); if (/^Arrow/.test(e.key)) suggest(); });
+  ed.addEventListener('mousedown', e => { // the checkbox is the first 20px of a task item
+    const li = e.target.closest('li.task');
+    if (li && e.target === li && e.clientX - li.getBoundingClientRect().left < 20) { e.preventDefault(); li.dataset.checked = li.dataset.checked === '1' ? '0' : '1'; sync(); }
+  });
+  ed.addEventListener('click', e => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    e.preventDefault();
+    if (a.dataset.tref && o.onRef) { sync(); return o.onRef(a.dataset.tref); }
+    if (e.ctrlKey || e.metaKey || !ed.matches(':focus')) { const h = safeUrl(a.getAttribute('href')); if (h) window.open(h, '_blank', 'noopener,noreferrer'); }
+  });
+  ed.addEventListener('paste', e => {
     const cd = e.clipboardData; if (!cd) return;
-    const text = cd.getData('text/plain'), html = cd.getData('text/html');
-    const s = ta.selectionStart, en = ta.selectionEnd;
-    if (s !== en && safeUrl(text.trim()) && !/\s/.test(text.trim())) { // paste a URL over selected text -> link
-      e.preventDefault(); const sel = ta.value.slice(s, en); return replace(s, en, `[${sel}](${text.trim()})`, sel.length + text.trim().length + 4);
-    }
-    if (html && htmlHasFormatting(html)) {
-      const md = htmlToMarkup(html);
-      if (md) { e.preventDefault(); replace(s, en, md, md.length); }
-    }
+    const text = cd.getData('text/plain'), htmlIn = cd.getData('text/html');
+    const r = range();
+    if (r && inTag(r.startContainer, 'PRE')) { e.preventDefault(); document.execCommand('insertText', false, text); return changed(); }
+    if (r && !r.collapsed && safeUrl(text.trim()) && !/\s/.test(text.trim())) { e.preventDefault(); document.execCommand('createLink', false, safeUrl(text.trim())); return changed(); }
+    let md = null;
+    if (htmlIn && htmlHasFormatting(htmlIn)) md = htmlToMarkup(htmlIn);
+    else if (/\n/.test(text) || /(\*\*|`|^\s*[-*] |^#{1,3} |\[[^\]]+\]\(|<https?:)/m.test(text)) md = text;
+    if (md == null) return; // plain one-liner: let the browser paste it
+    e.preventDefault();
+    html(render(md, rOpts()) || esc(md));
+    changed();
   });
-  root.querySelector('.mx-bar').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); }); // keep focus in the textarea
-  root.querySelector('.mx-bar').addEventListener('click', e => {
+  ed.addEventListener('focus', () => root.classList.add('is-focused'));
+  ed.addEventListener('blur', () => { setTimeout(() => { if (!root.contains(document.activeElement)) { root.classList.remove('is-focused'); if (mode !== 'link') closePop(); } }, 120); if (timer) sync(); });
+  const bar = root.querySelector('.rx-bar');
+  bar.addEventListener('mousedown', e => { if (e.target.closest('button[data-cmd]')) e.preventDefault(); });
+  bar.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.tab) { setMode(b.dataset.tab); if (b.dataset.tab === 'write') ta.focus(); return; }
-    if (b.dataset.cmd) { if (mode !== 'write' && b.dataset.cmd !== 'help') setMode('write'); cmds[b.dataset.cmd](); }
+    if (b.classList.contains('rx-send')) { sync(); if (o.onSubmit) o.onSubmit(value); return; }
+    if (!range()) { ed.focus(); const rr = document.createRange(); rr.selectNodeContents(ed); rr.collapse(false); sel().removeAllRanges(); sel().addRange(rr); }
+    cmds[b.dataset.cmd](); changed();
   });
-  // view mode: click to edit (links, checkboxes and code copy buttons keep working)
-  out.addEventListener('click', e => {
-    if (mode === 'view' && !e.target.closest('a,input,button,.spoiler,.mention') && !getSelection().toString()) { setMode('write'); ta.focus(); }
-  });
-  wireMarkup(out, {
-    onRef: o.onRef, onMention: o.onMention,
-    onToggle(line, on) { value = toggleTask(value, line, on); ta.value = value; if (o.onChange) o.onChange(value); draw(); },
-  });
-  // leaving the editor (focus moves outside it) returns to view mode
-  root.addEventListener('focusout', e => {
-    if (o.mode !== 'view' || mode !== 'write') return;
-    setTimeout(() => { if (!root.contains(document.activeElement) && value.trim()) setMode('view'); }, 150);
-  });
+  document.execCommand('defaultParagraphSeparator', false, 'p');
 
-  setMode(mode === 'view' && !value.trim() ? (o.startEditingWhenEmpty ? 'write' : 'view') : mode);
+  load(o.value);
   return {
-    el: root, textarea: ta,
-    get value() { return value; },
-    set(v) { value = v || ''; ta.value = value; if (mode === 'write') grow(); else draw(); },
-    focus() { if (mode !== 'write') setMode('write'); ta.focus(); },
-    mode: setMode, redraw: () => { if (mode !== 'write') draw(); },
+    el: root, input: ed,
+    get value() { if (timer) sync(); return value; },
+    set(v) { load(v); },
+    focus() { ed.focus(); const rr = document.createRange(); rr.selectNodeContents(ed); rr.collapse(false); sel().removeAllRanges(); sel().addRange(rr); },
+    redraw() { if (!ed.matches(':focus')) load(value); },
   };
 }
