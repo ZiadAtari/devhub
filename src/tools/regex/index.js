@@ -83,6 +83,57 @@ function codeFor(lang, src, flags, repl) {
   return '';
 }
 
+// Matching runs in a Web Worker so a slow pattern can be stopped. A regex can't be interrupted on the
+// main thread: a 400 ms check between matches never runs if a single exec() backtracks for minutes.
+const RX_LIMIT = 1500;
+const WORKER_SRC = `onmessage = e => {
+  const { src, flags, text, repl } = e.data;
+  try {
+    const re = new RegExp(src, flags), g = new RegExp(src, flags.includes('g') ? flags : flags + 'g');
+    const ms = []; let m, n = 0;
+    while ((m = g.exec(text)) && n < 5000) {
+      ms.push({ a: [...m], index: m.index, groups: m.groups ? { ...m.groups } : null }); n++;
+      if (m[0] === '') g.lastIndex++;
+      if (!flags.includes('g')) break;
+    }
+    postMessage({ ms, out: repl == null ? null : text.replace(re, repl) });
+  } catch (err) { postMessage({ error: err.message }); }
+};`;
+let workerUrl = null;
+function matcher() {
+  let w = null, timer = null, gen = 0;
+  const kill = () => { clearTimeout(timer); if (w) { w.terminate(); w = null; } };
+  return {
+    cancel() { gen++; kill(); },
+    run(job, done) {
+      const my = ++gen; kill();
+      try {
+        workerUrl = workerUrl || URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' }));
+        w = new Worker(workerUrl);
+      } catch (e) { w = null; }
+      if (!w) { done(runInline(job)); return; }
+      w.onmessage = e => { if (my !== gen) return; clearTimeout(timer); done(e.data); };
+      w.onerror = e => { e.preventDefault(); if (my !== gen) return; kill(); done(runInline(job)); };
+      timer = setTimeout(() => { if (my !== gen) return; kill(); done({ timeout: true }); }, RX_LIMIT);
+      w.postMessage(job);
+    },
+  };
+}
+// Fallback when workers are unavailable: the old in-page loop, with its time check between matches.
+function runInline({ src, flags, text, repl }) {
+  try {
+    const re = new RegExp(src, flags), g = new RegExp(src, flags.includes('g') ? flags : flags + 'g');
+    const ms = []; let m, n = 0; const t0 = performance.now();
+    while ((m = g.exec(text)) && n < 5000) {
+      ms.push({ a: [...m], index: m.index, groups: m.groups || null }); n++;
+      if (m[0] === '') g.lastIndex++;
+      if (!flags.includes('g')) break;
+      if (performance.now() - t0 > 400) return { timeout: true };
+    }
+    return { ms, out: repl == null ? null : text.replace(re, repl) };
+  } catch (err) { return { error: err.message }; }
+}
+
 DevHub.register({
   id: 'regex', order: 24, name: 'Regex tester', group: 'Debug', icon: 'regex',
   desc: 'Live matches, groups, replace, plain-English explanation and code',
@@ -107,6 +158,7 @@ DevHub.register({
           <div class="panel" style="padding:12px 14px"><div class="panel-head" style="margin-bottom:8px"><h3>Code</h3><div class="spacer"></div><div class="seg" id="rx-lang">${[['js', 'JS'], ['py', 'Python'], ['java', 'Java'], ['cs', 'C#'], ['go', 'Go']].map(([k, n]) => `<button data-v="${k}">${n}</button>`).join('')}</div><button class="btn sm ghost icon" data-copy="#rx-code" title="Copy">${icon('copy', 14)}</button></div><pre class="code-out" id="rx-code" style="min-height:0"></pre></div></div></div>`;
     const src = $('#rx-src', el), text = $('#rx-text', el), hl = $('#rx-hl', el), repl = $('#rx-repl', el), userepl = $('#rx-userepl', el);
     src.value = mem.src; text.value = mem.text; repl.value = mem.repl; userepl.checked = mem.useRepl;
+    const runner = matcher();
     function run() {
       Object.assign(mem, { src: src.value, text: text.value, repl: repl.value, useRepl: userepl.checked });
       store.set('regex-last', { src: mem.src, flags: mem.flags, repl: mem.repl, useRepl: mem.useRepl, text: mem.text.length < 4000 ? mem.text : '' });
@@ -114,25 +166,35 @@ DevHub.register({
       [...$('#rx-lang', el).children].forEach(b => b.classList.toggle('on', b.dataset.v === lang));
       $('#rx-err', el).innerHTML = ''; repl.disabled = !userepl.checked;
       let re;
-      try { re = new RegExp(src.value, mem.flags.includes('d') ? mem.flags : mem.flags); }
-      catch (e) { $('#rx-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; hl.innerHTML = esc(text.value) + '\n'; $('#rx-matches', el).innerHTML = ''; $('#rx-count', el).textContent = ''; return; }
-      if (/\((?:[^()]*[+*])\)[+*]|\(\.\*\)\+|(\.\*){2,}/.test(src.value)) $('#rx-err', el).innerHTML = `<div class="msg warn">${icon('alert', 13)} Nested quantifiers like <code>(a+)+</code> can backtrack catastrophically on long input (ReDoS).</div>`;
-      const s = text.value, ms = [];
-      if (src.value) {
-        const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
-        let m, n = 0, t0 = performance.now();
-        while ((m = g.exec(s)) && n < 5000) { ms.push(m); n++; if (m[0] === '' ) g.lastIndex++; if (!re.flags.includes('g')) break; if (performance.now() - t0 > 400) { $('#rx-err', el).innerHTML = `<div class="msg warn">Stopped after 400 ms: the pattern is very slow on this text.</div>`; break; } }
-      }
-      $('#rx-count', el).textContent = src.value ? `${ms.length}${ms.length >= 5000 ? '+' : ''} match${ms.length === 1 ? '' : 'es'}` : '';
+      try { re = new RegExp(src.value, mem.flags); }
+      catch (e) { runner.cancel(); $('#rx-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; hl.innerHTML = esc(text.value) + '\n'; $('#rx-matches', el).innerHTML = ''; $('#rx-count', el).textContent = ''; $('#rx-replout', el).innerHTML = ''; return; }
+      const warn = /\((?:[^()]*[+*])\)[+*]|\(\.\*\)\+|(\.\*){2,}/.test(src.value) ? `<div class="msg warn">${icon('alert', 13)} Nested quantifiers like <code>(a+)+</code> can backtrack catastrophically on long input (ReDoS).</div>` : '';
+      $('#rx-err', el).innerHTML = warn;
+      $('#rx-exp', el).innerHTML = src.value ? explain(src.value).map(([t, d]) => `<div><code>${esc(t)}</code><span>${esc(d)}</span></div>`).join('') : '';
+      $('#rx-code', el).textContent = src.value ? codeFor(lang, src.value, mem.flags, userepl.checked ? repl.value : null) : '';
+      const s = text.value, wantRepl = userepl.checked && !!src.value;
+      if (!src.value) { runner.cancel(); show(s, [], null, ''); return; }
+      // Matching runs in a worker with a time limit, so a catastrophic pattern can't freeze the tab
+      // (and can't freeze it again on the next start, when the saved pattern is re-run).
+      $('#rx-count', el).textContent = 'Matching…';
+      runner.run({ src: src.value, flags: mem.flags, text: s, repl: wantRepl ? repl.value : null }, res => {
+        if (res.timeout) {
+          $('#rx-err', el).innerHTML = warn + `<div class="msg warn">${icon('alert', 13)} Stopped after ${RX_LIMIT / 1000} s: the pattern is too slow on this text, probably catastrophic backtracking. Matches are not shown.</div>`;
+          show(s, [], null, 'timeout'); return;
+        }
+        if (res.error) { $('#rx-err', el).innerHTML = `<div class="msg err">${esc(res.error)}</div>`; show(s, [], null, ''); return; }
+        show(s, res.ms.map(x => Object.assign(x.a, { index: x.index, groups: x.groups || undefined })), res.out, '');
+      });
+    }
+    function show(s, ms, out, state) {
+      $('#rx-count', el).textContent = state === 'timeout' ? 'Timed out' : src.value ? `${ms.length}${ms.length >= 5000 ? '+' : ''} match${ms.length === 1 ? '' : 'es'}` : '';
       // highlight
       let h = '', at = 0;
       ms.forEach((m, i) => { h += esc(s.slice(at, m.index)) + `<mark class="m${i % 2}">${esc(m[0]) || '<i class="rx-empty"></i>'}</mark>`; at = m.index + m[0].length; });
       hl.innerHTML = h + esc(s.slice(at)) + '\n';
       // matches table
-      $('#rx-matches', el).innerHTML = !src.value ? '<span class="faint">Type a pattern.</span>' : !ms.length ? '<span class="muted">No matches.</span>' : ms.slice(0, 200).map((m, i) => `<div class="rx-m"><div><span class="faint">#${i + 1}</span> <code>${esc(m[0]) || '<i>empty</i>'}</code> <span class="faint">at ${m.index}</span></div>${m.length > 1 ? `<div class="rx-groups">${m.slice(1).map((g, j) => { const name = m.groups ? Object.keys(m.groups).find(k => m.groups[k] === g && g !== undefined) : null; return `<span><b>${name ? esc(name) : j + 1}</b> ${g === undefined ? '<i class="faint">unmatched</i>' : `<code>${esc(g)}</code>`}</span>`; }).join('')}</div>` : ''}</div>`).join('') + (ms.length > 200 ? `<div class="faint">…and ${ms.length - 200} more</div>` : '');
-      $('#rx-exp', el).innerHTML = src.value ? explain(src.value).map(([t, d]) => `<div><code>${esc(t)}</code><span>${esc(d)}</span></div>`).join('') : '';
-      $('#rx-replout', el).innerHTML = userepl.checked && src.value ? `<div class="lbl" style="margin-top:12px">Result</div><div class="out" id="rx-res" style="white-space:pre-wrap;max-height:240px;overflow:auto">${esc(s.replace(re, repl.value))}</div><div class="row" style="margin-top:6px"><button class="btn sm" data-copy="#rx-res">${icon('copy', 13)} Copy result</button></div>` : '';
-      $('#rx-code', el).textContent = src.value ? codeFor(lang, src.value, mem.flags, userepl.checked ? repl.value : null) : '';
+      $('#rx-matches', el).innerHTML = !src.value ? '<span class="faint">Type a pattern.</span>' : state === 'timeout' ? '<span class="muted">Timed out.</span>' : !ms.length ? '<span class="muted">No matches.</span>' : ms.slice(0, 200).map((m, i) => `<div class="rx-m"><div><span class="faint">#${i + 1}</span> <code>${esc(m[0]) || '<i>empty</i>'}</code> <span class="faint">at ${m.index}</span></div>${m.length > 1 ? `<div class="rx-groups">${m.slice(1).map((g, j) => { const name = m.groups ? Object.keys(m.groups).find(k => m.groups[k] === g && g !== undefined) : null; return `<span><b>${name ? esc(name) : j + 1}</b> ${g === undefined ? '<i class="faint">unmatched</i>' : `<code>${esc(g)}</code>`}</span>`; }).join('')}</div>` : ''}</div>`).join('') + (ms.length > 200 ? `<div class="faint">…and ${ms.length - 200} more</div>` : '');
+      $('#rx-replout', el).innerHTML = out != null ? `<div class="lbl" style="margin-top:12px">Result</div><div class="out" id="rx-res" style="white-space:pre-wrap;max-height:240px;overflow:auto">${esc(out)}</div><div class="row" style="margin-top:6px"><button class="btn sm" data-copy="#rx-res">${icon('copy', 13)} Copy result</button></div>` : '';
       sync();
     }
     const sync = () => { hl.scrollTop = text.scrollTop; hl.style.height = text.offsetHeight + 'px'; };
@@ -148,6 +210,6 @@ DevHub.register({
     const deb = DevHub.debounce(run, 80);
     src.oninput = deb; text.oninput = deb; repl.oninput = deb; userepl.onchange = run;
     run(); src.focus();
-    return () => document.removeEventListener('click', close);
+    return () => { document.removeEventListener('click', close); runner.cancel(); };
   }
 });

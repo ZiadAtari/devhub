@@ -1,5 +1,6 @@
 // Opens dist/DevHub.html from disk in headless Chrome and clicks through every tool.
-// Needs Playwright: `npm i -D playwright && npx playwright install chromium` (or a Chrome on PATH).
+// Needs Playwright: `npm i --no-save playwright && npx playwright install chromium`, or set CHROME_PATH
+// to an installed Chrome. Fails when Playwright is missing; set SKIP_SMOKE=1 to skip on purpose.
 // Run `npm run build` first.
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
@@ -8,7 +9,15 @@ import { createServer } from 'node:http';
 
 let chromium;
 try { ({ chromium } = await import('playwright')); }
-catch { console.log('Playwright is not installed; skipping smoke test. See the comment at the top of this file.'); process.exit(0); }
+catch {
+  if (process.env.SKIP_SMOKE) { console.log('SKIP_SMOKE is set and Playwright is not installed: smoke test skipped.'); process.exit(0); }
+  console.error([
+    'FAIL: Playwright is not installed, so the smoke test cannot run.',
+    'Install it with: npm i --no-save playwright && npx playwright install chromium',
+    '(or set SKIP_SMOKE=1 to skip on purpose).',
+  ].join('\n'));
+  process.exit(1);
+}
 
 const file = resolve('dist/DevHub.html');
 if (!existsSync(file)) { console.error('dist/DevHub.html is missing. Run `npm run build` first.'); process.exit(1); }

@@ -8,7 +8,9 @@ const repoUrl = String(pkg.repository && (pkg.repository.url || pkg.repository) 
 
 // Blocks every network request from the built page: everything runs locally.
 // Added only to the build, because the dev server needs to load modules over HTTP.
-const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'";
+// worker-src blob: lets the Regex tester run patterns in a worker it builds in memory, so a slow
+// pattern can be stopped. A blob: worker inherits this policy, so it can't reach the network either.
+const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; worker-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
 
 const offlineCsp = () => ({
   name: 'devhub-offline-csp',
