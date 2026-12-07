@@ -57,7 +57,9 @@ function openTool(id, arg) {
 }
 function parseHash() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
-  return { id: parts[0] || 'home', arg: parts.slice(1).map(decodeURIComponent).join('/') };
+  // A malformed escape (#/url/100%) must not throw: keep that part as typed.
+  const dec = p => { try { return decodeURIComponent(p); } catch (e) { return p; } };
+  return { id: parts[0] || 'home', arg: parts.slice(1).map(dec).join('/') };
 }
 function onHash() {
   const { id, arg } = parseHash();
