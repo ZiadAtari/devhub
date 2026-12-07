@@ -45,7 +45,7 @@ export function parseCron(expr) {
   if (p.length < 5 || p.length > 7) throw new Error(`Expected 5 fields (min hour day month weekday) or 6–7 with seconds, got ${p.length}`);
   const quartz = p.length >= 6;
   const [sec, mi, h, dom, mon, dow] = quartz ? p : ['0', ...p];
-  return { quartz, src: p, sec: field(sec, 0, 59), min: field(mi, 0, 59), hour: field(h, 0, 23), dom: field(dom, 1, 31), mon: field(mon, 1, 12, MON), dow: field(dow, quartz ? 0 : 0, quartz ? 6 : 7, DOW, true, quartz), raw: { sec, mi, h, dom, mon, dow }, year: p[6] };
+  return { quartz, src: p, sec: field(sec, 0, 59), min: field(mi, 0, 59), hour: field(h, 0, 23), dom: field(dom, 1, 31), mon: field(mon, 1, 12, MON), dow: field(dow, quartz ? 0 : 0, quartz ? 6 : 7, DOW, true, quartz), raw: { sec, mi, h, dom, mon, dow }, year: p[6], years: p[6] && p[6] !== '*' && p[6] !== '?' ? field(p[6], 1970, 2199).set : null };
 }
 function dayMatch(c, d) {
   const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), day = d.getDate(), wd = d.getDay();
@@ -63,8 +63,8 @@ export function nextRuns(c, from, n, utc) {
   d.setMilliseconds(0); d[S.s](d[G.s]() + 1);
   const local = x => utc ? new Date(x[G.Y](), x[G.M](), x[G.D]()) : x;
   for (let guard = 0; out.length < n && guard < 200000; guard++) {
-    if (d[G.Y]() > new Date(from).getFullYear() + 8) break;
-    if (c.year && !field(c.year, 1970, 2199).set.has(d[G.Y]())) { d[S.M](12, 1); d[S.h](0, 0, 0); continue; }
+    if (d[G.Y]() > (c.years ? Math.max(...c.years) : new Date(from).getFullYear() + 8)) break;
+    if (c.years && !c.years.has(d[G.Y]())) { d[S.M](12, 1); d[S.h](0, 0, 0); continue; }
     if (!c.mon.set.has(d[G.M]() + 1)) { d[S.M](d[G.M]() + 1, 1); d[S.h](0, 0, 0); continue; }
     if (!dayMatch(c, local(d))) { d[S.D](d[G.D]() + 1); d[S.h](0, 0, 0); continue; }
     if (!c.hour.set.has(d[G.h]())) { d[S.h](d[G.h]() + 1, 0, 0); continue; }
@@ -117,7 +117,7 @@ DevHub.register({
       const names = c.quartz ? ['second', 'minute', 'hour', 'day (month)', 'month', 'day (week)', 'year'] : ['minute', 'hour', 'day (month)', 'month', 'day (week)'];
       $('#cr-f', el).innerHTML = c.src.map((s, i) => `<div><code>${esc(s)}</code><span>${names[i]}</span></div>`).join('');
       $('#cr-desc', el).textContent = describe(c);
-      const runs = nextRuns(c, Date.now(), 12, utc);
+      let runs; try { runs = nextRuns(c, Date.now(), 12, utc); } catch (e) { $('#cr-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; runs = []; }
       $('#cr-next', el).innerHTML = runs.length ? runs.map((d, i) => `<div><span class="faint">${i + 1}</span><span class="mono">${utc ? d.toISOString().replace('T', ' ').replace('.000Z', ' UTC') : d.toLocaleString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: c.quartz ? '2-digit' : undefined })}</span><span class="faint">${DevHub.relTime(d.getTime())}</span></div>`).join('') : '<span class="muted">No runs in the next few years (e.g. 30 February).</span>';
     }
     el.addEventListener('click', e => { const p = e.target.closest('[data-p]'); if (p) { inp.value = p.dataset.p; run(); } });

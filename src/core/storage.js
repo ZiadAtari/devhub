@@ -90,6 +90,14 @@ export const dataFile = {
 
   async init() {
     if (!this.supported) return;
+    // Pick up edits made elsewhere (another PC via OneDrive, another browser) when you come back to the tab,
+    // and flush pending writes when you leave it. Added before anything can return early, so a file linked
+    // later in the session (Create / Open existing data file) is kept in sync too.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') { if (this.status === 'linked') this.sync(true); }
+      else this.flush();
+    });
+    window.addEventListener('pagehide', () => this.flush());
     try {
       const h = await idb.get('dataFile');
       if (!h) return;
@@ -97,13 +105,6 @@ export const dataFile = {
       this.set(h, p === 'granted' ? 'linked' : 'needs-permission');
       if (this.status === 'linked') await this.sync(false);
     } catch (e) { console.warn(e); }
-    // Pick up edits made elsewhere (another PC via OneDrive, another browser) when you come back to the tab,
-    // and flush pending writes when you leave it.
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') { if (this.status === 'linked') this.sync(true); }
-      else this.flush();
-    });
-    window.addEventListener('pagehide', () => this.flush());
   },
   // Create a new file and start saving to it.
   async link() {

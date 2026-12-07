@@ -113,11 +113,13 @@ const EXAMPLE = { id: '1', userId: '1', orderId: '1001', slug: 'hello-world', na
 function fillPath(p) {
   return p.replace(/:(\w+)(\([^)]*\))?\??/g, (x, n) => EXAMPLE[n] || (/id$/i.test(n) ? '1' : `{${n}}`)).replace(/\{(\w+)\}/g, (x, n) => EXAMPLE[n] || x).replace(/\/\*$|\/\*\//, '/anything/');
 }
+// POSIX shell single-quoting: each ' inside becomes '\'' so a path or base URL can't end the quote and run commands.
+const sq = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
 export function curlFor(r, base, json) {
   const url = base.replace(/\/$/, '') + fillPath(r.path), m = r.method === 'ALL' ? 'GET' : r.method;
   const parts = ['curl'];
-  if (m !== 'GET') parts.push(m === 'HEAD' ? '-I' : `-X ${m}`);
-  parts.push(`'${url}'`);
+  if (m !== 'GET') parts.push(m === 'HEAD' ? '-I' : `-X ${/^[A-Z]+$/.test(m) ? m : sq(m)}`);
+  parts.push(sq(url));
   if (json && /POST|PUT|PATCH/.test(m)) parts.push(`-H 'Content-Type: application/json'`, `-d '{}'`);
   return parts.join(' ');
 }

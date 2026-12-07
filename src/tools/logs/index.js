@@ -86,7 +86,8 @@ DevHub.register({
       const counts = {}; LEVELS.forEach(l => counts[l] = 0); let none = 0;
       entries.forEach(e => e.lv ? counts[e.lv]++ : none++);
       const times = entries.map(e => e.t).filter(t => t != null);
-      const t0 = times.length ? Math.min(...times) : null, t1 = times.length ? Math.max(...times) : null;
+      // A loop, not Math.min(...times): spreading one argument per line overflows the stack above ~125k lines.
+      let t0 = null, t1 = null; for (const t of times) { if (t0 === null || t < t0) t0 = t; if (t1 === null || t > t1) t1 = t; }
       let rx = null; if (st.q) { try { rx = st.re ? new RegExp(st.q, 'i') : null; } catch (e) { rx = null; } }
       const q = st.q.toLowerCase();
       const match = e => (!st.lv.size || st.lv.has(e.lv || '—')) && (!st.q || (rx ? rx.test(e.raw + '\n' + e.extra.join('\n')) : (e.raw + '\n' + e.extra.join('\n')).toLowerCase().includes(q)));

@@ -7,6 +7,22 @@ import DevHub from '../../core/hub.js';
 const { $, $$, esc, icon, store } = DevHub;
 
 // Tiny BigInt expression parser: + - * / % ** & | ^ ~ << >> ( ), literals in any base. No eval (blocked by the CSP anyway).
+// Only the chosen operator is evaluated (building a table of all of them ran l << r and l ** r for
+// every operator, so `5 + 0` failed). Results are capped so a huge power or shift can't freeze the page.
+const MAX_BITS = 4096n;
+function apply(op, l, r) {
+  const bits = x => BigInt((x < 0n ? -x : x).toString(2).length);
+  switch (op) {
+    case '|': return l | r; case '^': return l ^ r; case '&': return l & r;
+    case '+': return l + r; case '-': return l - r; case '*': return l * r;
+    case '/': return l / r; case '%': return l % r;
+    case '<<': if (r < 0n) return l >> -r; if (bits(l) + r > MAX_BITS) throw new Error('Result too large (over 4096 bits)'); return l << r;
+    case '>>': if (r < 0n) { if (bits(l) - r > MAX_BITS) throw new Error('Result too large (over 4096 bits)'); return l << -r; } return l >> r;
+    case '**': if (r < 0n) throw new Error('Negative exponents are not supported for integers');
+      if (l !== 0n && l !== 1n && l !== -1n && bits(l) * r > MAX_BITS + 64n) throw new Error('Result too large (over 4096 bits)'); return l ** r;
+  }
+  throw new Error(`Unknown operator "${op}"`);
+}
 function evalExpr(src) {
   const toks = src.replace(/_/g, '').match(/0x[0-9a-f]+|0b[01]+|0o[0-7]+|\d+|\*\*|<<|>>|[-+*/%&|^~()]|\S/gi) || [];
   let i = 0;
@@ -24,7 +40,7 @@ function evalExpr(src) {
     while (peek() && prec[peek()] > minP) {
       const op = next(), r = bin(op === '**' ? prec[op] - 1 : prec[op]);
       if ((op === '/' || op === '%') && r === 0n) throw new Error('Division by zero');
-      l = { '|': l | r, '^': l ^ r, '&': l & r, '<<': l << r, '>>': l >> r, '+': l + r, '-': l - r, '*': l * r, '/': l / r, '%': l % r, '**': l ** r }[op];
+      l = apply(op, l, r);
     }
     return l;
   }
@@ -67,7 +83,7 @@ DevHub.register({
       $('#nb-err', el).innerHTML = '';
       const s = inp.value.trim();
       if (!s) { $('#nb-out', el).innerHTML = ''; $('#nb-bits', el).innerHTML = ''; return; }
-      try { val = evalExpr(s); } catch (e) { $('#nb-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+      try { val = evalExpr(s); } catch (e) { val = null; $('#nb-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $('#nb-out', el).innerHTML = ''; $('#nb-bits', el).innerHTML = ''; return; }
       const W = BigInt(width), mask = (1n << W) - 1n, u = BigInt.asUintN(width, val), sgn = BigInt.asIntN(width, val);
       const overflow = val > mask || val < -(1n << (W - 1n));
       const ascii = (() => { let b = u, out = ''; for (let i = 0; i < width / 8; i++) { const c = Number(b & 0xffn); out = (c >= 32 && c < 127 ? String.fromCharCode(c) : '·') + out; b >>= 8n; } return out; })();
