@@ -28,9 +28,11 @@ function evalExpr(src) {
   let i = 0;
   const peek = () => toks[i], next = () => toks[i++];
   const prec = { '|': 1, '^': 2, '&': 3, '<<': 4, '>>': 4, '+': 5, '-': 5, '*': 6, '/': 6, '%': 6, '**': 7 };
+  // ** binds tighter than a prefix sign, as in maths and Python: -2 ** 2 = -(2 ** 2) = -4.
+  const pow = v => { while (peek() === '**') { next(); v = apply('**', v, bin(prec['**'] - 1)); } return v; };
   function unary() {
     const t = next();
-    if (t === '-') return -unary(); if (t === '+') return unary(); if (t === '~') return ~unary();
+    if (t === '-') return -pow(unary()); if (t === '+') return pow(unary()); if (t === '~') return ~pow(unary());
     if (t === '(') { const v = bin(0); if (next() !== ')') throw new Error('Missing )'); return v; }
     if (t && /^(0x[0-9a-f]+|0b[01]+|0o[0-7]+|\d+)$/i.test(t)) return BigInt(t);
     throw new Error(t ? `Unexpected "${t}"` : 'Unexpected end');
@@ -52,10 +54,22 @@ const DUR = [['d', 864e5], ['h', 36e5], ['m', 6e4], ['s', 1e3], ['ms', 1]];
 function parseDur(s) {
   s = s.trim().toLowerCase(); if (!s) return null;
   if (/^\d+(\.\d+)?$/.test(s)) return +s;
-  let ms = 0, any = false; const re = /(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|sec|seconds?|m|min|minutes?|h|hr|hours?|d|days?|w|weeks?)/g; let m;
+  const TRY = 'Try "90s", "1h 30m", "250ms", "PT1H30M" or a number of milliseconds';
+  // ISO 8601 first, so P1M is not read as "1m". Years and months have no fixed length in ms.
+  if (/^p/.test(s)) {
+    const iso = /^p(?:(\d+)w)?(?:(\d+)d)?(?:t(?=\d)(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?)?$/.exec(s);
+    if (iso && s !== 'p') return (+iso[1] || 0) * 6048e5 + (+iso[2] || 0) * 864e5 + (+iso[3] || 0) * 36e5 + (+iso[4] || 0) * 6e4 + (+iso[5] || 0) * 1e3;
+    throw new Error(/^p[\d.yw]*[ym]/.test(s) ? 'Months and years have no fixed length. Use days, e.g. P30D' : TRY);
+  }
+  let ms = 0, any = false; const re = /(\d+(?:\.\d+)?)\s*(ms|milliseconds?|millis?|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w)(?![a-z])/g; let m;
   while ((m = re.exec(s))) { any = true; const u = m[2]; ms += +m[1] * (u.startsWith('ms') || u.startsWith('milli') ? 1 : u[0] === 's' ? 1e3 : u[0] === 'm' ? 6e4 : u[0] === 'h' ? 36e5 : u[0] === 'd' ? 864e5 : 6048e5); }
-  if (!any) { const iso = /^p(?:(\d+)d)?(?:t(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?)?$/.exec(s); if (iso) return (+iso[1] || 0) * 864e5 + (+iso[2] || 0) * 36e5 + (+iso[3] || 0) * 6e4 + (+iso[4] || 0) * 1e3; throw new Error('Try "90s", "1h 30m", "250ms", "PT1H30M" or a number of milliseconds'); }
+  if (!any || s.replace(re, '').replace(/[\s,]+|\band\b/g, '')) throw new Error(TRY); // nothing else may be left over ("2h foo")
   return ms;
+}
+// A decimal A/10^L is exact in binary iff 5^L divides A and the remaining odd part fits in 53 bits (".5", "1.50").
+function exactBinary(s) {
+  const [i, f] = s.split('.'), d = 5n ** BigInt(f.length); let A = BigInt((i || '0') + f);
+  if (A % d) return false; A /= d; while (A && !(A & 1n)) A >>= 1n; return A.toString(2).length <= 53;
 }
 const human = ms => { if (!ms) return '0ms'; let r = Math.abs(ms), o = []; for (const [u, v] of DUR) { if (r >= v) { const n = Math.floor(r / v); o.push(n + u); r -= n * v; } } return (ms < 0 ? '-' : '') + o.join(' '); };
 
@@ -113,13 +127,15 @@ DevHub.register({
     $('#nb-f', el).oninput = e => {
       const s = e.target.value.trim(), out = $('#nb-f-out', el); if (!s) { out.innerHTML = ''; return; }
       const res = [];
+      // 17 significant digits, trailing zeros trimmed from the fraction only (not from 1e16 or an exponent).
+      const p17 = v => Object.is(v, -0) ? '-0' : v.toPrecision(17).replace(/(\.\d*?)0+(?=e|$)/, '$1').replace(/\.(?=e|$)/, '');
       const show = (bits, buf) => {
         const dv = new DataView(buf), b = [...new Uint8Array(buf)].map(x => x.toString(2).padStart(8, '0')).join(''), e = bits === 32 ? 8 : 11;
         const v = bits === 32 ? dv.getFloat32(0) : dv.getFloat64(0);
-        res.push(`<div class="lbl">${bits}-bit</div><div class="nb-float"><span class="s" title="sign">${b[0]}</span><span class="e" title="exponent">${b.slice(1, 1 + e)}</span><span class="m" title="mantissa">${b.slice(1 + e)}</span></div><div class="kv" style="grid-template-columns:130px 1fr auto;margin:6px 0 14px">${row('Stored value', bits === 32 ? String(v) + (Math.fround(v) !== +s && /^[\d.e+-]+$/i.test(s) ? '' : '') : v.toPrecision(17).replace(/\.?0+$/, ''))}${row('Hex', '0x' + [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join(''))}${row('Exponent', String(parseInt(b.slice(1, 1 + e), 2) - (bits === 32 ? 127 : 1023)), false)}</div>`);
+        res.push(`<div class="lbl">${bits}-bit</div><div class="nb-float"><span class="s" title="sign">${b[0]}</span><span class="e" title="exponent">${b.slice(1, 1 + e)}</span><span class="m" title="mantissa">${b.slice(1 + e)}</span></div><div class="kv" style="grid-template-columns:130px 1fr auto;margin:6px 0 14px">${row('Stored value', bits === 32 ? String(v) + (Math.fround(v) !== +s && /^[\d.e+-]+$/i.test(s) ? '' : '') : p17(v))}${row('Hex', '0x' + [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join(''))}${row('Exponent', String(parseInt(b.slice(1, 1 + e), 2) - (bits === 32 ? 127 : 1023)), false)}</div>`);
       };
       if (/^0x[0-9a-f]{8}$/i.test(s) || /^0x[0-9a-f]{16}$/i.test(s)) { const hex = s.slice(2), buf = new ArrayBuffer(hex.length / 2); hex.match(/../g).forEach((h, i) => new DataView(buf).setUint8(i, parseInt(h, 16))); show(hex.length * 4, buf); }
-      else { const n = Number(s); if (isNaN(n) && !/^nan$/i.test(s)) { out.innerHTML = '<div class="msg err">Not a number</div>'; return; } const b32 = new ArrayBuffer(4), b64 = new ArrayBuffer(8); new DataView(b32).setFloat32(0, n); new DataView(b64).setFloat64(0, n); show(32, b32); show(64, b64); if (/^\d*\.\d+$/.test(s) && n.toPrecision(20).replace(/0+$/, '') !== s) res.push(`<div class="msg warn" style="margin-top:0">${esc(s)} has no exact binary representation, which is why 0.1 + 0.2 = ${0.1 + 0.2}. Use integers (cents) or a decimal type for money.</div>`); }
+      else { const n = Number(s); if (isNaN(n) && !/^nan$/i.test(s)) { out.innerHTML = '<div class="msg err">Not a number</div>'; return; } const b32 = new ArrayBuffer(4), b64 = new ArrayBuffer(8); new DataView(b32).setFloat32(0, n); new DataView(b64).setFloat64(0, n); show(32, b32); show(64, b64); if (/^\d*\.\d+$/.test(s) && !exactBinary(s)) res.push(`<div class="msg warn" style="margin-top:0">${esc(s)} has no exact binary representation, which is why 0.1 + 0.2 = ${0.1 + 0.2}. Use integers (cents) or a decimal type for money.</div>`); }
       out.innerHTML = res.join('');
     };
     inp.value = ctx.input != null ? ctx.input.trim() : store.get('num-last', '0xC0FFEE');

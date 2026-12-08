@@ -60,7 +60,7 @@ function checkName(p, F) {
   if (/\s/.test(n)) probs.push('has spaces');
   if (n !== n.trim()) probs.push('has leading or trailing spaces');
   if (n.startsWith('@') && !/^@[a-z0-9-~][a-z0-9-._~]*\/[a-z0-9-~][a-z0-9-._~]*$/.test(n.toLowerCase())) probs.push('is not a valid @scope/name');
-  if (!n.startsWith('@') && /[~'!()*\/]/.test(n)) probs.push('has characters that are not URL-safe');
+  if (!n.startsWith('@') && (/[~'!()*\/]/.test(n) || (!/\s/.test(n) && encodeURIComponent(n) !== n))) probs.push('has characters that are not URL-safe');
   if (/^(node_modules|favicon\.ico)$/.test(n)) probs.push('is a reserved name');
   if (probs.length) F.push({ sev: 'err', title: `\`name\` "${n}" ${probs.join(', ')}`, detail: 'npm rejects this name on publish. Use lowercase letters, digits, `-`, `.` and `_`.', where: 'name' });
 }
@@ -82,7 +82,7 @@ function checkDeps(p, F, rows) {
       if (kind === 'invalid') F.push({ sev: 'err', title: `\`${name}\`: "${spec}" is not a valid semver range`, detail: 'npm will refuse to install it. Examples: `^1.2.3`, `~1.2.3`, `1.2.x`, `>=1.2.3 <2`.', where });
       else if (kind === 'tag') F.push({ sev: field === 'peerDependencies' ? 'err' : 'warn', title: `\`${name}\`: "${spec}" is a dist-tag, not a range`, detail: 'Every fresh install can pick a different major version. Pin a range like `^x.y.z` (the lockfile only protects existing installs).', where });
       else if (kind === 'range' && (spec.trim() === '' || /^[*xX]$/.test(spec.trim()))) F.push({ sev: field === 'peerDependencies' ? 'info' : 'warn', title: `\`${name}\`: "${spec || '(empty)'}" accepts any version`, detail: 'A breaking major release will be installed without warning. Use `^` with the version you tested.', where });
-      else if (kind === 'range' && semver.unbounded(spec) && field !== 'peerDependencies') F.push({ sev: 'warn', title: `\`${name}\`: "${spec}" has no upper bound`, detail: `It allows ${esc(semver.describe(spec))}, including future major versions with breaking changes. Prefer \`^\`.`, where });
+      else if (kind === 'range' && semver.unbounded(spec) && field !== 'peerDependencies') F.push({ sev: 'warn', title: `\`${name}\`: "${spec}" has no upper bound`, detail: `It allows ${semver.describe(spec)}, including future major versions with breaking changes. Prefer \`^\`.`, where });
       else if (kind === 'git' || kind === 'url') F.push({ sev: 'info', title: `\`${name}\` comes from ${kind === 'git' ? 'a git repository' : 'a URL'}`, detail: kind === 'git' && !/#[0-9a-f]{7,40}$|#semver:/.test(spec) ? 'No commit or `#semver:` is pinned, so installs follow the branch. Pin a commit or tag for repeatable builds.' : 'It bypasses the registry, so `npm audit` and `npm outdated` cannot check it.', where });
       else if (kind === 'file' && !p.private && field === 'dependencies') F.push({ sev: 'warn', title: `\`${name}\` points at a local path`, detail: 'Consumers of a published package can\'t resolve `file:` dependencies. Use a workspace or publish it.', where });
       if (field === 'dependencies' && DEV_TOOLS.test(name) && (p.private || !p.bin)) F.push({ sev: 'info', title: `\`${name}\` is in dependencies`, detail: 'It looks like a build or test tool. In `devDependencies` it is skipped by `npm ci --omit=dev` and by consumers of your package.', where });
@@ -91,7 +91,7 @@ function checkDeps(p, F, rows) {
   for (const [name, fields] of Object.entries(seen)) {
     if (fields.length < 2) continue;
     const set = new Set(fields);
-    if (set.has('dependencies') && set.has('devDependencies')) F.push({ sev: 'warn', title: `\`${name}\` is in both dependencies and devDependencies`, detail: `npm keeps the \`dependencies\` entry (${esc(p.dependencies[name])}) and ignores the dev one (${esc(p.devDependencies[name])}). Remove one.`, where: name });
+    if (set.has('dependencies') && set.has('devDependencies')) F.push({ sev: 'warn', title: `\`${name}\` is in both dependencies and devDependencies`, detail: `npm keeps the \`dependencies\` entry (${p.dependencies[name]}) and ignores the dev one (${p.devDependencies[name]}). Remove one.`, where: name });
     if (set.has('dependencies') && set.has('optionalDependencies')) F.push({ sev: 'warn', title: `\`${name}\` is in both dependencies and optionalDependencies`, detail: 'The optional entry overrides the other one. Keep it in one place.', where: name });
     if (set.has('dependencies') && set.has('peerDependencies')) F.push({ sev: 'info', title: `\`${name}\` is both a dependency and a peer dependency`, detail: 'Consumers may end up with two copies. Libraries usually list it as a peer plus a devDependency.', where: name });
   }
@@ -173,7 +173,7 @@ export function doctor(text) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return { error: 'package.json must be a JSON object', F, rows };
   for (const d of duplicateKeys(text)) {
     const inDeps = DEP_FIELDS.includes(d.path);
-    F.push({ sev: inDeps ? 'err' : 'warn', title: `\`${d.key}\` is listed twice${d.path ? ` in \`${d.path}\`` : ''} (line ${d.line})`, detail: inDeps ? `JSON keeps only the last one, so ${d.path}.${d.key} is "${esc(p[d.path][d.key])}" and the earlier entry is silently ignored.` : 'JSON keeps only the last value.', where: d.path ? d.path + '.' + d.key : d.key });
+    F.push({ sev: inDeps ? 'err' : 'warn', title: `\`${d.key}\` is listed twice${d.path ? ` in \`${d.path}\`` : ''} (line ${d.line})`, detail: inDeps ? `JSON keeps only the last one, so ${d.path}.${d.key} is "${p[d.path][d.key]}" and the earlier entry is silently ignored.` : 'JSON keeps only the last value.', where: d.path ? d.path + '.' + d.key : d.key });
   }
   checkName(p, F); checkVersion(p, F); checkModules(p, F); checkEngines(p, F); checkDeps(p, F, rows); checkMisc(p, F);
   return { p, F, rows };

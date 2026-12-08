@@ -27,10 +27,19 @@ function fromCpuProfile(p) {
   return { root, unit, kind: 'CPU profile', duration: p.endTime - p.startTime, samples: (p.samples || []).length };
 }
 function fromHeapProfile(p) {
-  const conv = n => ({ name: frameName(n.callFrame), url: n.callFrame.url || '', line: n.callFrame.lineNumber + 1, col: n.callFrame.columnNumber + 1, self: n.selfSize || 0, total: 0, children: (n.children || []).map(conv) });
-  return { root: conv(p.head), unit: 'bytes', kind: 'Sampling heap profile' };
+  const conv = n => ({ name: frameName(n.callFrame), url: n.callFrame.url || '', line: n.callFrame.lineNumber + 1, col: n.callFrame.columnNumber + 1, self: n.selfSize || 0, total: 0, children: [] });
+  const root = conv(p.head), todo = [[p.head, root]];
+  while (todo.length) { const [src, dst] = todo.pop(); for (const c of src.children || []) { const d = conv(c); dst.children.push(d); todo.push([c, d]); } }
+  return { root, unit: 'bytes', kind: 'Sampling heap profile' };
 }
-function sum(n, depth = 0, maxD = { v: 0 }) { n.depth = depth; maxD.v = Math.max(maxD.v, depth); n.total = n.self + n.children.reduce((a, c) => a + sum(c, depth + 1, maxD), 0); n.children.sort((a, b) => b.total - a.total); return n.total; }
+function sum(root, depth = 0, maxD = { v: 0 }) {
+  // pre-order to set depth and parent, then totals in reverse (children before parents)
+  const order = [], todo = [root]; root.depth = depth; root.parent = null;
+  const seen = new Set();
+  while (todo.length) { const n = todo.pop(); if (seen.has(n)) throw new RangeError('cycle in the call tree'); seen.add(n); order.push(n); maxD.v = Math.max(maxD.v, n.depth); for (const c of n.children) { c.depth = n.depth + 1; c.parent = n; todo.push(c); } }
+  for (let i = order.length - 1; i >= 0; i--) { const n = order[i]; n.total = n.self + n.children.reduce((a, c) => a + c.total, 0); n.children.sort((a, b) => b.total - a.total); }
+  return root.total;
+}
 
 export function parseHeapSnapshot(j) {
   const m = j.snapshot.meta, nf = m.node_fields, F = nf.length, types = m.node_types[0], S = j.strings, N = j.nodes;
@@ -67,14 +76,15 @@ export function parseProfile(text) {
 // Hottest functions, with total time counted once per stack even when recursive.
 export function topFunctions(root) {
   const agg = new Map(), active = new Map();
-  (function walk(n) {
-    const k = n.name + '|' + n.url + '|' + n.line;
+  const todo = [[root, false]];
+  while (todo.length) {
+    const [n, leaving] = todo.pop(), k = n.name + '|' + n.url + '|' + n.line;
+    if (leaving) { active.set(k, active.get(k) - 1); continue; }
     let a = agg.get(k); if (!a) agg.set(k, a = { name: n.name, url: n.url, line: n.line, self: 0, total: 0 });
     a.self += n.self;
     const c = active.get(k) || 0; if (!c) a.total += n.total; active.set(k, c + 1);
-    n.children.forEach(walk);
-    active.set(k, c);
-  })(root);
+    todo.push([n, true]); for (let i = n.children.length - 1; i >= 0; i--) todo.push([n.children[i], false]);
+  }
   return [...agg.values()].filter(a => a.name !== '(root)');
 }
 const cat = n => /^\((garbage collector|program|idle|root)\)$/.test(n.name) ? 'sys' : /^node:|^internal\//.test(n.url) || (!n.url && n.name !== '(root)') ? 'node' : /node_modules/.test(n.url) ? 'dep' : 'app';
@@ -92,13 +102,13 @@ DevHub.register({
       <div id="pf-out" class="nd"></div>`;
     const out = $('#pf-out', el), inp = $('#pf-in', el);
     const fmtV = v => !data ? v : data.unit === 'us' ? (v >= 1e6 ? (v / 1e6).toFixed(2) + ' s' : (v / 1000).toFixed(v >= 1e4 ? 0 : 1) + ' ms') : data.unit === 'bytes' ? bytes(v) : v + ' samples';
-    const pct = v => data && data.root ? (100 * v / data.root.total).toFixed(1) + '%' : '';
+    const pct = v => data && data.root && data.root.total ? (100 * v / data.root.total).toFixed(1) + '%' : ''; // a 0-sample profile has total 0
 
     function load(text, name) {
       lastText = text; lastName = name || ''; $('#pf-name', el).textContent = lastName;
       if (!text.trim()) { data = null; out.innerHTML = `<div class="nd-empty">${icon('flame', 28)}<div><b>Open a CPU profile.</b><br><span>Record one with <code>node --cpu-prof app.js</code> (writes a .cpuprofile) or in Chrome DevTools. Heap: <code>node --heapsnapshot-signal=SIGUSR2</code>, <code>--heap-prof</code>, or DevTools Memory tab.</span></div></div>`; return; }
       try { data = parseProfile(text); focus = null; }
-      catch (e) { data = null; out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+      catch (e) { data = null; out.innerHTML = `<div class="msg err">${esc(e instanceof TypeError || e instanceof RangeError ? `This profile is malformed (missing fields, or nodes that form a cycle), so it can't be shown.` : e.message)}</div>`; return; }
       draw();
     }
     function draw() {
@@ -120,7 +130,7 @@ DevHub.register({
     const ROW = 18; let rects = [];
     function paint() {
       const cv = $('#pf-cv', out), wrap = $('#pf-wrap', out); if (!cv) return;
-      const W = wrap.clientWidth, dpr = window.devicePixelRatio || 1, H = (data.maxDepth + 1) * ROW + 2;
+      const W = wrap.clientWidth, dpr = window.devicePixelRatio || 1, H = Math.min((data.maxDepth + 1) * ROW + 2, Math.floor(32000 / dpr));
       cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
       const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
       const cs = getComputedStyle(document.documentElement), dark = document.documentElement.dataset.theme !== 'light';
@@ -128,7 +138,7 @@ DevHub.register({
       g.font = font; g.textBaseline = 'middle'; rects = [];
       const f = focus || data.root;
       // ancestors of the focused frame (drawn full width)
-      const path = []; (function find(n, acc) { if (n === f) { path.push(...acc); return true; } return n.children.some(c => find(c, acc.concat(n))); })(data.root, []);
+      const path = []; for (let p = f.parent; p; p = p.parent) path.unshift(p);
       const color = (n, hit) => {
         const c = cat(n), h = [...n.name].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % 12;
         const [hue, sat] = { app: [205 + h, 70], dep: [262 + h, 50], node: [28 + h, 45], sys: [220, 8] }[c];
@@ -144,7 +154,8 @@ DevHub.register({
         rects.push({ n, x, y, w });
       };
       path.forEach((n, i) => box(n, 0, W, i));
-      (function lay(n, x, w, d) { box(n, x, w, d); let cx = x; for (const c of n.children) { const cw = n.total ? w * c.total / n.total : 0; lay(c, cx, cw, d + 1); cx += cw; } })(f, 0, W, path.length);
+      const todo = [[f, 0, W, path.length]];
+      while (todo.length) { const [n, x, w, d] = todo.pop(); if (w < 0.4 || d * ROW > H) continue; box(n, x, w, d); let cx = x; for (const c of n.children) { const cw = n.total ? w * c.total / n.total : 0; todo.push([c, cx, cw, d + 1]); cx += cw; } }
     }
     out.addEventListener('mousemove', e => {
       const cv = e.target.closest('#pf-cv'), tip = $('#pf-tip', out); if (!tip) return;

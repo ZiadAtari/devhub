@@ -17,7 +17,8 @@ const fmtDue = due => new Date(due + 'T00:00:00').toLocaleDateString(undefined, 
 
 function exportCSV() {
   const cols = ['id', 'title', 'status', 'priority', 'due', 'tags', 'parent', 'links', 'created', 'updated', 'description'];
-  const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+  // A cell starting with = + - @ (or tab/CR) would run as a formula in Excel or Sheets: prefix it with '.
+  const q = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
   const rows = DB.all().filter(t => !t.archived).map(t => [t.id, t.title, statusName(t.status), PRI[t.priority], t.due, t.tags.join(', '),
     (DB.parentOf(t) || {}).id || '', t.links.filter(l => l.type !== 'parent').map(l => `${LINKS[l.type].verb} ${l.id}`).join('; '),
     new Date(t.created).toISOString(), new Date(t.updated).toISOString(), t.desc].map(q).join(','));
@@ -76,7 +77,7 @@ function matcher(q) {
     else if (lw === 'has:links') tests.push(t => t.links.length > 0 || t.resources.length > 0);
     else if ((m = lw.match(/^(?:links?|ref):#?(.+)$/))) { const id = m[1].toUpperCase(); tests.push(t => t.id.toUpperCase() === id || t.links.some(l => l.id.toUpperCase() === id) || DB.mentionedIn(id).includes(t)); }
     else if ((m = lw.match(/^p:([1-4])$/))) tests.push(t => t.priority === +m[1]);
-    else if ((m = lw.match(/^@([\w.-]+)$/))) tests.push(t => new RegExp('(^|[^\\w@])@' + m[1].replace(/[.]/g, '\\.') + '(?![\\w])', 'i').test(t.desc + ' ' + t.log.map(l => l.text).join(' ')));
+    else if ((m = lw.match(/^@([\w.-]+)$/))) tests.push(t => new RegExp('(^|[^\\w@])@' + m[1].replace(/[.]/g, '\\.') + '(?![\\w]|\\.\\w)', 'i').test(t.desc + ' ' + t.log.map(l => l.text).join(' ')));
     else if ((m = lw.match(/^#([\w-]+)$/)) && !DB.get(m[1])) tests.push(t => t.tags.includes(m[1]));
     else words.push(lw.replace(/^#/, ''));
   });

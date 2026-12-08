@@ -8,7 +8,8 @@ const { $, $$, esc, icon, store } = DevHub;
 const WHO = ['Owner', 'Group', 'Others'], WHAT = [['r', 'Read', 4], ['w', 'Write', 2], ['x', 'Execute', 1]];
 const COMMON = [['644', 'Regular files: owner edits, everyone reads'], ['600', 'Secrets: SSH private keys, .env, kubeconfig (ssh refuses keys readable by others)'], ['700', 'Private directories, ~/.ssh'], ['755', 'Directories and executables/scripts'], ['775', 'Shared group directories'], ['664', 'Group-editable files'], ['400', 'Read-only for owner (AWS .pem keys)'], ['777', 'Everyone can do everything: almost never what you want'], ['1777', 'Shared temp directory (/tmp): sticky bit'], ['2775', 'Group project directory: new files inherit the group (setgid)'], ['4755', 'setuid executable (runs as the file owner, e.g. passwd)']];
 
-function fromOctal(s) { s = s.replace(/^0o?/, ''); if (!/^[0-7]{3,4}$/.test(s)) throw new Error('Use 3 or 4 octal digits, like 755 or 2775'); return parseInt(s, 8); }
+function fromOctal(s) { s = s.trim().replace(/^0o/i, ''); if (/^0[0-7]{4}$/.test(s)) s = s.slice(1); // 0755 / 00644, but 000 and 044 stay 3 digits
+   if (!/^[0-7]{3,4}$/.test(s)) throw new Error('Use 3 or 4 octal digits, like 755 or 2775'); return parseInt(s, 8); }
 function fromSym(s) {
   s = s.trim(); if (s.length === 10) s = s.slice(1);
   if (!/^([r-][w-][xsS-])([r-][w-][xsS-])([r-][w-][xtT-])$/.test(s)) throw new Error('Use 9 characters like rwxr-xr-x (or 10 with the file type)');
@@ -40,7 +41,7 @@ DevHub.register({
       $$('[data-bit]', el).forEach(c => c.checked = !!(mode & +c.dataset.bit));
       if (src !== 'oct') $('#cm-oct', el).value = oct(mode);
       if (src !== 'sym') $('#cm-sym', el).value = toSym(mode);
-      const u = [(mode >> 6) & 7, (mode >> 3) & 7, mode & 7].map(b => (b & 4 ? 'r' : '') + (b & 2 ? 'w' : '') + (b & 1 ? 'x' : ''));
+      const u = [(mode >> 6) & 7, (mode >> 3) & 7, mode & 7].map((b, i) => (b & 4 ? 'r' : '') + (b & 2 ? 'w' : '') + (b & 1 ? 'x' : '') + (mode & [0o4000, 0o2000, 0o1000][i] ? (i === 2 ? 't' : 's') : ''));
       const cmds = [['Octal', `chmod ${oct(mode)} file`], ['Symbolic', `chmod u=${u[0]},g=${u[1]},o=${u[2]} file`], ['Recursive dirs', `find . -type d -exec chmod ${oct(mode)} {} +`], ['umask', `umask ${(0o777 & ~mode).toString(8).padStart(3, '0')}`], ['Git', `git update-index --chmod=${mode & 0o111 ? '+' : '-'}x file`], ['Windows (icacls)', mode & 0o077 ? '' : 'icacls file /inheritance:r /grant:r "%USERNAME%:F"']].filter(c => c[1]);
       $('#cm-cmd', el).innerHTML = cmds.map(([k, v]) => `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}">${icon('copy', 13)}</button>`).join('');
       const w = [];

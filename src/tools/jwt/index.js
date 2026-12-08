@@ -4,8 +4,9 @@
 import DevHub from '../../core/hub.js';
 
 const { $, esc, icon, utf8enc, bytesToB64, b64ToBytes, b64url, bytesToText, hlJSON, relTime } = DevHub;
-const HS = { HS256: 'SHA-256', HS384: 'SHA-384', HS512: 'SHA-512' };
-const ASYM = {
+// No prototype, so an alg like "constructor" or "toString" is not taken for a supported algorithm.
+const HS = Object.assign(Object.create(null), { HS256: 'SHA-256', HS384: 'SHA-384', HS512: 'SHA-512' });
+const ASYM = Object.assign(Object.create(null), {
   RS256: [{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, { name: 'RSASSA-PKCS1-v1_5' }],
   RS384: [{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-384' }, { name: 'RSASSA-PKCS1-v1_5' }],
   RS512: [{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-512' }, { name: 'RSASSA-PKCS1-v1_5' }],
@@ -15,7 +16,7 @@ const ASYM = {
   ES256: [{ name: 'ECDSA', namedCurve: 'P-256' }, { name: 'ECDSA', hash: 'SHA-256' }],
   ES384: [{ name: 'ECDSA', namedCurve: 'P-384' }, { name: 'ECDSA', hash: 'SHA-384' }],
   ES512: [{ name: 'ECDSA', namedCurve: 'P-521' }, { name: 'ECDSA', hash: 'SHA-512' }],
-};
+});
 const TIME_CLAIMS = { exp: 'Expires', iat: 'Issued at', nbf: 'Not before', auth_time: 'Authenticated' };
 const encPart = o => b64url(bytesToB64(utf8enc.encode(JSON.stringify(o))));
 const secretBytes = (s, isB64) => isB64 ? b64ToBytes(s.trim()) : utf8enc.encode(s);
@@ -73,6 +74,7 @@ DevHub.register({
     let cur = null;
     function decode() {
       $('#jw-err', el).innerHTML = ''; $('#jw-raw', el).innerHTML = ''; $('#jw-status', el).innerHTML = ''; $('#jw-vres', el).innerHTML = '';
+      $('#jw-claims', el).innerHTML = ''; $('#jw-alg', el).textContent = ''; $('#jw-vbox', el).innerHTML = ''; // nothing of the previous token may survive
       const raw = inp.value.trim().replace(/^bearer\s+/i, '').replace(/\s/g, '');
       if (!raw) { $('#jw-parts', el).hidden = true; cur = null; return; }
       const parts = raw.split('.');
@@ -80,6 +82,7 @@ DevHub.register({
         if (parts.length === 5) throw new Error('This looks like an encrypted JWE (5 parts). Only signed JWTs can be decoded without the key.');
         if (parts.length !== 3) throw new Error(`A JWT has 3 dot-separated parts; this has ${parts.length}.`);
         const header = JSON.parse(bytesToText(b64ToBytes(parts[0])));
+        if (!header || typeof header !== 'object' || Array.isArray(header)) throw new Error('Header is not a JSON object.');
         let payload; const pt = bytesToText(b64ToBytes(parts[1]));
         try { payload = JSON.parse(pt); } catch (e) { payload = pt; }
         cur = { parts, header, payload };
@@ -92,13 +95,16 @@ DevHub.register({
       const p = typeof cur.payload === 'object' && cur.payload ? cur.payload : {};
       const now = Date.now() / 1000;
       let rows = '';
-      Object.keys(TIME_CLAIMS).forEach(k => { if (typeof p[k] === 'number') rows += `<tr><td>${k}</td><td>${TIME_CLAIMS[k]}: <b>${esc(new Date(p[k] * 1000).toLocaleString())}</b><br><span class="muted">${esc(relTime(p[k] * 1000))} · ${esc(new Date(p[k] * 1000).toISOString())}</span></td></tr>`; });
+      // A Date only reaches ±8.64e15 ms, so "never expires" sentinels like 9999999999999 are not valid dates.
+      const okTime = v => typeof v === 'number' && !isNaN(new Date(v * 1000));
+      Object.keys(TIME_CLAIMS).forEach(k => { if (typeof p[k] !== 'number') return; rows += okTime(p[k]) ? `<tr><td>${k}</td><td>${TIME_CLAIMS[k]}: <b>${esc(new Date(p[k] * 1000).toLocaleString())}</b><br><span class="muted">${esc(relTime(p[k] * 1000))} · ${esc(new Date(p[k] * 1000).toISOString())}</span></td></tr>` : `<tr><td>${k}</td><td>${TIME_CLAIMS[k]}: <b>invalid date</b><br><span class="muted">${esc(String(p[k]))} is out of the range of dates (seconds since 1970)</span></td></tr>`; });
       ['iss', 'sub', 'aud', 'azp', 'scope', 'jti'].forEach(k => { if (p[k] != null) rows += `<tr><td>${k}</td><td class="mono" style="word-break:break-all">${esc(Array.isArray(p[k]) ? p[k].join(', ') : String(p[k]))}</td></tr>`; });
       $('#jw-claims', el).innerHTML = rows || `<tr><td colspan="2" class="muted">No registered claims</td></tr>`;
       let status;
-      if (typeof p.exp === 'number') status = p.exp < now ? `<span class="chip err">Expired ${esc(relTime(p.exp * 1000))}</span>` : `<span class="chip ok">Valid · expires ${esc(relTime(p.exp * 1000))}</span>`;
+      if (typeof p.exp === 'number' && !okTime(p.exp)) status = `<span class="chip warn">exp is not a valid date</span>`;
+      else if (typeof p.exp === 'number') status = p.exp < now ? `<span class="chip err">Expired ${esc(relTime(p.exp * 1000))}</span>` : `<span class="chip ok">Valid · expires ${esc(relTime(p.exp * 1000))}</span>`;
       else status = `<span class="chip warn">No expiry</span>`;
-      if (typeof p.nbf === 'number' && p.nbf > now) status = `<span class="chip warn">Not valid yet (${esc(relTime(p.nbf * 1000))})</span>`;
+      if (okTime(p.nbf) && p.nbf > now) status = `<span class="chip warn">Not valid yet (${esc(relTime(p.nbf * 1000))})</span>`;
       $('#jw-status', el).innerHTML = status;
       // verify box
       const alg = cur.header.alg || '?';
@@ -126,7 +132,7 @@ DevHub.register({
     $('#jw-create', el).addEventListener('click', e => { const b = e.target.closest('[data-exp]'); if (b) editPayload(p => { p.exp = now() + +b.dataset.exp; }); });
     $('#jc-iat', el).addEventListener('click', () => editPayload(p => { p.iat = now(); }));
     $('#jc-go', el).addEventListener('click', async () => {
-      $('#jc-err', el).innerHTML = '';
+      $('#jc-err', el).innerHTML = ''; $('#jc-out', el).textContent = ''; // a failed Sign must not leave the previous token
       try {
         let h, p;
         try { h = JSON.parse($('#jc-h', el).value); } catch (e) { throw new Error('Header is not valid JSON'); }

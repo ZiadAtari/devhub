@@ -46,20 +46,21 @@ export function parseEnv(text) {
     let rest = m[6], value, quote = '';
     if (/^["'`]/.test(rest)) {
       quote = rest[0];
-      let body = rest.slice(1), end = body.indexOf(quote), j = i;
+      let body = rest.slice(1), end = closeAt(body, quote), j = i;
       if (end < 0 && quote === '"') { // multi-line double-quoted value
         const parts = [body];
-        while (++j < lines.length) { const l = lines[j].replace(/\r$/, ''); const e = l.indexOf('"'); if (e >= 0) { parts.push(l.slice(0, e)); rest = l.slice(e + 1); break; } parts.push(l); }
+        while (++j < lines.length) { const l = lines[j].replace(/\r$/, ''); const e = closeAt(l, '"'); if (e >= 0) { parts.push(l.slice(0, e)); rest = l.slice(e + 1); break; } parts.push(l); }
         if (j >= lines.length) { issues.push({ sev: 'err', title: `Line ${n}: the \`"\` is never closed`, detail: 'Everything to the end of the file becomes part of this value.', where: key }); value = parts.join('\n'); }
         else { value = parts.join('\n'); i = j; }
       } else if (end < 0) { issues.push({ sev: 'err', title: `Line ${n}: unclosed ${quote} quote`, detail: 'dotenv then reads the value literally, quote included.', where: key }); value = rest; quote = ''; }
       else { value = body.slice(0, end); rest = body.slice(end + 1); }
       if (quote === '"') value = value.replace(/\\n/g, '\n').replace(/\\r/g, '\r');
-      if (quote && rest && /\S/.test(rest) && !/^\s+#/.test(rest)) issues.push({ sev: 'warn', title: `\`${key}\`: text after the closing quote is dropped`, detail: `\`${rest.trim().slice(0, 40)}\``, where: key });
+      if (quote && rest && /\S/.test(rest) && !/^\s*#/.test(rest)) issues.push({ sev: 'warn', title: `\`${key}\`: text after the closing quote is dropped`, detail: `\`${rest.trim().slice(0, 40)}\``, where: key });
     } else {
-      const c = rest.search(/\s#/);
+      const c = rest.indexOf('#'); // dotenv ends an unquoted value at the first #, space before it or not
       value = (c >= 0 ? rest.slice(0, c) : rest).trim();
-      if (c >= 0) issues.push({ sev: 'info', title: `\`${key}\`: the \` #…\` part is a comment`, detail: `The value is \`${value}\`. Quote the value if the # is meant to be part of it.`, where: key });
+      if (c > 0 && /\S/.test(rest[c - 1])) issues.push({ sev: 'warn', title: `\`${key}\`: the value is cut off at \`#\``, detail: `An unquoted \`#\` starts a comment, so dotenv drops it and everything after it (${rest.trim().length - value.length} characters). Quote the value if the # is part of it.`, where: key });
+      else if (c >= 0) issues.push({ sev: 'info', title: `\`${key}\`: the \` #…\` part is a comment`, detail: `The value is \`${value}\`. Quote the value if the # is meant to be part of it.`, where: key });
       if (/\s/.test(value)) issues.push({ sev: 'info', title: `\`${key}\` has spaces but no quotes`, detail: 'dotenv is fine with it, but `source .env` in a shell and `docker run --env-file` read it differently. Wrap it in quotes.', where: key });
       if (/\s+$/.test(m[6]) && c < 0) issues.push({ sev: 'info', title: `\`${key}\` has trailing spaces`, detail: 'dotenv trims them; other loaders (Docker, systemd) keep them.', where: key });
     }
@@ -86,6 +87,8 @@ export function parseEnv(text) {
   for (const e of out) if (e.value === '' && !e.quote) issues.push({ sev: 'info', title: `\`${e.key}\` is empty`, detail: 'It is set to an empty string, which is not the same as unset: `process.env.X ?? "default"` will not use the default.', where: e.key });
   return { entries: out, map: Object.assign(Object.create(null), Object.fromEntries(out.map(e => [e.key, e]))), issues };
 }
+// First quote not preceded by a backslash: dotenv honours \" inside quotes (and keeps the backslash).
+function closeAt(s, q) { for (let k = s.indexOf(q); k >= 0; k = s.indexOf(q, k + 1)) if (s[k - 1] !== '\\') return k; return -1; }
 const short = v => v.length > 24 ? v.slice(0, 22) + '…' : v;
 
 /* ---- masking ---- */

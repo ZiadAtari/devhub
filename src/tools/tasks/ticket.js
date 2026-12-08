@@ -4,7 +4,7 @@
    ============================================================================= */
 import DevHub from '../../core/hub.js';
 import { createEditor, wireMarkup } from '../../core/editor.js';
-import { render, toSlack, toJira } from '../../core/markup.js';
+import { render, toSlack, toJira, safeUrl } from '../../core/markup.js';
 import { DB, STATUSES, PRI, LINKS, LINK_ORDER, RES, statusName, guessKind, resTitle, fmtDur, snippets, contextMarkdown } from './db.js';
 
 const { $, esc, icon, toast, modal, fmtDate, go } = DevHub;
@@ -320,7 +320,7 @@ export function openTicket(id, isNew, trail) {
       }
       const name = r.title || resTitle(r.kind, r.value);
       const sub = r.title || name !== r.value ? r.value : '';
-      const main = r.kind === 'url' ? `<a class="res-name" href="${esc(r.value)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>` : `<span class="res-name${r.kind === 'text' ? '' : ' mono'}">${esc(name)}</span>`;
+      const main = r.kind === 'url' && safeUrl(r.value) ? `<a class="res-name" href="${esc(safeUrl(r.value))}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>` : `<span class="res-name${r.kind === 'text' ? '' : ' mono'}">${esc(name)}</span>`;
       return `<div class="res" data-r="${esc(r.id)}" title="${esc(r.value)}"><span class="res-ic">${icon(RES[r.kind].icon, 14)}</span><div class="res-main">${main}${sub && r.kind !== 'url' ? `<span class="res-sub">${esc(sub)}</span>` : ''}</div>
         ${tools((r.kind === 'cmd' || r.kind === 'text' ? `<button class="btn ghost sm icon" data-tosnip title="Save to Snippets">${icon('snippet', 13)}</button>` : '') + `<button class="btn ghost sm icon" data-rename title="Rename">${icon('note', 13)}</button>`)}</div>`;
     }).join('') || '<div class="side-empty">Nothing attached</div>';

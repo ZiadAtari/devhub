@@ -47,7 +47,7 @@ export function bannerHTML() {
 
 export function openDataDialog() {
   if (document.querySelector('.modal.about-dlg')) return; // already open (e.g. palette, then the version button)
-  const m = modal({ cls: 'data-dlg about-dlg' });
+  const m = modal({ cls: 'data-dlg about-dlg', label: 'Data and about' });
   const render = () => {
     const f = dataFile, lb = lastBackup();
     m.box.innerHTML = `<div class="dlg">

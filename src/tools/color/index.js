@@ -26,6 +26,7 @@ function toHsl({ r, g, b }) { r /= 255; g /= 255; b /= 255; const mx = Math.max(
 function fromHsl(h, s, l) { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)); return { r: f(0) * 255, g: f(8) * 255, b: f(4) * 255, a: 1 }; }
 const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
 const lum = c => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+const over = (f, b) => ({ r: f.r * f.a + b.r * (1 - f.a), g: f.g * f.a + b.g * (1 - f.a), b: f.b * f.a + b.b * (1 - f.a), a: 1 }); // alpha-composite f onto opaque b
 const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 function toOklch(c) {
   const r = lin(c.r), g = lin(c.g), b = lin(c.b);
@@ -57,8 +58,8 @@ DevHub.register({
       const rows = [['HEX', hx.toUpperCase()], ['RGB', `rgb(${c.r} ${c.g} ${c.b}${a})`], ['HSL', `hsl(${f1(h.h)} ${f1(h.s)}% ${f1(h.l)}%${a})`], ['HWB', `hwb(${f1(h.h)} ${f1(w)}% ${f1(bk)}%${a})`], ['OKLCH', `oklch(${f1(ok.L)}% ${f3(ok.C)} ${f1(ok.H)}${a})`], ['Legacy', c.a < 1 ? `rgba(${c.r}, ${c.g}, ${c.b}, ${f3(c.a)})` : `rgb(${c.r}, ${c.g}, ${c.b})`], ['Android', '#' + hex2((c.a) * 255).toUpperCase() + hx.slice(1, 7).toUpperCase()], ['Float', `${f3(c.r / 255)}, ${f3(c.g / 255)}, ${f3(c.b / 255)}`]];
       $('#co-out', el).innerHTML = rows.map(([k, v]) => `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}">${icon('copy', 13)}</button>`).join('');
       let b; try { b = parse(bg.value || '#fff'); } catch (e) { b = { r: 255, g: 255, b: 255, a: 1 }; }
-      const cr = contrast(c, b), pass = (t, r) => `<span class="chip ${cr >= r ? 'ok' : 'err'}">${cr >= r ? '✓' : '✗'} ${t}</span>`;
-      $('#co-con', el).innerHTML = `<div class="co-prev" style="background:${toHex(b)};color:${hx}"><b>Aa</b> The quick brown fox <span style="font-size:12px">small text</span></div><div class="row" style="margin-top:10px;gap:6px"><b style="font-size:20px;margin-right:6px">${cr.toFixed(2)}:1</b>${pass('AA text', 4.5)}${pass('AA large', 3)}${pass('AAA text', 7)}${pass('UI / icons', 3)}</div>`;
+      const bo = over(b, { r: 255, g: 255, b: 255 }), cr = contrast(over(c, bo), bo), pass = (t, r) => `<span class="chip ${cr >= r ? 'ok' : 'err'}">${cr >= r ? '✓' : '✗'} ${t}</span>`;
+      $('#co-con', el).innerHTML = `<div class="co-prev" style="background:${toHex(bo)};color:${hx}"><b>Aa</b> The quick brown fox <span style="font-size:12px">small text</span></div><div class="row" style="margin-top:10px;gap:6px"><b style="font-size:20px;margin-right:6px">${cr.toFixed(2)}:1</b>${pass('AA text', 4.5)}${pass('AA large', 3)}${pass('AAA text', 7)}${pass('UI / icons', 3)}</div>${c.a < 1 || b.a < 1 ? '<div class="faint" style="font-size:12px;margin-top:6px">Transparent colours are blended over the background (and a transparent background over white) before measuring.</div>' : ''}`;
       const steps = [95, 90, 80, 70, 60, 50, 40, 30, 20, 10];
       const scale = steps.map(l => toHex(fromHsl(h.h, h.s, l)));
       $('#co-scale', el).innerHTML = scale.map((x, i) => `<button style="background:${x};color:${lum(parse(x)) > 0.4 ? '#000' : '#fff'}" data-copy-text="${x}" title="${x}">${i === 0 ? 50 : i * 100}</button>`).join('');

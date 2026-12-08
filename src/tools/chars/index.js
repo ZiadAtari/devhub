@@ -51,7 +51,7 @@ function analyse(s) {
     if (k) counts[k] = (counts[k] || 0) + 1;
     if (k && k !== 'lf') { const u = uniq.get(c) || { c, cp, k, n: 0 }; u.n++; uniq.set(c, u); }
   }
-  const crlf = (s.match(/\r\n/g) || []).length, lf = (s.match(/(^|[^\r])\n/g) || []).length, lone = (s.match(/\r(?!\n)/g) || []).length;
+  const crlf = (s.match(/\r\n/g) || []).length, lf = (s.match(/\n/g) || []).length - crlf, lone = (s.match(/\r(?!\n)/g) || []).length;
   const indTab = (s.match(/^\t/gm) || []).length, indSp = (s.match(/^ {2,}/gm) || []).length;
   let graphemes = chars.length;
   try { graphemes = [...new Intl.Segmenter().segment(s)].length; } catch (e) {}
@@ -76,6 +76,18 @@ function clean(s, o) {
   if (o.trail) s = s.replace(/[ \t]+$/gm, '');
   return s;
 }
+// A <textarea> turns \r\n and \r into \n in .value, so line endings could never be seen. The original text
+// (from ctx.input, a paste or the Example) is kept in `last`, and edits are merged into it: the part that
+// changed comes from the textarea (or from the clipboard, if it is what was just pasted), the rest stays raw.
+const norm = s => s.replace(/\r\n?/g, '\n');
+const rawIdx = (r, n) => { let i = 0; for (let j = 0; j < n && i < r.length; j++) i += r[i] === '\r' && r[i + 1] === '\n' ? 2 : 1; return i; };
+function merge(raw, v, pasted) {
+  const nv = norm(raw); if (nv === v) return raw;
+  let p = 0; while (p < nv.length && p < v.length && nv[p] === v[p]) p++;
+  let q = 0; while (q < nv.length - p && q < v.length - p && nv[nv.length - 1 - q] === v[v.length - 1 - q]) q++;
+  const mid = v.slice(p, v.length - q);
+  return raw.slice(0, rawIdx(raw, p)) + (pasted != null && norm(pasted) === mid ? pasted : mid) + raw.slice(rawIdx(raw, nv.length - q));
+}
 const SYM = { tab: '→', cr: '␍', lf: '↵', zw: '∅', bidi: '⇄', nbsp: '⍽', ctrl: '¿' };
 
 DevHub.register({
@@ -89,9 +101,11 @@ DevHub.register({
         <div class="lbl" style="margin-top:14px">How it really looks</div><div class="ch-view" id="ch-view"></div></div>
       <div id="ch-side"></div></div>`;
     const inp = $('#ch-in', el), side = $('#ch-side', el), view = $('#ch-view', el);
+    let pasted = null;
+    const setText = t => { last = t; inp.value = t; render(); };
     function render() {
-      last = inp.value;
-      const s = inp.value, a = analyse(s);
+      last = merge(last, inp.value, pasted); pasted = null;
+      const s = last, a = analyse(s);
       // visual
       let h = '';
       for (const c of a.chars) {
@@ -105,30 +119,32 @@ DevHub.register({
       }
       view.innerHTML = h || '<span class="faint">Nothing yet.</span>';
       const issues = ['zw', 'bidi', 'nbsp', 'smart', 'conf', 'ctrl', 'bad'].filter(k => a.counts[k]);
-      if (a.crlf && a.lf || a.lone) issues.push('mixed');
+      const eols = [[a.crlf, 'CRLF'], [a.lf, 'LF'], [a.lone, 'CR']].filter(x => x[0]);
+      if (eols.length > 1) issues.push('mixed'); else if (a.crlf || a.lone) issues.push('cr');
       const moji = a.moji ? fixMojibake(s) : null;
       side.innerHTML = `<div class="panel"><div class="panel-head"><h3>Counts</h3></div><div class="cards">
           ${[['Characters', a.graphemes], ['Code points', a.chars.length], ['UTF-16 units', a.units], ['UTF-8 bytes', a.bytes], ['Lines', a.lines], ['Words', (s.match(/\S+/g) || []).length]].map(([k, v]) => `<div class="mini"><div class="lbl">${k}</div><div class="v">${v}</div></div>`).join('')}</div>
         <div class="row" style="margin-top:12px;gap:6px">
-          <span class="chip ${a.crlf && a.lf ? 'warn' : ''}">Line endings: ${a.crlf && a.lf ? `mixed (${a.crlf} CRLF, ${a.lf} LF)` : a.crlf ? 'CRLF (Windows)' : a.lone ? 'CR (old Mac)' : a.lf ? 'LF (Unix)' : 'none'}</span>
+          <span class="chip ${eols.length > 1 ? 'warn' : ''}">Line endings: ${eols.length > 1 ? `mixed (${eols.map(([n, k]) => n + ' ' + k).join(', ')})` : a.crlf ? 'CRLF (Windows)' : a.lone ? 'CR (old Mac)' : a.lf ? 'LF (Unix)' : 'none'}</span>
           <span class="chip ${a.indTab && a.indSp ? 'warn' : ''}">Indent: ${a.indTab && a.indSp ? `mixed (${a.indTab} tab, ${a.indSp} space)` : a.indTab ? 'tabs' : a.indSp ? 'spaces' : '—'}</span>
           ${a.bom ? '<span class="chip warn">Starts with a BOM</span>' : ''}${a.trailing ? `<span class="chip">${a.trailing} lines with trailing spaces</span>` : ''}
           ${a.chars.length && !a.uniq.some(u => u.k !== 'tab' && u.k !== 'cr') ? '<span class="chip ok">Plain ASCII</span>' : ''}</div></div>
         ${moji ? `<div class="panel" style="border-color:var(--warn)"><div class="panel-head">${icon('alert', 16)}<h3>Looks like mojibake</h3></div><p class="muted" style="margin:0 0 10px">This text was UTF-8 but got read as Windows-1252/Latin-1 (so "é" shows as "Ã©"). Decoded properly it reads:</p><div class="out" id="ch-moji">${esc(moji.slice(0, 600))}</div><div class="row" style="margin-top:8px"><button class="btn sm primary" id="ch-fixmoji">Use the fixed text</button></div></div>` : ''}
         ${issues.length ? `<div class="panel"><div class="panel-head"><h3>Found</h3></div>${issues.map(k => k === 'mixed' ? `<div class="ch-issue"><span class="chip warn">mixed</span><div><b>Mixed line endings</b><div class="muted">${esc(WHY.cr)}</div></div></div>` : `<div class="ch-issue"><span class="chip ${['bidi', 'zw', 'bad', 'ctrl', 'conf'].includes(k) ? 'err' : 'warn'}">${a.counts[k]}×</span><div><b>${LABEL[k]}</b><div class="muted">${esc(WHY[k] || '')}</div></div></div>`).join('')}
           <div class="lbl" style="margin-top:14px">Clean up</div>
-          <div class="ch-opts">${[['zw', 'Remove zero-width & BOM', true], ['bidi', 'Remove bidi controls', true], ['nbsp', 'Unusual spaces → space', true], ['smart', 'Smart quotes/dashes → ASCII', true], ['ctrl', 'Remove control chars', true], ['eol', 'Line endings → LF', !!a.crlf], ['trail', 'Trim trailing spaces', false]].map(([k, l, on]) => `<label class="check"><input type="checkbox" data-o="${k}" ${on ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+          <div class="ch-opts">${[['zw', 'Remove zero-width & BOM', true], ['bidi', 'Remove bidi controls', true], ['nbsp', 'Unusual spaces → space', true], ['smart', 'Smart quotes/dashes → ASCII', true], ['ctrl', 'Remove control chars', true], ['eol', 'Line endings → LF', !!(a.crlf || a.lone)], ['trail', 'Trim trailing spaces', false]].map(([k, l, on]) => `<label class="check"><input type="checkbox" data-o="${k}" ${on ? 'checked' : ''}> ${l}</label>`).join('')}</div>
           <div class="row" style="margin-top:10px"><button class="btn primary" id="ch-clean">${icon('wand', 14)} Clean text</button><button class="btn" id="ch-copyclean">${icon('copy', 14)} Copy cleaned</button></div></div>`
           : s ? `<div class="msg ok">${icon('check', 14)} No hidden or look-alike characters found.</div>` : ''}
         ${a.uniq.length ? `<div class="panel"><div class="panel-head"><h3>Special characters</h3></div><table class="tbl"><tr><th>Char</th><th>Code point</th><th>UTF-8</th><th>Name / kind</th><th>Count</th></tr>
           ${a.uniq.slice(0, 60).map(u => `<tr><td class="mono">${u.k === 'tab' || u.k === 'cr' || u.k === 'zw' || u.k === 'bidi' || u.k === 'ctrl' ? SYM[u.k] : esc(u.c)}</td><td class="mono">U+${u.cp.toString(16).toUpperCase().padStart(4, '0')}</td><td class="mono">${toHex(utf8enc.encode(u.c)).replace(/(..)/g, '$1 ').trim()}</td><td>${esc(NAMES[u.cp] || LABEL[u.k] || '')}</td><td>${u.n}</td></tr>`).join('')}</table></div>` : ''}`;
       const opts = () => Object.fromEntries([...side.querySelectorAll('[data-o]')].map(c => [c.dataset.o, c.checked]).concat([['bom', true]]));
-      const cl = $('#ch-clean', side); if (cl) cl.onclick = () => { inp.value = clean(inp.value, opts()); render(); DevHub.toast('Cleaned'); };
-      const cc = $('#ch-copyclean', side); if (cc) cc.onclick = () => DevHub.copy(clean(inp.value, opts()), 'Cleaned text copied');
-      const fm = $('#ch-fixmoji', side); if (fm) fm.onclick = () => { inp.value = moji; render(); };
+      const cl = $('#ch-clean', side); if (cl) cl.onclick = () => { setText(clean(last, opts())); DevHub.toast('Cleaned'); };
+      const cc = $('#ch-copyclean', side); if (cc) cc.onclick = () => DevHub.copy(clean(last, opts()), 'Cleaned text copied');
+      const fm = $('#ch-fixmoji', side); if (fm) fm.onclick = () => setText(moji);
     }
     inp.addEventListener('input', DevHub.debounce(render, 100));
-    $('#ch-sample', el).onclick = () => { inp.value = 'export API_URL=“https://api.example.com” \r\nconst pаssword = "hunter2​";\r\nif (isAdmin‮ ⁦// check later⁩ ⁦) {\nCafÃ© costs â‚¬5'; render(); };
+    inp.addEventListener('paste', e => { const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t) pasted = t; });
+    $('#ch-sample', el).onclick = () => setText('export API_URL=“https://api.example.com” \r\nconst pаssword = "hunter2​";\r\nif (isAdmin‮ ⁦// check later⁩ ⁦) {\nCafÃ© costs â‚¬5');
     inp.value = last; render(); inp.focus();
   }
 });

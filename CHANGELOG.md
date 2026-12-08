@@ -20,6 +20,23 @@ Fixes from a full audit of 0.6.0.
 - If DevHub's saved data in the browser can't be read, a copy is kept and you're told, instead of it being overwritten.
 - Data & about no longer opens twice.
 - `npm test` fails when Playwright is missing instead of skipping silently (`SKIP_SMOKE=1` skips on purpose).
+- Big integers stay exact in Diff ("Compare as JSON"), the HTTP request builder (generated code and Format body) and Convert (JSON to YAML, CSV, SQL and the rest).
+- Paste detection: prose is no longer called YAML or CSV, `{GUID}` isn't broken JSON, `404` is an HTTP status before file permissions, and `2024`, `<3`, `0b1010`, `999.999.999.999`, MD5 hashes and phone numbers are no longer mislabelled.
+- Phones: the top bar, Tasks and the tools that scrolled sideways at 375 px fit the screen. In the icon rail the group labels are hidden.
+- Sidebar and dialogs: folding the active tool's group works, focus returns where it was, dialogs are named and take focus, the palette is a proper listbox for screen readers, the pin star's label follows its state, and single-key shortcuts work while a checkbox is focused. An unknown address goes home with a notice.
+- Tasks: notes added to one ticket in two tabs are both kept, removing an older attachment keeps a newer one's history, Link context only opens http(s) links, CSV export neutralises spreadsheet formulas, `@name` search no longer matches `@name.other`, and a full storage warns once instead of on every keystroke.
+- HTTP request builder: `-d @file`, Chrome's "Copy as cURL (cmd)", short-flag clusters like `-sSL` and options that take a value (`--max-redirs 5`) are read correctly.
+- Colour contrast accounts for transparency. Cron reads lists that mix values and steps, and rejects empty list items. Diff patches have correct hunk headers, and `__proto__` keys are compared.
+- JSON: very deep input no longer crashes the formatter or validator.
+- Convert: XML pretty-print with 2 or 4 spaces, JS strings with backslashes, YAML dates kept as text, CSV values like `1.10` kept as written, duplicate CSV headers, repeated query keys, empty strings in SQL, and the XML DOCTYPE.
+- SQL: `\'` in strings, Postgres operators (`::`, `->>`, `@>`), `$$` bodies, and fewer false lint warnings. Timestamps no longer read arbitrary text as a date, and local ISO strings round historic offsets and pad years.
+- Text inspector detects CRLF and CR line endings. Numbers & bits: the IEEE-754 stored value is right for large and small numbers, `-2 ** 2` is `-4`, and ISO durations with months or years are rejected.
+- .env check matches dotenv on `#` and escaped quotes. Semver: "Means" uses the tightest bounds, Bump matches `npm version`, and validation rejects leading zeros like node-semver. Lockfile inspector: pnpm v5 peer suffixes, yarn `npm:` aliases, and readable errors for malformed files.
+- Route mapper finds routes on routers named `api` or `client` when the paste creates them, lists `app.get(['/a', '/b'])` and RegExp paths, and handles thousands of unclosed calls quickly.
+- JWT: invalid time claims and non-object headers show a message instead of crashing, and nothing from the previous token stays on screen. Hash compare is case-sensitive for Base64. Passwords with emoji are valid text, and Copy copies the password.
+- Certificates: multi-valued names (`CN=a + OU=b`), ECDSA/DSA with SHA-1 (with the weak-hash warning) and the "Expired N days ago" count. ID inspector rejects KSUIDs above the maximum.
+- Profile viewer: deep stacks (thousands of frames) draw, zero-sample profiles show no NaN, and malformed profiles get a clear message.
+- npm scripts, package.json doctor, tsconfig (commas inside strings), Regex (group labels, JS and Python code export, empty matches with `u`), JSON → types (date-only strings, clashing field names, reserved words, unions of objects, array roots), Text tools (non-Latin case conversion, emoji reversal, `007` in SQL IN), URL inspector (`localhost:3000`, Strip tracking keeps other parameters as written), chmod (`000`, setuid in symbolic form) and Mock data (same seed, same dates) got smaller fixes.
 
 ## 0.6.0
 

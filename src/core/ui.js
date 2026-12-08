@@ -65,7 +65,8 @@ export function modal(opts) {
   opts = opts || {};
   const ov = document.createElement('div');
   ov.className = 'overlay';
-  ov.innerHTML = `<div class="modal ${opts.cls || ''}" role="dialog" aria-modal="true"></div>`;
+  ov.innerHTML = `<div class="modal ${opts.cls || ''}" role="dialog" aria-modal="true"${opts.label ? ` aria-label="${String(opts.label).replace(/"/g, '&quot;')}"` : ''} tabindex="-1"></div>`;
+  const opener = document.activeElement;
   document.body.appendChild(ov);
   const box = ov.firstChild;
   let closed = false;
@@ -76,10 +77,13 @@ export function modal(opts) {
       ov.remove();
       const i = modalStack.indexOf(api); if (i >= 0) modalStack.splice(i, 1);
       if (opts.onClose) opts.onClose();
+      if (opener && opener !== document.body && document.contains(opener) && !document.querySelector('.overlay')) { try { opener.focus(); } catch (e) {} }
     }
   };
   modalStack.push(api);
   ov.addEventListener('mousedown', e => { if (e.target === ov) api.close(); });
   box.addEventListener('click', e => { if (e.target.closest('[data-close]')) api.close(); });
+  // Move focus into the dialog once its content is filled in, unless the caller already focused something there.
+  setTimeout(() => { if (!closed && !box.contains(document.activeElement)) { const f = box.querySelector('input:not([type=hidden]),textarea,select,button:not([data-close]),[href],[tabindex]:not([tabindex="-1"])'); (f || box).focus(); } }, 0);
   return api;
 }

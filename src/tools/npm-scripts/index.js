@@ -100,7 +100,7 @@ export function lint(name, cmd, scripts, pm) {
     if (/^\.\/\S+\.sh\b|^(bash|sh)\s/.test(c)) F.push({ sev: 'info', title: 'Runs a shell script', detail: 'Windows needs Git Bash or WSL for this. Fine if the project is Linux/macOS only.', where });
     if (/\$[A-Za-z_{]/.test(c) && !/^cross-env-shell\b/.test(c)) F.push({ sev: 'info', title: '`$VAR` is POSIX syntax', detail: 'cmd.exe uses `%VAR%`. `cross-env-shell "echo $VAR"` works on both.', where });
     if (/(^|\s)'[^']*'/.test(c)) F.push({ sev: 'info', title: 'Single quotes are passed literally on Windows', detail: 'cmd.exe only understands double quotes. Use escaped double quotes in package.json: `\\"…\\"`.', where });
-    if (/\s\/dev\/null|2>&1\s*\/dev/.test(c)) F.push({ sev: 'warn', title: '`/dev/null` does not exist on Windows', detail: 'Drop the redirect or use a tool option like `--silent`.', where });
+    if (/(^|[\s>])\/dev\/null\b/.test(c)) F.push({ sev: 'warn', title: '`/dev/null` does not exist on Windows', detail: 'Drop the redirect or use a tool option like `--silent`.', where });
     if (/(^|\s)[^\s'"]*\*\*?[^\s'"]*/.test(c) && !/^(rm|rimraf|shx|echo)\b/.test(c) && /\//.test(c)) F.push({ sev: 'info', title: 'Unquoted glob', detail: 'sh expands `*` itself (and without `globstar`, `**` acts like `*`), cmd.exe does not expand at all. Quote the glob (`"src/**/*.ts"`) so the tool expands it the same way everywhere.', where });
     if (/^sudo\b/.test(c)) F.push({ sev: 'err', title: '`sudo` in an npm script', detail: 'Scripts should never need root. Fix file ownership or use a Node version manager.', where });
     if (/(^|\/)node_modules\/\.bin\//.test(c)) F.push({ sev: 'info', title: 'No need for `node_modules/.bin/`', detail: 'npm adds it to PATH for scripts, so the bare command name works (and works on Windows).', where });
@@ -109,7 +109,8 @@ export function lint(name, cmd, scripts, pm) {
   if (/^(preinstall|install|postinstall)$/.test(name)) F.push({ sev: 'warn', title: `\`${name}\` runs on every install`, detail: 'Including for everyone who installs your package. pnpm 10 and Bun skip dependency install scripts unless allowed, and `--ignore-scripts` is common in CI. Use `prepare` for repo setup.', where });
   if (/^pre|^post/.test(name)) {
     const base = name.replace(/^(pre|post)/, '');
-    if (!scripts[base] && !LIFECYCLE[name] && !LIFECYCLE[base]) F.push({ sev: 'info', title: `\`${name}\` has no \`${base}\` script to hook into`, detail: 'Pre/post scripts only run around a script with the base name.', where });
+    // preview (Vite), postcss, prettier… are ordinary script names that merely start with pre/post
+    if (!scripts[base] && !LIFECYCLE[name] && !LIFECYCLE[base] && !/^(preview|prettier|prettify|preflight|prerender|preprocess|present|postcss|postgres|postgresql|posthog|postman)$/.test(name)) F.push({ sev: 'info', title: `\`${name}\` has no \`${base}\` script to hook into`, detail: 'Pre/post scripts only run around a script with the base name.', where });
     else if (scripts[base] && !LIFECYCLE[base] && /^(pnpm|yarn@[2-9])/.test(pm)) F.push({ sev: 'warn', title: `\`${name}\` will not run with ${pm.split('@')[0]}`, detail: 'pnpm (since v7) and Yarn 2+ do not run pre/post hooks for custom scripts. Call it explicitly: `npm run ' + base + '` → `pnpm ' + name + ' && …`.', where });
   }
   return F;

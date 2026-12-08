@@ -9,4 +9,20 @@
   #storage-status span span,#version{display:none}
   .sidebar-foot2{justify-content:center}
   .nav-group.closed .nav-items{display:block}
+  #nav button.nav-label{display:none}
+}
+
+/* Phones: nothing may push the page wider than the screen. */
+@media (max-width:600px){
+  .field-row{flex-wrap:wrap;gap:6px}.field-row .row{flex-wrap:wrap}.nd-wrap{grid-template-columns:minmax(0,1fr)}.panel:has(> .tbl){overflow-x:auto}
+  .topbar{flex-wrap:wrap;padding:10px 16px}
+  .topbar .actions{flex-wrap:wrap;margin-left:0;max-width:100%}
+  .sn-wrap,.split,.grid2{grid-template-columns:minmax(0,1fr)!important} /* !important: some tools set columns inline */
+  .rx-pat{flex-wrap:wrap}
+  .co-scale{overflow-x:auto}
+  .panel,.grid2>*,.split>*{min-width:0}
+  .panel-head{flex-wrap:wrap}
+  .input-ic{max-width:100%}
+  .input-ic .input{max-width:100%}
+  .chip{white-space:normal}
 }

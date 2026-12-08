@@ -62,36 +62,40 @@ export function detect(input) {
   // structured data
   if (/^[\[{]/.test(s)) {
     try { JSON.parse(s); add('json', 'JSON', 'Format this JSON'); add('types', 'JSON', 'Generate types from this JSON'); add('convert', 'JSON', 'Convert to YAML / CSV / …'); }
-    catch (e) { if (/[\]}]\s*$/.test(s)) add('json', 'broken JSON', 'Find the JSON error'); }
+    catch (e) { if (/[\]}]\s*$/.test(s) && !/^\{[0-9a-f-]{32,36}\}$/i.test(s)) add('json', 'broken JSON', 'Find the JSON error'); }
   }
   if (/^\s*</.test(s) && /<\/?[A-Za-z][\w:.-]*[\s>/]/.test(s) && />\s*$/.test(s)) add('convert', 'XML / HTML', 'Format or convert this XML');
-  if (!one && !/^[\[{<]/.test(s) && /^[\w"'.-]+:\s/m.test(s) && lines(s).filter(l => /^\s*(- |[\w"'.-]+:(\s|$)|#)/.test(l) || !l.trim()).length / lines(s).length > 0.8) add('convert', 'YAML', 'Convert or validate this YAML');
+  if (!one && !/^[\[{<]/.test(s) && /^[\w"'.-]+:\s/m.test(s) && lines(s).filter(l => /^\s*(- |[\w"'.-]+:(\s|$)|#)/.test(l) || !l.trim()).length / lines(s).length > 0.8
+    && (/^(\s+\S|- |---)/m.test(s) || lines(s).filter(l => /^[\w"'.-]+:/.test(l)).every(l => !/^[A-Z][a-z]+:\s+\S+\s+\S/.test(l)))) add('convert', 'YAML', 'Convert or validate this YAML');
   if (!one && lines(s).filter(l => /^\s*(export\s+)?[A-Za-z_][A-Za-z0-9_]*=/.test(l) || /^\s*(#|$)/.test(l)).length === lines(s).length) { add('dotenv', 'a .env file', 'Check this .env file'); add('convert', 'a .env file', 'Convert this .env'); }
-  if (!one && /,/.test(lines(s)[0]) && lines(s).length > 1 && lines(s).slice(0, 5).every(l => (l.match(/,/g) || []).length === (lines(s)[0].match(/,/g) || []).length)) add('convert', 'CSV', 'Convert this CSV to JSON');
-  if (/^\s*(SELECT|INSERT\s+INTO|UPDATE|DELETE\s+FROM|WITH|CREATE\s+(TABLE|INDEX|VIEW|OR)|ALTER\s+TABLE|MERGE\s+INTO)\b/i.test(s)) add('sql', 'SQL', 'Format this SQL');
+  if (!one && /,/.test(lines(s)[0]) && lines(s).length > 1 && lines(s).slice(0, 5).every(l => (l.match(/,/g) || []).length === (lines(s)[0].match(/,/g) || []).length)
+    && ((lines(s)[0].match(/,/g) || []).length > 1 || !/, [a-z]/.test(s) || lines(s).some(l => l.split(',').some(c => /^\s*-?\d+(\.\d+)?\s*$/.test(c))))) add('convert', 'CSV', 'Convert this CSV to JSON');
+  // The first word alone is not enough ("update the docs", "Select the best option"): look for the rest of the statement too.
+  if (/^\s*(SELECT\b[\s\S]*\bFROM\b|SELECT\s+([\d'*@(]|\w+\s*\()|INSERT\s+INTO\b|UPDATE\s+[\w."`\[\]]+\s+SET\b|DELETE\s+FROM\b|WITH\s+(RECURSIVE\s+)?\w+(\s*\([^)]*\))?\s+AS\s*\(|CREATE\s+(TABLE|INDEX|VIEW|OR\s+REPLACE|UNIQUE\s+INDEX)\b|ALTER\s+TABLE\b|MERGE\s+INTO\b)/i.test(s)) add('sql', 'SQL', 'Format this SQL');
 
   if (one) {
     const parts = s.split(/\s+/);
     if ((parts.length === 5 || parts.length === 6 || parts.length === 7) && parts.every(p => CRON_FIELD.test(p)) && parts.some(p => /[*\/]/.test(p))) add('cron', 'a cron expression', 'Explain this schedule');
     if (/^@(yearly|annually|monthly|weekly|daily|midnight|hourly|reboot)$/.test(s)) add('cron', 'a cron macro', 'Explain this schedule');
-    if (/^\{?[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\}?$/i.test(s)) add('ids', 'a UUID', 'Inspect this UUID');
+    if (/^\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}?$/i.test(s)) add('ids', 'a UUID', 'Inspect this UUID');
     if (/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i.test(s) && /[A-Z]/i.test(s)) add('ids', 'a ULID', 'Inspect this ULID');
     if (/^[0-9a-f]{24}$/i.test(s)) add('ids', 'a MongoDB ObjectId', 'Inspect this ObjectId');
     if (/^[0-9A-Za-z]{27}$/.test(s) && /[A-Z]/.test(s) && /[a-z]/.test(s)) add('ids', 'a KSUID', 'Inspect this KSUID');
-    if (/^-?\d{9,11}(\.\d+)?$/.test(s) || /^\d{12,13}$/.test(s) || /^\d{16}$|^\d{19}$/.test(s) && +s.slice(0, 10) > 9e8 && +s.slice(0, 10) < 3e9) add('time', 'a Unix timestamp', 'Convert this timestamp');
+    // seconds or ms up to the year 2100: a 10-digit phone number such as 5551234567 is not a timestamp
+    if (/^-?\d{9,11}(\.\d+)?$/.test(s) && Math.abs(+s) <= 4102444800 || /^\d{12,13}$/.test(s) && +s <= 4102444800000 || /^\d{16}$|^\d{19}$/.test(s) && +s.slice(0, 10) > 9e8 && +s.slice(0, 10) < 3e9) add('time', 'a Unix timestamp', 'Convert this timestamp');
     if (/^\d{15,20}$/.test(s)) add('ids', 'a Snowflake ID', 'Decode this Snowflake ID');
     if (/^\d{4}-\d\d-\d\d([T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/.test(s)) add('time', 'a date', 'Convert this date');
     if (/^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(s)) add('url', 'a URL', 'Break down this URL');
-    if (/^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/.test(s)) add('cidr', 'an IPv4 address', 'Calculate this subnet');
-    if (/^(#?[0-9a-f]{3,4}|#?[0-9a-f]{6}|#?[0-9a-f]{8})$/i.test(s) && (s[0] === '#' || /[a-f]/i.test(s)) || /^(rgba?|hsla?|oklch)\(/i.test(s)) add('color', 'a colour', 'Convert this colour');
-    if (/^[0-7]{3,4}$/.test(s) || /^[-dlbcps]?([r-][w-][xsS-]){2}[r-][w-][xtT-]$/.test(s)) add('chmod', 'file permissions', 'Explain these permissions');
+    if (/^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/.test(s) && s.split('/')[0].split('.').every(o => +o <= 255) && !(+s.split('/')[1] > 32)) add('cidr', 'an IPv4 address', 'Calculate this subnet');
+    if (/^(#?[0-9a-f]{3,4}|#?[0-9a-f]{6}|#?[0-9a-f]{8})$/i.test(s) && (s[0] === '#' || /[a-f]/i.test(s) && !/^0[bx]/i.test(s)) || /^(rgba?|hsla?|oklch)\(/i.test(s)) add('color', 'a colour', 'Convert this colour');
     if (/^[1-5]\d\d$/.test(s)) add('codes', 'an HTTP status', 'Look up this status code');
-    if (/^(E[A-Z0-9]{3,}|SIG[A-Z]+|exit (code )?\d+|[0-9A-Z]{5}|ORA-\d{5}|0x[0-9a-f]{8})$/i.test(s) && !/^\d+$/.test(s)) add('codes', 'an error code', 'Look up this code');
+    if ((/^[0-7]{3,4}$/.test(s) && !/^(19|20)\d\d$/.test(s)) || /^[-dlbcps]?([r-][w-][xsS-]){2}[r-][w-][xtT-]$/.test(s)) add('chmod', 'file permissions', 'Explain these permissions');
+    if ((/^(E[A-Z0-9]{3,}|SIG[A-Z]+|(?=[A-Z]*\d)[0-9A-Z]{5}|ORA-\d{5})$/.test(s) || /^(exit (code )?\d+|0x[0-9a-f]{8})$/i.test(s)) && !/^\d+$/.test(s)) add('codes', 'an error code', 'Look up this code');
     if (/^(0x[0-9a-f]+|0b[01]+|0o[0-7]+)$/i.test(s) || /^\d+$/.test(s) && !out.length) add('numbers', 'a number', 'Convert between bases');
-    if (/^(\^|~|[<>]=?|=)?\s*v?\d+(\.(\d+|[xX*]))?(\.(\d+|[xX*]))?(-[\w.]+)?(\s*(\|\||-|\s)\s*(\^|~|[<>]=?|=)?\s*v?\d+(\.(\d+|[xX*])){0,2}(-[\w.]+)?)*$/.test(s) && /\d\.(\d|[xX*])|[\^~<>]/.test(s) && !/^\d+\.\d+$/.test(s) && !/^(\d{1,3}\.){3}\d{1,3}/.test(s)) add('semver', /^[\^~<>=]|\s/.test(s) ? 'a version range' : 'a version', 'Test this version range');
+    if (/^(\^|~|[<>]=?|=)?\s*v?\d+(\.(\d+|[xX*]))?(\.(\d+|[xX*]))?(-[\w.]+)?(\s*(\|\||-|\s)\s*(\^|~|[<>]=?|=)?\s*v?\d+(\.(\d+|[xX*])){0,2}(-[\w.]+)?)*$/.test(s) && /\d\.(\d|[xX*])|[\^~]\s*v?\d|[<>]=?\s*v?\d+\.\d/.test(s) && !/^\d+\.\d+$/.test(s) && !/^(\d{1,3}\.){3}\d{1,3}/.test(s)) add('semver', /^[\^~<>=]|\s/.test(s) ? 'a version range' : 'a version', 'Test this version range');
     if (/^ERR_[A-Z][A-Z_]{3,}$|^UND_ERR_[A-Z_]+$/.test(s)) add('codes', 'a Node.js error code', 'Look up this code');
     if (/%[0-9a-f]{2}/i.test(s)) add('encode', 'URL-encoded text', 'Decode this text');
-    if (s.length >= 12 && s.length % 4 !== 1 && /^[A-Za-z0-9+/_-]+={0,2}$/.test(s) && /[A-Z]/.test(s) && /[a-z0-9]/.test(s) && !out.length) add('encode', 'Base64', 'Decode this Base64');
+    if (s.length >= 12 && s.length % 4 !== 1 && /^[A-Za-z0-9+/_-]+={0,2}$/.test(s) && /[A-Z]/.test(s) && /[a-z0-9]/.test(s) && (/[0-9+/=_-]/.test(s) || s.length >= 24) && !out.length) add('encode', 'Base64', 'Decode this Base64');
     if (/^(0x)?([0-9a-f]{2}[\s:]?){8,}$/i.test(s) && !out.length) add('encode', 'hex bytes', 'Decode this hex');
   }
   if (/[\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\uFEFF\u00A0\u00AD]|[\u2018\u2019\u201C\u201D]/.test(s)) add('chars', 'text with hidden characters', 'Reveal hidden characters');
