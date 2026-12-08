@@ -11,7 +11,9 @@ import './tsconfig.css';
 
 const { $, esc, icon } = DevHub;
 let last = '';
-const LOWER = Object.fromEntries(Object.keys(OPTS).map(k => [k.toLowerCase(), k]));
+// Option names come from the user's file, so the tables must not inherit `constructor`, `hasOwnProperty`...
+Object.setPrototypeOf(OPTS, null); Object.setPrototypeOf(TOP, null);
+const LOWER = Object.assign(Object.create(null), Object.fromEntries(Object.keys(OPTS).map(k => [k.toLowerCase(), k])));
 const SAMPLE = `{
   // API server
   "extends": "@tsconfig/node22/tsconfig.json",
@@ -115,9 +117,10 @@ DevHub.register({
       if (!inp.value.trim()) { out.innerHTML = `<div class="nd-empty">${icon('sliders', 28)}<div><b>Paste a tsconfig.json.</b><br><span>Each option explained, plus the module/target combinations that break.</span></div></div>` + presets(); return; }
       let c; const clean = stripJsonc(inp.value);
       try { c = parseJsonc(inp.value); } catch (e) { const p = errorPos(clean, e); out.innerHTML = `<div class="msg err">${esc(e.message)}${p ? ` (line ${p.line})` : ''}</div>`; return; }
+      if (!c || typeof c !== 'object' || Array.isArray(c)) { out.innerHTML = `<div class="msg err">A tsconfig must be a JSON object, like <code>{ "compilerOptions": { } }</code>.</div>`; return; }
       const F = check(c).concat(duplicateKeys(clean).map(d => ({ sev: 'warn', title: `\`${d.key}\` is set twice (line ${d.line})`, detail: 'Only the last value counts.', where: d.key })));
       const o = c.compilerOptions || {};
-      const groups = {};
+      const groups = Object.create(null);
       for (const [k, v] of Object.entries(o)) { const d = OPTS[k] || OPTS[LOWER[k.toLowerCase()]]; const g = d ? d[0] : 'Unknown'; (groups[g] = groups[g] || []).push([k, v, d]); }
       const top = Object.entries(c).filter(([k]) => k !== 'compilerOptions');
       out.innerHTML = `<div class="panel"><div class="nd-sum">${o.module ? `<span class="chip">module ${esc(o.module)}</span>` : ''}${o.moduleResolution ? `<span class="chip">resolution ${esc(o.moduleResolution)}</span>` : ''}${o.target ? `<span class="chip">target ${esc(o.target)}</span>` : ''}${c.extends ? `<span class="chip" title="Options from the base file are not shown">extends ${esc([].concat(c.extends).join(', '))}</span>` : ''}<div class="spacer"></div>${summary(F)}</div>${renderFindings(F, { empty: 'No problems found' })}

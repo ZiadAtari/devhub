@@ -42,8 +42,11 @@ export function readScripts(text) {
   catch (e) { try { j = JSON.parse('{' + t.replace(/,\s*$/, '') + '}'); } catch (e2) { throw new Error('Paste package.json, its "scripts" block, or a JSON object of scripts. ' + e.message); } }
   const s = j && typeof j.scripts === 'object' ? j.scripts : j;
   if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('No scripts found.');
-  return { scripts: Object.fromEntries(Object.entries(s).filter(([, v]) => typeof v === 'string')), pm: j.packageManager || '' };
+  // No prototype: a script named `constructor` or `toString` must not find Object's built-ins.
+  return { scripts: Object.assign(Object.create(null), Object.fromEntries(Object.entries(s).filter(([, v]) => typeof v === 'string'))), pm: j.packageManager || '' };
 }
+
+Object.setPrototypeOf(LIFECYCLE, null); // lookups by user-supplied names
 
 // Split a command line on && || ; | & (outside quotes). Returns [{ cmd, sep }] where sep is what follows it.
 export function splitCommand(c) {
@@ -84,6 +87,7 @@ export function calls(cmd, names) {
 
 // Things that break on Windows (cmd.exe is npm's default shell there) or in other package managers.
 const UNIX_TOOLS = { rm: 'rimraf (or `node -e "fs.rmSync(\'dist\',{recursive:true,force:true})"`)', cp: 'shx cp, cpy-cli or `node -e "fs.cpSync(…)"`', mv: 'shx mv', mkdir: '`mkdir` exists on Windows but not `-p`: use shx mkdir -p or make-dir-cli', cat: 'shx cat', ls: 'shx ls', touch: 'shx touch', grep: 'a Node script', sed: 'a Node script or replace-in-file', chmod: 'shx chmod (or drop it: Windows has no mode bits)', ln: 'a Node script (fs.symlinkSync)', export: 'cross-env', which: 'shx which', find: 'a glob in a Node script', xargs: 'a Node script', sleep: 'a Node one-liner', true: '`exit 0`' };
+Object.setPrototypeOf(UNIX_TOOLS, null);
 export function lint(name, cmd, scripts, pm) {
   const F = [], where = name;
   const parts = splitCommand(cmd);

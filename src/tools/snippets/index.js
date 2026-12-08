@@ -18,7 +18,10 @@ const EXAMPLES = [
   { title: 'Free disk space Docker is using', lang: 'shell', tags: ['docker'], body: 'docker system df\ndocker system prune --volumes' },
 ];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const load = () => { const d = data.get(KEY, null); return d && Array.isArray(d.items) ? d.items : EXAMPLES.map((s, i) => ({ ...s, id: 'ex' + i, updated: 0, example: true })); };
+// Imported or hand-edited data may have odd shapes (tags as a string, no body); clean it so the tool can't crash on it.
+const clean = s => ({ ...s, id: s.id != null ? String(s.id) : uid(), title: typeof s.title === 'string' ? s.title : '', body: typeof s.body === 'string' ? s.body : '', lang: typeof s.lang === 'string' ? s.lang : 'shell',
+  tags: Array.isArray(s.tags) ? s.tags.map(String) : typeof s.tags === 'string' ? s.tags.split(',').map(t => t.trim().toLowerCase()).filter(Boolean) : [] });
+const load = () => { const d = data.get(KEY, null); return d && Array.isArray(d.items) ? d.items.filter(s => s && typeof s === 'object').map(clean) : EXAMPLES.map((s, i) => ({ ...s, id: 'ex' + i, updated: 0, example: true })); };
 const save = items => data.set(KEY, { items: items.map(s => { const c = { ...s }; delete c.example; return c; }) });
 const vars = body => { const seen = new Map(); for (const m of body.matchAll(/\{\{\s*([\w.-]+)(?:\s*=\s*([^}]*))?\s*\}\}/g)) if (!seen.has(m[1])) seen.set(m[1], (m[2] || '').trim()); return [...seen]; };
 const fill = (body, vals) => body.replace(/\{\{\s*([\w.-]+)(?:\s*=\s*([^}]*))?\s*\}\}/g, (m, k, d) => vals[k] != null && vals[k] !== '' ? vals[k] : (d || '').trim() || m);
@@ -72,7 +75,10 @@ DevHub.register({
       $('#sn-title', el).oninput = DevHub.debounce(e => upd({ title: e.target.value }), 300);
       $('#sn-lang', el).onchange = e => upd({ lang: e.target.value });
       $('#sn-tagsin', el).onchange = e => upd({ tags: e.target.value.split(',').map(t => t.trim().toLowerCase()).filter(Boolean) });
-      $('#sn-body', el).oninput = DevHub.debounce(e => { upd({ body: e.target.value }); const nv = vars(s.body).map(v => v[0]).join(); if (nv !== vs.map(v => v[0]).join()) drawMain(); else out(); }, 300);
+      $('#sn-body', el).oninput = DevHub.debounce(e => { upd({ body: e.target.value }); const nv = vars(s.body).map(v => v[0]).join(); if (nv !== vs.map(v => v[0]).join()) { // new placeholder: redraw, then put the cursor back where it was so typing continues
+        const b = $('#sn-body', el), had = document.activeElement === b, a = b.selectionStart, z = b.selectionEnd; drawMain();
+        const nb = $('#sn-body', el); if (had && nb) { nb.focus(); nb.setSelectionRange(a, z); }
+      } else out(); }, 300);
       $$('[data-var]', el).forEach(i => i.oninput = () => { vals[i.dataset.var] = i.value; out(); });
       $('#sn-copy', el).onclick = () => { DevHub.copy(fill(s.body, vals), 'Snippet copied'); s.uses = (s.uses || 0) + 1; if (!s.example) save(items); };
       $('#sn-del', el).onclick = () => { if (!confirm(`Delete "${s.title || 'Untitled'}"?`)) return; items = items.filter(x => x.id !== s.id); sel = items[0] && items[0].id; persist(); drawList(); drawMain(); };

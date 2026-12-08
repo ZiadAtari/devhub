@@ -5,6 +5,8 @@
 import DevHub from '../../core/hub.js';
 
 const { $, esc, icon } = DevHub;
+// decodeURIComponent throws on a malformed escape such as `100%`; show it as written instead.
+const dec = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
 let last = 'https://user@api.example.com:8443/v2/orders/123/items?status=open&sort=-created&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback%3Fx%3D1&utm_source=newsletter#section-2';
 const TRACKING = /^(utm_\w+|gclid|fbclid|msclkid|mc_eid|mc_cid|_hsenc|_hsmi|igshid|ref_src|yclid|dclid|twclid|li_fat_id|wbraid|gbraid)$/i;
 
@@ -22,8 +24,8 @@ DevHub.register({
       last = inp.value.trim(); $('#ur-err', el).innerHTML = '';
       if (!last) { out.innerHTML = ''; return; }
       let u; try { u = new URL(last); } catch (e) { try { u = new URL('https://' + last); } catch (e2) { $('#ur-err', el).innerHTML = '<div class="msg err">Not a valid URL</div>'; out.innerHTML = ''; return; } }
-      const parts = [['Protocol', u.protocol.replace(':', '')], ['Username', decodeURIComponent(u.username)], ['Password', u.password ? '••••••' : ''], ['Host', u.hostname], ['Port', u.port || (u.protocol === 'https:' ? '443 (default)' : u.protocol === 'http:' ? '80 (default)' : '')], ['Origin', u.origin], ['Path', decodeURIComponent(u.pathname)], ['Fragment', decodeURIComponent(u.hash.slice(1))]].filter(p => p[1]);
-      const segs = u.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+      const parts = [['Protocol', u.protocol.replace(':', '')], ['Username', dec(u.username)], ['Password', u.password ? '••••••' : ''], ['Host', u.hostname], ['Port', u.port || (u.protocol === 'https:' ? '443 (default)' : u.protocol === 'http:' ? '80 (default)' : '')], ['Origin', u.origin], ['Path', dec(u.pathname)], ['Fragment', dec(u.hash.slice(1))]].filter(p => p[1]);
+      const segs = u.pathname.split('/').filter(Boolean).map(dec);
       const params = [...u.searchParams];
       const note = v => /^https?:\/\//.test(v) ? 'nested URL' : /^eyJ[\w-]+\.eyJ/.test(v) ? 'JWT' : /^[A-Za-z0-9+/_-]{16,}={0,2}$/.test(v) && v.length % 4 !== 1 && /[A-Z]/.test(v) && /[a-z]/.test(v) ? 'maybe Base64' : /^\d{10}(\d{3})?$/.test(v) ? 'timestamp?' : '';
       out.innerHTML = `<div class="panel"><div class="kv" style="grid-template-columns:110px 1fr auto">${parts.map(([k, v]) => `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}">${icon('copy', 13)}</button>`).join('')}</div>

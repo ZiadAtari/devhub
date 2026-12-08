@@ -68,10 +68,10 @@ export function parseEnv(text) {
     else if (/[.-]/.test(key)) issues.push({ sev: 'warn', title: `\`${key}\` contains \`.\` or \`-\``, detail: 'dotenv accepts it, but shells, Docker and many hosts do not. Use `_`.', where: key });
     else if (/[a-z]/.test(key) && key !== key.toUpperCase()) issues.push({ sev: 'info', title: `\`${key}\` is not upper case`, detail: 'Environment variables are case-sensitive on Linux and macOS but not on Windows, so `Port` and `PORT` collide there.', where: key });
     if (sp1 || sp2) issues.push({ sev: 'info', title: `\`${key}\` has spaces around \`=\``, detail: 'dotenv trims them; `source .env` in bash fails and Docker `--env-file` keeps them as part of the name or value.', where: key });
-    out.push({ key, value, quote, line: n, exported: !!exp });
+    out.push({ key, value, quote, line: n, endLine: i + 1, exported: !!exp });
   }
   // duplicates
-  const seen = {};
+  const seen = Object.create(null); // no prototype, so keys like `constructor` aren't already "set"
   for (const e of out) {
     if (seen[e.key]) issues.push({ sev: 'warn', title: `\`${e.key}\` is set twice (lines ${seen[e.key].line} and ${e.line})`, detail: `The later value (\`${short(e.value)}\`) wins and \`${short(seen[e.key].value)}\` is ignored. Delete one so nobody edits the wrong line.`, where: e.key });
     else seen[e.key] = e;
@@ -84,7 +84,7 @@ export function parseEnv(text) {
     }
   }
   for (const e of out) if (e.value === '' && !e.quote) issues.push({ sev: 'info', title: `\`${e.key}\` is empty`, detail: 'It is set to an empty string, which is not the same as unset: `process.env.X ?? "default"` will not use the default.', where: e.key });
-  return { entries: out, map: Object.fromEntries(out.map(e => [e.key, e])), issues };
+  return { entries: out, map: Object.assign(Object.create(null), Object.fromEntries(out.map(e => [e.key, e]))), issues };
 }
 const short = v => v.length > 24 ? v.slice(0, 22) + '…' : v;
 
@@ -95,6 +95,7 @@ export function isSecret(key, value) {
   if (!value) return false;
   if (SECRET_KEY.test(key)) return true;
   if (/^[a-z][\w+.-]*:\/\/[^:/\s]+:[^@\s]+@/i.test(value)) return true; // URL with a password
+  if (/-----BEGIN [A-Z0-9 ]*(PRIVATE KEY|CERTIFICATE)-----/.test(value)) return true;
   if (/^(sk|pk|rk)_(live|test)_|^gh[pousr]_|^xox[abp]-|^AKIA[0-9A-Z]{16}$|^AIza|^eyJ[\w-]+\.eyJ/.test(value)) return true;
   return value.length >= 20 && !/\s|\$\{/.test(value) && entropy(value) > 3.6 && !/^[a-z][\w+.-]*:\/\/[^@\s]*$/i.test(value);
 }
@@ -106,13 +107,16 @@ function maskValue(v, mode) {
   return '****';
 }
 function masked(text, parsed, mode, all) {
-  const byLine = {}; parsed.entries.forEach(e => byLine[e.line] = e);
-  return String(text).split('\n').map((l, i) => {
-    const e = byLine[i + 1]; if (!e || e.value.includes('\n')) return l;
-    if (!all && !isSecret(e.key, e.value)) return l;
-    const q = e.quote || '';
-    return `${e.exported ? 'export ' : ''}${e.key}=${q}${maskValue(e.value, mode)}${q}`;
-  }).join('\n');
+  const byLine = new Map(parsed.entries.map(e => [e.line, e])), lines = String(text).split('\n'), out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const e = byLine.get(i + 1);
+    if (!e || (!all && !isSecret(e.key, e.value))) { out.push(lines[i]); continue; }
+    // A multi-line value (a PEM key, say) is masked as a whole and its continuation lines are dropped.
+    if (e.endLine > e.line) i = e.endLine - 1;
+    const q = e.quote || '', v = e.value.includes('\n') ? '****' : maskValue(e.value, mode);
+    out.push(`${e.exported ? 'export ' : ''}${e.key}=${q}${v}${q}`);
+  }
+  return out.join('\n');
 }
 const exampleOf = text => String(text).split('\n').map(l => { const m = /^(\s*(?:export\s+)?[A-Za-z_][\w.-]*\s*=)/.exec(l); return m ? m[1].replace(/\s*=$/, '=') : l; }).join('\n');
 

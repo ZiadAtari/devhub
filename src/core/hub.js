@@ -57,7 +57,9 @@ function openTool(id, arg) {
 }
 function parseHash() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
-  return { id: parts[0] || 'home', arg: parts.slice(1).map(decodeURIComponent).join('/') };
+  // A malformed escape (#/url/100%) must not throw: keep that part as typed.
+  const dec = p => { try { return decodeURIComponent(p); } catch (e) { return p; } };
+  return { id: parts[0] || 'home', arg: parts.slice(1).map(dec).join('/') };
 }
 function onHash() {
   const { id, arg } = parseHash();
@@ -126,12 +128,21 @@ function openPalette() {
   function render() {
     const q = inp.value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
     let all = base();
-    // Pasted something recognisable (a JWT, a stack trace, a curl command...)? Offer the right tool first.
-    // <input> drops line breaks, so keep the full pasted text (stack traces, logs) while the box still shows it
-    const raw = (full && inp.value === flat ? full : inp.value).trim();
-    if (raw.length > 6) all = detect(raw).filter(d => Hub.byId[d.tool]).map(d => ({ section: 'Looks like ' + d.what, label: d.label, icon: Hub.byId[d.tool].icon, hint: Hub.byId[d.tool].name, always: true, run: () => send(d.tool, raw) })).concat(all);
     Hub.paletteSources.forEach(src => { try { all = all.concat(src(q) || []); } catch (e) { console.error(e); } });
-    items = all.filter(it => it.always || (!words.length ? !it.searchOnly : words.every(w => (it.label + ' ' + (it.kw || '') + ' ' + (it.hint || '')).toLowerCase().includes(w)))).slice(0, 60);
+    // Rank: a label that starts with the query, then one that contains every word, then keyword-only matches.
+    // Sorting by rank keeps sections together, because tools and actions come first in `all`.
+    const rank = it => { const l = it.label.toLowerCase(); return l.startsWith(q) ? 0 : words.every(w => l.includes(w)) ? 1 : 2; };
+    let matches = all.filter(it => !words.length ? !it.searchOnly : words.every(w => (it.label + ' ' + (it.kw || '') + ' ' + (it.hint || '')).toLowerCase().includes(w)));
+    if (words.length) matches = matches.map((it, i) => [rank(it), i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+    // Pasted something recognisable (a JWT, a stack trace, a curl command...)? Offer the right tool first.
+    // <input> drops line breaks, so keep the full pasted text (stack traces, logs) while the box still shows it.
+    // The catch-all "some text" suggestions only count for pasted multi-line text, not for a typed search,
+    // and a typed query that names a tool or action keeps that match on top.
+    const raw = (full && inp.value === flat ? full : inp.value).trim();
+    let found = [];
+    if (raw.length > 6) found = detect(raw).filter(d => Hub.byId[d.tool] && (/\n/.test(raw) || !/^(some )?text$/.test(d.what))).map(d => ({ section: 'Looks like ' + d.what, label: d.label, icon: Hub.byId[d.tool].icon, hint: Hub.byId[d.tool].name, run: () => send(d.tool, raw) }));
+    const named = matches.length && rank(matches[0]) < 2;
+    items = (named ? matches.concat(found) : found.concat(matches)).slice(0, 60);
     sel = Math.min(sel, Math.max(0, items.length - 1));
     if (!items.length) { list.innerHTML = `<div class="pal-empty">No matches</div>`; return; }
     let lastSec = null, html = '';

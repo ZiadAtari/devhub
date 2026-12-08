@@ -54,7 +54,7 @@ npm run build    # writes dist/DevHub.html (one file, everything inlined)
 npm test         # opens dist/DevHub.html in headless Chrome and clicks through it (needs Playwright, see below)
 ```
 
-`npm test` skips itself if Playwright isn't installed. To run it: `npm i --no-save playwright && npx playwright install chromium`.
+`npm test` needs Playwright and fails if it isn't installed. Install it with `npm i --no-save playwright && npx playwright install chromium`, or set `SKIP_SMOKE=1` to skip the smoke test on purpose. Set `CHROME_PATH` to use a Chrome or Chromium that is already installed.
 
 ### Layout
 

@@ -85,6 +85,7 @@ export const DB = {
   normalize(s) {
     if (!s || !Array.isArray(s.tasks)) s = { app: 'devhub', version: 1, prefix: 'T', seq: 0, tasks: [], lastBackup: null, savedAt: 0 };
     s.prefix = s.prefix || 'T';
+    s.tasks = s.tasks.filter(t => t && typeof t === 'object');
     s.tasks.forEach(t => {
       t.title = t.title || ''; t.desc = t.desc || ''; t.tags = Array.isArray(t.tags) ? t.tags : [];
       t.checklist = Array.isArray(t.checklist) ? t.checklist : []; t.log = Array.isArray(t.log) ? t.log : [];
@@ -98,6 +99,13 @@ export const DB = {
     });
     const maxN = s.tasks.reduce((m, t) => Math.max(m, parseInt(String(t.id).split('-').pop(), 10) || 0), 0);
     s.seq = Math.max(s.seq || 0, maxN);
+    // A ticket without a usable id (or with a duplicate one) from an import or a hand-edited file would break
+    // every lookup, so it gets the next free id instead.
+    const ids = new Set();
+    s.tasks.forEach(t => {
+      if (typeof t.id !== 'string' || !t.id.trim() || ids.has(t.id.toUpperCase())) t.id = `${s.prefix}-${++s.seq}`;
+      ids.add(t.id.toUpperCase());
+    });
     if (s.active && !s.tasks.some(t => t.id === s.active.id)) s.active = null;
     s.active = s.active || null;
     this.repairLinks(s.tasks);

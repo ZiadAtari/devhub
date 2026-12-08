@@ -1,5 +1,6 @@
 // Opens dist/DevHub.html from disk in headless Chrome and clicks through every tool.
-// Needs Playwright: `npm i -D playwright && npx playwright install chromium` (or a Chrome on PATH).
+// Needs Playwright: `npm i --no-save playwright && npx playwright install chromium`, or set CHROME_PATH
+// to an installed Chrome. Fails when Playwright is missing; set SKIP_SMOKE=1 to skip on purpose.
 // Run `npm run build` first.
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
@@ -8,7 +9,15 @@ import { createServer } from 'node:http';
 
 let chromium;
 try { ({ chromium } = await import('playwright')); }
-catch { console.log('Playwright is not installed; skipping smoke test. See the comment at the top of this file.'); process.exit(0); }
+catch {
+  if (process.env.SKIP_SMOKE) { console.log('SKIP_SMOKE is set and Playwright is not installed: smoke test skipped.'); process.exit(0); }
+  console.error([
+    'FAIL: Playwright is not installed, so the smoke test cannot run.',
+    'Install it with: npm i --no-save playwright && npx playwright install chromium',
+    '(or set SKIP_SMOKE=1 to skip on purpose).',
+  ].join('\n'));
+  process.exit(1);
+}
 
 const file = resolve('dist/DevHub.html');
 if (!existsSync(file)) { console.error('dist/DevHub.html is missing. Run `npm run build` first.'); process.exit(1); }
@@ -234,6 +243,21 @@ await has('.fd-err', 'strictNullChecks', 'tsconfig: typo suggestion');
 await tool('errors', "Error [ERR_REQUIRE_ESM]: require() of ES Module /app/node_modules/chalk/source/index.js from /app/src/log.js not supported.\n    at Object.<anonymous> (/app/src/log.js:1:15)");
 await has('.err-kb h3', 'ERR_REQUIRE_ESM', 'error lens explains ERR_REQUIRE_ESM');
 await tool('node-cheats'); await has('#cs-tabs', 'event loop', 'Node cheat sheets');
+
+// Regressions from the 0.6.0 audit.
+await tool('home'); await page.keyboard.press('Control+k'); await page.fill('.palette input', 'password'); await page.keyboard.press('Enter'); await page.waitForTimeout(250);
+page.url().endsWith('#/password') ? ok('palette: typed tool name + Enter opens that tool') : fail('palette "password" opened ' + page.url().split('#')[1]);
+await tool('numbers'); await page.fill('#nb-in', '5 + 0'); await page.waitForTimeout(200);
+await has('#nb-out', '5', 'numbers: 5 + 0 (only the chosen operator runs)');
+await tool('json', '{"id": 12345678901234567890}'); await page.waitForTimeout(200);
+(await page.inputValue('#j-ed')).includes('12345678901234567890') ? ok('json: big integers kept as written') : fail('json rounded a big integer');
+await tool('regex'); await page.fill('#rx-text', 'a'.repeat(40) + '!'); await page.fill('#rx-src', '(a+)+$');
+await page.waitForFunction(() => document.querySelector('#rx-count').textContent === 'Timed out', null, { timeout: 6000 }).then(() => ok('regex: catastrophic pattern times out instead of freezing'), () => fail('regex: catastrophic pattern did not time out'));
+await page.fill('#rx-src', '\\d+');
+await tool('dotenv', 'PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nSECRETBODY\n-----END PRIVATE KEY-----"'); await page.locator('button', { hasText: /mask/i }).first().click(); await page.waitForTimeout(200);
+(await page.textContent('#ev-masked')).includes('SECRETBODY') ? fail('.env mask leaked a multi-line key') : ok('.env: multi-line private key masked');
+await tool('cron', '0 0 12 * * ? 1900'); await page.locator('#cr-in').fill('0 0 12 * * ? 1900'); await page.waitForTimeout(150);
+await has('#cr-err', 'out of range', 'cron: out-of-range year is an inline error');
 
 errors.length ? fail('errors:\n  ' + errors.join('\n  ')) : ok('no console errors');
 await browser.close();

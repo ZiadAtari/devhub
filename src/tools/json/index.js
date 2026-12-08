@@ -2,6 +2,7 @@
    JSON
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { parseLossless, sortLossless, stringifyLossless, inexactNumbers } from './lossless.js';
 
 const { $, esc, icon } = DevHub;
 const sortKeys = v => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.keys(v).sort().reduce((o, k) => (o[k] = sortKeys(v[k]), o), {}) : v;
@@ -76,8 +77,10 @@ DevHub.register({
       if (!t.trim()) { $('#j-st', el).innerHTML = '<span class="faint">Paste or type JSON. Ctrl+Enter formats it.</span>'; return null; }
       try {
         const v = JSON.parse(t);
+        const big = inexactNumbers(t);
         const kind = Array.isArray(v) ? `array · ${v.length} items` : v && typeof v === 'object' ? `object · ${Object.keys(v).length} keys` : typeof v;
-        $('#j-st', el).innerHTML = `<span class="chip ok">${icon('check', 12)} Valid JSON</span><span class="muted">${kind}</span><span class="faint">${(new Blob([t]).size / 1024).toFixed(1)} KB · ${t.split('\n').length} lines</span>`;
+        $('#j-st', el).innerHTML = `<span class="chip ok">${icon('check', 12)} Valid JSON</span><span class="muted">${kind}</span><span class="faint">${(new Blob([t]).size / 1024).toFixed(1)} KB · ${t.split('\n').length} lines</span>`
+          + (big.length ? `<span style="color:var(--warn)" title="${esc(big.join(', '))}">${icon('alert', 12)} ${big.length >= 20 ? '20+' : big.length} number${big.length === 1 ? '' : 's'} too large for JavaScript, e.g. ${esc(big[0].slice(0, 24))}. Kept exactly as written here; JSON.parse would change ${big.length === 1 ? 'it' : 'them'}.</span>` : '');
         return { v };
       } catch (e) {
         const L = locate(e, t);
@@ -89,7 +92,11 @@ DevHub.register({
     function act(a) {
       if (a === 'clear') { ed.value = ''; status(); ed.focus(); return; }
       const r = status(); if (!r) return;
-      ed.value = a === 'minify' ? JSON.stringify(r.v) : JSON.stringify(a === 'sort' ? sortKeys(r.v) : r.v, null, ind());
+      // Reformat from the text itself so big numbers, 1e999 and duplicate keys survive unchanged.
+      let out;
+      try { const n = parseLossless(ed.value); out = stringifyLossless(a === 'sort' ? sortLossless(n) : n, a === 'minify' ? 0 : ind()); }
+      catch (e) { out = a === 'minify' ? JSON.stringify(r.v) : JSON.stringify(a === 'sort' ? sortKeys(r.v) : r.v, null, ind()); } // e.g. nesting too deep to recurse
+      ed.value = out;
       status();
     }
     el.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act); });

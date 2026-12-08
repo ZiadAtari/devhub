@@ -46,6 +46,14 @@ export const data = {
   subs: new Map(),
   load() {
     let d = store.get(DATA_KEY, null);
+    // Unreadable saved data would be replaced by the next change. Keep a copy and say so instead.
+    let raw = null; try { raw = localStorage.getItem(store.ns + DATA_KEY); } catch (e) {}
+    if (raw != null && !(d && d.items && typeof d.items === 'object')) {
+      const backup = DATA_KEY + '-unreadable-' + Date.now();
+      try { localStorage.setItem(store.ns + backup, raw); } catch (e) {}
+      setTimeout(() => toast(`Saved data in this browser could not be read, so DevHub started empty. A copy was kept as localStorage "${store.ns + backup}".`, 'error'), 500);
+      d = null;
+    }
     if (!d) { // migrate from the single-file prototype, which kept tasks under devhub:tasks
       const legacy = store.get('tasks', null);
       if (legacy && Array.isArray(legacy.tasks)) { d = { savedAt: legacy.savedAt || 0, items: { tasks: legacy } }; store.set(DATA_KEY, d); }
@@ -90,6 +98,14 @@ export const dataFile = {
 
   async init() {
     if (!this.supported) return;
+    // Pick up edits made elsewhere (another PC via OneDrive, another browser) when you come back to the tab,
+    // and flush pending writes when you leave it. Added before anything can return early, so a file linked
+    // later in the session (Create / Open existing data file) is kept in sync too.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') { if (this.status === 'linked') this.sync(true); }
+      else this.flush();
+    });
+    window.addEventListener('pagehide', () => this.flush());
     try {
       const h = await idb.get('dataFile');
       if (!h) return;
@@ -97,13 +113,6 @@ export const dataFile = {
       this.set(h, p === 'granted' ? 'linked' : 'needs-permission');
       if (this.status === 'linked') await this.sync(false);
     } catch (e) { console.warn(e); }
-    // Pick up edits made elsewhere (another PC via OneDrive, another browser) when you come back to the tab,
-    // and flush pending writes when you leave it.
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') { if (this.status === 'linked') this.sync(true); }
-      else this.flush();
-    });
-    window.addEventListener('pagehide', () => this.flush());
   },
   // Create a new file and start saving to it.
   async link() {

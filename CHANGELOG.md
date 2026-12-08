@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+Fixes from a full audit of 0.6.0.
+
+- Regex tester: a pattern that backtracks catastrophically stops after 1.5 s instead of freezing the tab, including when DevHub reopens it on the next start.
+- .env tools: "Mask for sharing" now masks multi-line values such as private keys, and a key named `constructor` no longer breaks the tool.
+- Ctrl+K: typing a tool's name and pressing Enter opens that tool. Results are ranked by name.
+- Numbers & bits: `5 + 0` and similar work; huge powers are rejected instead of freezing.
+- JSON: Format, Minify and Sort keys keep big numbers, `1e999` and duplicate keys exactly as written, and warn about numbers JavaScript can't hold.
+- Log analyzer handles logs of any length (it failed above about 125,000 lines).
+- Cron: an out-of-range year is an inline error instead of a crash that survived reloads.
+- A data file created or opened during a session now syncs when you leave and return to the tab, without a reload.
+- Route mapper: curl commands are safely shell-quoted.
+- A malformed `%` in the address (or in the URL inspector) no longer breaks the app.
+- package.json doctor, .env tools, npm scripts and tsconfig handle names like `constructor` and `toString`, and tsconfig explains input that isn't an object.
+- Tasks: a ticket without an id in an imported backup gets the next free id instead of breaking every ticket.
+- Snippets: tags saved as text are read correctly, and typing a new `{{placeholder}}` keeps the cursor in place.
+- If DevHub's saved data in the browser can't be read, a copy is kept and you're told, instead of it being overwritten.
+- Data & about no longer opens twice.
+- `npm test` fails when Playwright is missing instead of skipping silently (`SKIP_SMOKE=1` skips on purpose).
+
 ## 0.6.0
 
 The ticket view, reworked.

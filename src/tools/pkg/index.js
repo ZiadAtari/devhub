@@ -69,7 +69,7 @@ function checkVersion(p, F) {
   if (!semver.valid(p.version)) F.push({ sev: 'err', title: `\`version\` "${p.version}" is not valid semver`, detail: 'Use MAJOR.MINOR.PATCH, for example `1.4.0`. npm refuses to install or publish an invalid version.', where: 'version' });
 }
 function checkDeps(p, F, rows) {
-  const seen = {};
+  const seen = Object.create(null); // a dependency may be called `constructor`
   for (const field of DEP_FIELDS) {
     const deps = p[field]; if (deps == null) continue;
     if (typeof deps !== 'object' || Array.isArray(deps)) { F.push({ sev: 'err', title: `\`${field}\` must be an object of name: range`, where: field }); continue; }
