@@ -8,7 +8,13 @@ import DevHub from '../../core/hub.js';
 const { $, esc, icon, store } = DevHub;
 let last = '';
 
-const words = s => s.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').split(/[^A-Za-z0-9À-ɏ]+/).filter(Boolean);
+// Unicode-aware: Cyrillic, Greek, CJK and accented words are words too.
+const words = s => s.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1 $2').replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, '$1 $2').split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
+// Upper-case the first code point (not the first UTF-16 unit) and lower-case the rest.
+const cap = w => { const c = String.fromCodePoint(w.codePointAt(0)); return c.toUpperCase() + w.slice(c.length).toLowerCase(); };
+// Plain decimal numbers that read back the same (so 007, 1.50, +1 stay text).
+const canonNum = x => /^-?(0|[1-9]\d*)(\.\d*[1-9])?$/.test(x);
+const graphemes = s => typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)].map(g => g.segment) : Array.from(s);
 const perLine = f => s => s.split('\n').map(l => l.trim() ? f(l) : l).join('\n');
 const lines = s => s.replace(/\r\n?/g, '\n').split('\n');
 const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -16,14 +22,14 @@ const listItems = s => lines(s).map(l => l.trim()).filter(Boolean);
 
 const GROUPS = [
   ['Case', [
-    ['camelCase', perLine(l => words(l).map((w, i) => i ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase()).join(''))],
-    ['PascalCase', perLine(l => words(l).map(w => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(''))],
+    ['camelCase', perLine(l => words(l).map((w, i) => i ? cap(w) : w.toLowerCase()).join(''))],
+    ['PascalCase', perLine(l => words(l).map(cap).join(''))],
     ['snake_case', perLine(l => words(l).map(w => w.toLowerCase()).join('_'))],
     ['kebab-case', perLine(l => words(l).map(w => w.toLowerCase()).join('-'))],
     ['CONSTANT_CASE', perLine(l => words(l).map(w => w.toUpperCase()).join('_'))],
     ['dot.case', perLine(l => words(l).map(w => w.toLowerCase()).join('.'))],
-    ['Title Case', s => s.replace(/\w\S*/g, w => w[0].toUpperCase() + w.slice(1).toLowerCase())],
-    ['Sentence case', s => s.toLowerCase().replace(/(^\s*\w|[.!?]\s+\w)/g, c => c.toUpperCase())],
+    ['Title Case', s => s.replace(/[\p{L}\p{N}_]\S*/gu, cap)],
+    ['Sentence case', s => s.toLowerCase().replace(/(^\s*[\p{L}\p{N}]|[.!?]\s+[\p{L}\p{N}])/gu, c => c.toUpperCase())],
     ['lower', s => s.toLowerCase()], ['UPPER', s => s.toUpperCase()],
     ['slug', perLine(l => l.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''))],
   ]],
@@ -32,7 +38,7 @@ const GROUPS = [
     ['Sort Z→A', s => lines(s).sort(natural.compare).reverse().join('\n')],
     ['Sort by length', s => lines(s).sort((a, b) => a.length - b.length).join('\n')],
     ['Unique', s => [...new Set(lines(s))].join('\n')],
-    ['Only duplicates', s => { const c = {}; lines(s).forEach(l => c[l] = (c[l] || 0) + 1); return Object.keys(c).filter(k => c[k] > 1).map(k => `${c[k]}× ${k}`).join('\n'); }],
+    ['Only duplicates', s => { const c = new Map(); lines(s).forEach(l => c.set(l, (c.get(l) || 0) + 1)); return [...c].filter(([, n]) => n > 1).map(([k, n]) => `${n}× ${k}`).join('\n'); }],
     ['Count occurrences', s => { const c = new Map(); lines(s).filter(l => l.trim()).forEach(l => c.set(l, (c.get(l) || 0) + 1)); return [...c].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${String(n).padStart(5)}  ${k}`).join('\n'); }],
     ['Reverse', s => lines(s).reverse().join('\n')],
     ['Shuffle', s => { const a = lines(s); for (let i = a.length - 1; i > 0; i--) { const j = DevHub.randInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a.join('\n'); }],
@@ -43,8 +49,8 @@ const GROUPS = [
     ['Split on commas', s => s.split(/\s*[,;]\s*/).filter(Boolean).join('\n')],
   ]],
   ['Lists', [
-    ["SQL IN ('a','b')", s => '(' + listItems(s).map(x => /^-?\d+(\.\d+)?$/.test(x) ? x : "'" + x.replace(/'/g, "''") + "'").join(', ') + ')'],
-    ['JSON array', s => JSON.stringify(listItems(s).map(x => /^-?\d+(\.\d+)?$/.test(x) && x.length < 16 ? +x : x), null, 2)],
+    ["SQL IN ('a','b')", s => '(' + listItems(s).map(x => canonNum(x) ? x : "'" + x.replace(/'/g, "''") + "'").join(', ') + ')'],
+    ['JSON array', s => JSON.stringify(listItems(s).map(x => canonNum(x) && String(+x) === x ? +x : x), null, 2)],
     ['JSON array → lines', s => { const v = JSON.parse(s); if (!Array.isArray(v)) throw new Error('Not a JSON array'); return v.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join('\n'); }],
     ['Quote each', s => listItems(s).map(x => JSON.stringify(x)).join(',\n')],
     ['Markdown bullets', s => listItems(s).map(x => '- ' + x).join('\n')],
@@ -53,7 +59,8 @@ const GROUPS = [
   ]],
   ['Escape', [
     ['JSON string', s => JSON.stringify(s)],
-    ['Unescape JSON', s => { const v = JSON.parse(/^\s*"/.test(s) ? s : '"' + s.replace(/"/g, '\\"') + '"'); return typeof v === 'string' ? v : JSON.stringify(v); }],
+    // Accepts a quoted JSON string, or just its body (say \"hi\"\n): bare quotes and raw control characters are escaped, existing escapes kept.
+    ['Unescape JSON', s => { const v = JSON.parse(/^\s*".*"\s*$/s.test(s) ? s : '"' + s.replace(/\\[\s\S]|"|[\u0000-\u001f]/g, m => m.length === 2 ? m : m === '"' ? '\\"' : '\\u' + m.charCodeAt(0).toString(16).padStart(4, '0')) + '"'); return typeof v === 'string' ? v : JSON.stringify(v); }],
     ['JS template `…`', s => '`' + s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${') + '`'],
     ['Regex literal', s => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')],
     ['Shell (single quotes)', s => "'" + s.replace(/'/g, "'\\''") + "'"],
@@ -64,7 +71,7 @@ const GROUPS = [
     ['Strip HTML tags', s => { const d = new DOMParser().parseFromString(s, 'text/html'); return d.body.textContent || ''; }],
     ['Remove accents', s => s.normalize('NFKD').replace(/[̀-ͯ]/g, '')],
     ['ROT13', s => s.replace(/[a-z]/gi, c => String.fromCharCode((c <= 'Z' ? 90 : 122) >= (c = c.charCodeAt(0) + 13) ? c : c - 26))],
-    ['Reverse text', s => Array.from(s).reverse().join('')],
+    ['Reverse text', s => graphemes(s).reverse().join('')],
   ]],
 ];
 

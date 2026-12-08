@@ -34,7 +34,23 @@ fastify.post('/api/orders', { schema: orderSchema }, createOrder);`;
 
 const lineAt = (src, i) => src.slice(0, i).split('\n').length;
 // Read the argument list after "(" at index i: returns [args[], endIndex]. Handles nesting and strings.
+// Opening brackets that never close, found once per paste in one pass. Without it every unclosed
+// `x.use(` scanned to the end of the text, so 15k of them took seconds (quadratic).
+let unclosed = null;
+function findUnclosed(src) {
+  const out = new Set(), stack = []; let q = '';
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (q) { if (c === '\\') i++; else if (c === q) q = ''; continue; }
+    if (c === '"' || c === "'" || c === '`') q = c;
+    else if ('([{'.includes(c)) stack.push(i);
+    else if (')]}'.includes(c)) stack.pop();
+  }
+  stack.forEach(i => out.add(i));
+  return out;
+}
 function readArgs(src, i) {
+  if (unclosed && unclosed.has(i - 1)) return [[], src.length];
   const args = []; let depth = 0, cur = '', q = '';
   for (; i < src.length; i++) {
     const c = src[i];
@@ -53,7 +69,8 @@ const joinPath = (a, b) => { const p = ('/' + [a, b].filter(x => x != null && x 
 
 export function extractRoutes(src) {
   src = String(src);
-  const routes = [], mounts = {}, notes = [];
+  unclosed = findUnclosed(src);
+  const routes = [], mounts = Object.create(null), notes = [];
   let m;
   // mounts: app.use('/prefix', [mw,] router)   app.route('/prefix', sub) (Hono)   app.register(plugin, { prefix })
   const useRe = /\b([\w$]+)\.(use|route)\s*\(/g;
@@ -75,8 +92,14 @@ export function extractRoutes(src) {
   }
   // obj.get('/path', mw…, handler)   router.get('name', '/path', …) (koa-router named routes)
   const re = new RegExp(`\\b([\\w$]+)\\s*\\.\\s*(${METHODS})\\s*\\(`, 'gi');
+  // Variables created as a router/app in the paste (`const api = express.Router()`, `new Hono()`…) are routers whatever their name.
+  const made = new Set([...src.matchAll(/\b(?:const|let|var)\s+([\w$]+)\s*(?::\s*[\w$.<>]+\s*)?=\s*(?:new\s+)?(?:require\([^)]*\)\s*\.\s*|[\w$]+\s*\.\s*)?(?:Router|Hono|express|fastify|Fastify|Koa|KoaRouter|Elysia|createRouter|Application)\s*\(/g)].map(x => x[1]));
+  const skipped = new Set();
   while ((m = re.exec(src))) {
-    if (/^(map|headers|params|query|cookies|searchParams|cache|config|store|localStorage|sessionStorage|axios|http|https|fetch|request|got|ky|client|api|superagent|supertest|agent|redis|db|knex|prisma|res|req|response|ctx|this|object|Reflect|Map|_|lodash|cy|page)$/i.test(m[1]) && !mounts[m[1]]) continue;
+    if (/^(map|headers|params|query|cookies|searchParams|cache|config|store|localStorage|sessionStorage|axios|http|https|fetch|request|got|ky|client|api|superagent|supertest|agent|redis|db|knex|prisma|res|req|response|ctx|this|object|Reflect|Map|_|lodash|cy|page)$/i.test(m[1]) && !mounts[m[1]] && !made.has(m[1])) {
+      if (/^\s*(['"`])\//.test(src.slice(m.index + m[0].length, m.index + m[0].length + 12))) skipped.add(m[1]);
+      continue;
+    }
     const [args, end] = readArgs(src, m.index + m[0].length);
     let p = str(args[0]), rest = args.slice(1);
     if (p != null && !p.startsWith('/') && p !== '*' && str(args[1]) != null && str(args[1]).startsWith('/')) { p = str(args[1]); rest = args.slice(2); }
@@ -84,9 +107,13 @@ export function extractRoutes(src) {
     if (p != null && !/^[/*]/.test(p) && !/^:/.test(p)) continue;
     const opts = rest.length > 1 && /^\{/.test(rest[0]) ? 1 : 0;
     const method = m[2].toLowerCase() === 'del' ? 'DELETE' : m[2].toUpperCase();
-    routes.push({ method: method === 'ANY' ? 'ALL' : method, path: joinPath(prefixOf(m[1]), p || ''), handler: handlerName(rest[rest.length - 1]), mw: Math.max(0, rest.length - 1 - opts), line: lineAt(src, m.index), obj: m[1] });
+    // app.get(['/a', '/b'], h) is one route per path; app.get(/^\/files\/.*/, h) keeps the RegExp as its path
+    const a0 = (args[0] || '').trim(), isRe = p == null && /^\/(?![/*]).*\/[a-z]*$/s.test(a0);
+    const paths = p == null && /^\[/.test(a0) ? [...a0.matchAll(/(['"`])((?:\\.|(?!\1).)*)\1|(\/(?![/*])(?:\\.|[^/\n])+\/[a-z]*)/g)].map(x => x[3] ? { re: x[3] } : { p: x[2] }) : isRe ? [{ re: a0 }] : [{ p: p || '' }];
+    for (const x of paths) routes.push({ method: method === 'ANY' ? 'ALL' : method, path: x.re ? (prefixOf(m[1]) && prefixOf(m[1]) !== '/' ? prefixOf(m[1]) + ' + ' : '') + x.re : joinPath(prefixOf(m[1]), x.p), handler: handlerName(rest[rest.length - 1]), mw: Math.max(0, rest.length - 1 - opts), line: lineAt(src, m.index), obj: m[1] });
     re.lastIndex = Math.max(re.lastIndex, end);
   }
+  if (skipped.size) { const o = [...skipped]; notes.push(`Calls like ${o.map(x => `${x}.get('/…')`).join(', ')} were skipped: ${o.length > 1 ? 'those names are' : 'that name is'} usually an HTTP client, not a router. Include the line that creates it (const ${o[0]} = express.Router()) or mounts it (app.use('/x', ${o[0]})) to list its routes.`); }
   // obj.route('/x').get(…).post(…)   (Express)
   const chainRe = /\b([\w$]+)\.route\s*\(\s*(['"`])([^'"`]+)\2\s*\)((?:\s*\.\s*(?:get|post|put|patch|delete|options|head|all)\s*\((?:[^()]|\([^()]*(?:\([^()]*\))*[^()]*\))*\))+)/gi;
   while ((m = chainRe.exec(src))) for (const x of m[4].matchAll(/\.\s*(get|post|put|patch|delete|options|head|all)\s*\(((?:[^()]|\([^()]*(?:\([^()]*\))*[^()]*\))*)\)/gi)) {

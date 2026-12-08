@@ -8,6 +8,16 @@ const { $, esc, icon } = DevHub;
 // decodeURIComponent throws on a malformed escape such as `100%`; show it as written instead.
 const dec = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
 let last = 'https://user@api.example.com:8443/v2/orders/123/items?status=open&sort=-created&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback%3Fx%3D1&utm_source=newsletter#section-2';
+// Parse what people paste: a full URL, or a bare host ("example.com/x", "localhost:3000/api").
+// "localhost:3000" would otherwise parse as scheme "localhost:"; text with spaces is not a URL.
+function parseURL(s) {
+  const hostPort = /^[\w.-]+:\d+([/?#]|$)/.test(s);
+  if (!hostPort) { try { return new URL(s); } catch (e) { /* no scheme: try as a host below */ } }
+  if (/\s/.test(s)) throw new Error('Not a valid URL');
+  return new URL((hostPort && !/^[^/?#]*:443([/?#]|$)/.test(s) ? 'http://' : 'https://') + s);
+}
+// Remove some parameters from a query string, keeping every other one exactly as written.
+const dropParams = (search, drop) => { const kept = search.replace(/^\?/, '').split('&').filter(p => p && !drop(dec(p.split('=')[0].replace(/\+/g, ' ')))); return kept.length ? '?' + kept.join('&') : ''; };
 const TRACKING = /^(utm_\w+|gclid|fbclid|msclkid|mc_eid|mc_cid|_hsenc|_hsmi|igshid|ref_src|yclid|dclid|twclid|li_fat_id|wbraid|gbraid)$/i;
 
 DevHub.register({
@@ -23,7 +33,7 @@ DevHub.register({
     function render() {
       last = inp.value.trim(); $('#ur-err', el).innerHTML = '';
       if (!last) { out.innerHTML = ''; return; }
-      let u; try { u = new URL(last); } catch (e) { try { u = new URL('https://' + last); } catch (e2) { $('#ur-err', el).innerHTML = '<div class="msg err">Not a valid URL</div>'; out.innerHTML = ''; return; } }
+      let u; try { u = parseURL(last); } catch (e) { $('#ur-err', el).innerHTML = '<div class="msg err">Not a valid URL</div>'; out.innerHTML = ''; return; }
       const parts = [['Protocol', u.protocol.replace(':', '')], ['Username', dec(u.username)], ['Password', u.password ? '••••••' : ''], ['Host', u.hostname], ['Port', u.port || (u.protocol === 'https:' ? '443 (default)' : u.protocol === 'http:' ? '80 (default)' : '')], ['Origin', u.origin], ['Path', dec(u.pathname)], ['Fragment', dec(u.hash.slice(1))]].filter(p => p[1]);
       const segs = u.pathname.split('/').filter(Boolean).map(dec);
       const params = [...u.searchParams];
@@ -39,7 +49,7 @@ DevHub.register({
       out.querySelectorAll('[data-x]').forEach(b => b.onclick = () => set(sp => { const ps = [...sp]; ps.splice(+b.dataset.x, 1); [...sp.keys()].forEach(k => sp.delete(k)); ps.forEach(([k, v]) => sp.append(k, v)); }));
       out.querySelectorAll('[data-send]').forEach(b => b.onclick = () => DevHub.send(b.dataset.send, b.dataset.val));
       const add = $('#ur-add', out); if (add) add.onclick = () => set(sp => sp.append('key', 'value'));
-      $('#ur-clean', el).onclick = () => set(sp => [...sp.keys()].filter(k => TRACKING.test(k)).forEach(k => sp.delete(k)));
+      $('#ur-clean', el).onclick = () => { u.search = dropParams(u.search, k => TRACKING.test(k)); inp.value = u.toString(); render(); };
     }
     inp.oninput = DevHub.debounce(render, 120);
     inp.value = last; render(); inp.focus();

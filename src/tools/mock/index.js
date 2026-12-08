@@ -16,6 +16,8 @@ const CO1 = 'Blue Bright North Iron Silver Quantum Rapid Summit Nova Atlas Cobal
 const LOREM = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris nisi aliquip ex ea commodo consequat duis aute irure in reprehenderit voluptate velit esse cillum fugiat nulla pariatur'.split(' ');
 const EDGE = ['', ' ', 'null', 'undefined', '0', '-1', 'NaN', 'true', "O'Brien", 'Robert"); DROP TABLE users;--', '<script>alert(1)</script>', '${7*7}', '{{7*7}}', '../../etc/passwd', 'Zoë Çelik-Ñúñez', '名前テスト', 'مرحبا بالعالم', '👩‍💻🚀', 'a'.repeat(256), 'line1\nline2', '\t tab and spaces ', '​zero width', '٣٤٥ (Arabic digits)', '9007199254740993', '1e309', 'test@例え.jp', 'Ω≈ç√∫', '🏳️‍🌈', 'ＡＢＣ fullwidth'];
 
+// Dates count back from a fixed day, not from now, so the same seed gives the same rows tomorrow.
+const REF = Date.UTC(2026, 11, 1);
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const TYPES = {
   id: ['Sequence 1, 2, 3…', (r, i) => i + 1], uuid: ['UUID v4', r => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const v = Math.floor(r() * 16); return (c === 'x' ? v : (v & 3) | 8).toString(16); })],
@@ -26,7 +28,7 @@ const TYPES = {
   address: ['Street address', r => (Math.floor(r() * 300) + 1) + ' ' + pick(r, STREET) + ' ' + pick(r, ['St', 'Ave', 'Rd', 'Lane'])], zip: ['Postcode', r => String(Math.floor(r() * 90000) + 10000)],
   int: ['Integer (min–max)', (r, i, row, a) => { const [lo, hi] = range(a, 1, 1000); return Math.floor(r() * (hi - lo + 1)) + lo; }],
   price: ['Price (min–max)', (r, i, row, a) => { const [lo, hi] = range(a, 1, 500); return Math.round((r() * (hi - lo) + lo) * 100) / 100; }],
-  bool: ['Boolean', r => r() < .5], date: ['Date (past year)', r => new Date(Date.now() - r() * 365 * 864e5).toISOString().slice(0, 10)], datetime: ['Timestamp (past year)', r => new Date(Date.now() - r() * 365 * 864e5).toISOString().replace(/\.\d+Z/, 'Z')],
+  bool: ['Boolean', r => r() < .5], date: ['Date (past year)', r => new Date(REF - Math.floor(r() * 365 * 864e5)).toISOString().slice(0, 10)], datetime: ['Timestamp (past year)', r => new Date(REF - Math.floor(r() * 365 * 864e5)).toISOString().replace(/\.\d+Z/, 'Z')],
   enum: ['One of (a, b, c)', (r, i, row, a) => pick(r, (a || 'active, pending, disabled').split(',').map(s => s.trim()))],
   status: ['HTTP status', r => pick(r, [200, 200, 200, 201, 204, 301, 400, 401, 403, 404, 409, 422, 500, 502, 503])],
   ip: ['IPv4', r => [10, Math.floor(r() * 255), Math.floor(r() * 255), Math.floor(r() * 254) + 1].join('.')], url: ['URL', r => 'https://' + pick(r, CO1).toLowerCase() + '.example.com/' + pick(r, LOREM)],

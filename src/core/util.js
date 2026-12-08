@@ -58,6 +58,6 @@ function relTime(ms) {
 const pad2 = n => String(n).padStart(2, '0');
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
 const fmtDate = ms => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-const isTyping = el => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+const isTyping = el => el && (el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || el.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|reset|color|file|image)$/i.test(el.type));
 
 export { $, $$, esc, debounce, isMac, utf8enc, toHex, fromHex, bytesToB64, b64ToBytes, b64url, bytesToText, randInt, hlJSON, relTime, pad2, todayStr, fmtDate, isTyping };

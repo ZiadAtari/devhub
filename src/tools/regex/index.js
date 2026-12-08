@@ -75,8 +75,9 @@ function codeFor(lang, src, flags, repl) {
   const csFlags = [flags.includes('i') && 'RegexOptions.IgnoreCase', flags.includes('m') && 'RegexOptions.Multiline', flags.includes('s') && 'RegexOptions.Singleline'].filter(Boolean).join(' | ');
   const jstr = s => JSON.stringify(s);
   const pySrc = src.replace(/\(\?<(\w+)>/g, '(?P<$1>');
-  if (lang === 'js') return `const re = /${src.replace(/\//g, '\\/')}/${flags};\n${g ? `for (const m of text.matchAll(re)) {\n  console.log(m[0], m.index, m.groups);\n}` : `const m = text.match(re);`}${repl != null ? `\nconst result = text.replace(re, ${jstr(repl)});` : ''}`;
-  if (lang === 'py') return `import re\n\npattern = re.compile(r${pySrc.includes('"') ? "'" + pySrc + "'" : '"' + pySrc + '"'}${pyFlags ? ', ' + pyFlags : ''})\nfor m in pattern.finditer(text):\n    print(m.group(0), m.start(), m.groupdict())${repl != null ? `\nresult = pattern.sub(${jstr(repl.replace(/\$(\d)/g, '\\$1').replace(/\$<(\w+)>/g, '\\g<$1>'))}, text)` : ''}`;
+  const pyStr = p => /\\$/.test(p) ? jstr(p) : !p.includes('"') ? 'r"' + p + '"' : !p.includes("'") ? "r'" + p + "'" : !p.includes('"""') && !p.endsWith('"') ? 'r"""' + p + '"""' : jstr(p);
+  if (lang === 'js') return `const re = /${src.replace(/\\[\s\S]|\//g, c => c === '/' ? '\\/' : c)}/${flags};\n${g ? `for (const m of text.matchAll(re)) {\n  console.log(m[0], m.index, m.groups);\n}` : `const m = text.match(re);`}${repl != null ? `\nconst result = text.replace(re, ${jstr(repl)});` : ''}`;
+  if (lang === 'py') return `import re\n\npattern = re.compile(${pyStr(pySrc)}${pyFlags ? ', ' + pyFlags : ''})\nfor m in pattern.finditer(text):\n    print(m.group(0), m.start(), m.groupdict())${repl != null ? `\nresult = pattern.sub(${jstr(repl.replace(/\$(\d)/g, '\\$1').replace(/\$<(\w+)>/g, '\\g<$1>'))}, text)` : ''}`;
   if (lang === 'java') return `Pattern p = Pattern.compile(${jstr(src)}${javaFlags ? ', ' + javaFlags : ''});\nMatcher m = p.matcher(text);\nwhile (m.find()) {\n    System.out.println(m.group() + " at " + m.start());\n}${repl != null ? `\nString result = p.matcher(text).replaceAll(${jstr(repl.replace(/\$<(\w+)>/g, '${$1}'))});` : ''}`;
   if (lang === 'cs') return `var re = new Regex(@"${src.replace(/"/g, '""')}"${csFlags ? ', ' + csFlags : ''});\nforeach (Match m in re.Matches(text))\n{\n    Console.WriteLine($"{m.Value} at {m.Index}");\n}${repl != null ? `\nvar result = re.Replace(text, ${jstr(repl.replace(/\$<(\w+)>/g, '${$1}'))});` : ''}`;
   if (lang === 'go') return `re := regexp.MustCompile(\`${(flags.match(/[ims]/g) || []).length ? '(?' + (flags.match(/[ims]/g) || []).join('') + ')' : ''}${src.replace(/\(\?<(\w+)>/g, '(?P<$1>')}\`)\nfor _, m := range re.FindAllStringSubmatchIndex(text, -1) {\n\tfmt.Println(text[m[0]:m[1]], m[0])\n}${repl != null ? `\nresult := re.ReplaceAllString(text, ${jstr(repl.replace(/\$(\d)/g, '${$1}').replace(/\$<(\w+)>/g, '${$1}'))})` : ''}\n// Note: Go's RE2 has no lookarounds or backreferences.`;
@@ -85,6 +86,21 @@ function codeFor(lang, src, flags, repl) {
 
 // Matching runs in a Web Worker so a slow pattern can be stopped. A regex can't be interrupted on the
 // main thread: a 400 ms check between matches never runs if a single exec() backtracks for minutes.
+// Names of the capturing groups in order (null for unnamed ones), skipping escapes and character classes.
+function groupNames(p) {
+  const out = []; let cls = false;
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i];
+    if (c === '\\') { i++; continue; }
+    if (cls) { if (c === ']') cls = false; continue; }
+    if (c === '[') { cls = true; continue; }
+    if (c !== '(') continue;
+    if (p[i + 1] !== '?') { out.push(null); continue; }
+    const n = /^\?<([A-Za-z_$][\w$]*)>/.exec(p.slice(i + 1));
+    if (n) out.push(n[1]);
+  }
+  return out;
+}
 const RX_LIMIT = 1500;
 const WORKER_SRC = `onmessage = e => {
   const { src, flags, text, repl } = e.data;
@@ -93,7 +109,7 @@ const WORKER_SRC = `onmessage = e => {
     const ms = []; let m, n = 0;
     while ((m = g.exec(text)) && n < 5000) {
       ms.push({ a: [...m], index: m.index, groups: m.groups ? { ...m.groups } : null }); n++;
-      if (m[0] === '') g.lastIndex++;
+      if (m[0] === '') g.lastIndex += (g.unicode || g.unicodeSets) && text.codePointAt(g.lastIndex) > 0xffff ? 2 : 1;
       if (!flags.includes('g')) break;
     }
     postMessage({ ms, out: repl == null ? null : text.replace(re, repl) });
@@ -126,7 +142,7 @@ function runInline({ src, flags, text, repl }) {
     const ms = []; let m, n = 0; const t0 = performance.now();
     while ((m = g.exec(text)) && n < 5000) {
       ms.push({ a: [...m], index: m.index, groups: m.groups || null }); n++;
-      if (m[0] === '') g.lastIndex++;
+      if (m[0] === '') g.lastIndex += (g.unicode || g.unicodeSets) && text.codePointAt(g.lastIndex) > 0xffff ? 2 : 1;
       if (!flags.includes('g')) break;
       if (performance.now() - t0 > 400) return { timeout: true };
     }
@@ -193,7 +209,8 @@ DevHub.register({
       ms.forEach((m, i) => { h += esc(s.slice(at, m.index)) + `<mark class="m${i % 2}">${esc(m[0]) || '<i class="rx-empty"></i>'}</mark>`; at = m.index + m[0].length; });
       hl.innerHTML = h + esc(s.slice(at)) + '\n';
       // matches table
-      $('#rx-matches', el).innerHTML = !src.value ? '<span class="faint">Type a pattern.</span>' : state === 'timeout' ? '<span class="muted">Timed out.</span>' : !ms.length ? '<span class="muted">No matches.</span>' : ms.slice(0, 200).map((m, i) => `<div class="rx-m"><div><span class="faint">#${i + 1}</span> <code>${esc(m[0]) || '<i>empty</i>'}</code> <span class="faint">at ${m.index}</span></div>${m.length > 1 ? `<div class="rx-groups">${m.slice(1).map((g, j) => { const name = m.groups ? Object.keys(m.groups).find(k => m.groups[k] === g && g !== undefined) : null; return `<span><b>${name ? esc(name) : j + 1}</b> ${g === undefined ? '<i class="faint">unmatched</i>' : `<code>${esc(g)}</code>`}</span>`; }).join('')}</div>` : ''}</div>`).join('') + (ms.length > 200 ? `<div class="faint">…and ${ms.length - 200} more</div>` : '');
+      const names = groupNames(src.value);
+      $('#rx-matches', el).innerHTML = !src.value ? '<span class="faint">Type a pattern.</span>' : state === 'timeout' ? '<span class="muted">Timed out.</span>' : !ms.length ? '<span class="muted">No matches.</span>' : ms.slice(0, 200).map((m, i) => `<div class="rx-m"><div><span class="faint">#${i + 1}</span> <code>${esc(m[0]) || '<i>empty</i>'}</code> <span class="faint">at ${m.index}</span></div>${m.length > 1 ? `<div class="rx-groups">${m.slice(1).map((g, j) => { const name = names[j]; return `<span><b>${name ? esc(name) : j + 1}</b> ${g === undefined ? '<i class="faint">unmatched</i>' : `<code>${esc(g)}</code>`}</span>`; }).join('')}</div>` : ''}</div>`).join('') + (ms.length > 200 ? `<div class="faint">…and ${ms.length - 200} more</div>` : '');
       $('#rx-replout', el).innerHTML = out != null ? `<div class="lbl" style="margin-top:12px">Result</div><div class="out" id="rx-res" style="white-space:pre-wrap;max-height:240px;overflow:auto">${esc(out)}</div><div class="row" style="margin-top:6px"><button class="btn sm" data-copy="#rx-res">${icon('copy', 13)} Copy result</button></div>` : '';
       sync();
     }

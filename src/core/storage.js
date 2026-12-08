@@ -15,7 +15,13 @@ import { VERSION } from './version.js';
 export const store = {
   ns: 'devhub:',
   get(k, d) { try { const v = localStorage.getItem(this.ns + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(this.ns + k, JSON.stringify(v)); return true; } catch (e) { toast('Could not write to browser storage', 'error'); return false; } },
+  set(k, v) {
+    try { localStorage.setItem(this.ns + k, JSON.stringify(v)); this.failed = false; return true; }
+    catch (e) { // one warning per failure streak, not one per keystroke
+      if (!this.failed) toast('Could not write to browser storage' + (e && e.name === 'QuotaExceededError' ? ': it is full. Changes stay in this tab until there is room.' : ''), 'error');
+      this.failed = true; return false;
+    }
+  },
   del(k) { try { localStorage.removeItem(this.ns + k); } catch (e) {} }
 };
 

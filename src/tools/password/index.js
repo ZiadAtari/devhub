@@ -12,9 +12,10 @@ function gen(o) {
   const sets = [];
   ['upper', 'lower', 'digits'].forEach(k => { if (o[k]) sets.push(SETS[k]); });
   if (o.symbols && o.symbolSet) sets.push(o.symbolSet);
-  const clean = sets.map(s => [...new Set(o.noAmbig ? s.replace(AMBIG, '') : s)].join('')).filter(Boolean);
+  // arrays of code points, so emoji and other astral symbols are never split into half surrogate pairs
+  const clean = sets.map(s => [...new Set(o.noAmbig ? s.replace(AMBIG, '') : s)]).filter(s => s.length);
   if (!clean.length) return { pw: '', pool: 0 };
-  const pool = [...new Set(clean.join(''))];
+  const pool = [...new Set(clean.flat())];
   const chars = [];
   if (o.requireEach && o.length >= clean.length) clean.forEach(s => chars.push(s[randInt(s.length)]));
   while (chars.length < o.length) chars.push(pool[randInt(pool.length)]);
@@ -27,7 +28,7 @@ DevHub.register({
   keywords: 'pass pwd secret random strong',
   render(el, ctx) {
     const o = Object.assign({ length: 24, upper: true, lower: true, digits: true, symbols: true, noAmbig: false, requireEach: true, symbolSet: DEFAULT_SYMBOLS }, store.get('pw-opts', {}));
-    let hidden = false;
+    let hidden = false, cur = ''; // cur: the shown password, '' when there is none (so Copy never copies the placeholder)
     el.innerHTML = `<div class="narrow">
       <div class="panel">
         <div class="pw-out mono" id="pw-main"></div>
@@ -56,7 +57,7 @@ DevHub.register({
     };
     const save = () => store.set('pw-opts', o);
     function one() {
-      const { pw, pool } = gen(o);
+      const { pw, pool } = gen(o); cur = pw;
       $('#pw-main', el).textContent = pw || 'Select at least one character type';
       const bits = pw ? Math.round(o.length * Math.log2(pool)) : 0;
       const [label, color] = bits < 45 ? ['Weak', 'var(--err)'] : bits < 64 ? ['Fair', 'var(--warn)'] : bits < 100 ? ['Strong', 'var(--ok)'] : ['Very strong', 'var(--ok)'];
@@ -73,11 +74,11 @@ DevHub.register({
     $$('[data-o]', el).forEach(c => c.addEventListener('change', () => { o[c.dataset.o] = c.checked; save(); all(); }));
     $('#pw-sym', el).addEventListener('input', e => { o.symbolSet = e.target.value; save(); all(); });
     $('#pw-sym-reset', el).addEventListener('click', () => { o.symbolSet = DEFAULT_SYMBOLS; sync(); save(); all(); });
-    $('#pw-copy', el).addEventListener('click', () => copy($('#pw-main', el).textContent, 'Password copied'));
+    $('#pw-copy', el).addEventListener('click', () => copy(cur, 'Password copied'));
     $('#pw-regen', el).addEventListener('click', one);
     $('#pw-more', el).addEventListener('click', batch);
     $('#pw-hide', el).addEventListener('click', () => { hidden = !hidden; $('#pw-main', el).classList.toggle('hidden', hidden); $('#pw-list', el).classList.toggle('hidden', hidden); });
-    ctx.onKey(e => { if (e.key === 'r' || e.key === 'R') one(); else if (e.key === 'c') copy($('#pw-main', el).textContent, 'Password copied'); });
+    ctx.onKey(e => { if (e.key === 'r' || e.key === 'R') one(); else if (e.key === 'c') copy(cur, 'Password copied'); });
     sync(); all();
   }
 });

@@ -4,6 +4,20 @@
 import DevHub from '../../core/hub.js';
 
 const { $, esc, icon, relTime, pad2 } = DevHub;
+// Date.parse falls back to a legacy heuristic that reads "hello 1" as 2001-01-01, so only pass it
+// recognised shapes: ISO 8601, numeric Y/M/D or M/D/Y, and word dates (RFC 2822, HTTP, "Dec 5 2026 14:00",
+// Date#toString) made only of month/weekday names, numbers, times, AM/PM and zones, with a month and a year.
+const MON = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+const DAY = 'mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?';
+const ZONE = 'z|ut|utc|gmt|[ecmp][sd]t|(?:gmt|utc)?[+-]\\d\\d:?\\d\\d';
+const ISO_RE = new RegExp(`^[+-]?\\d{4,6}-\\d\\d(?:-\\d\\d(?:[T ]\\d\\d:\\d\\d(?::\\d\\d(?:[.,]\\d+)?)?\\s*(?:${ZONE})?)?)?$`, 'i');
+const NUM_RE = new RegExp(`^(?:\\d{4}[/.]\\d{1,2}[/.]\\d{1,2}|\\d{1,2}/\\d{1,2}/\\d{4})(?:,?\\s+\\d{1,2}:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:\\s*[ap]\\.?m\\.?)?)?(?:\\s*(?:${ZONE}))?$`, 'i');
+const MON_RE = new RegExp(`^(?:${MON})\\.?$`), WORD_RE = new RegExp(`^(?:(?:${MON})\\.?|(?:${DAY})\\.?|\\d{1,2}(?:st|nd|rd|th)?|\\d{4}|\\d{1,2}:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:[ap]\\.?m\\.?)?|\\d{1,2}[ap]m|[ap]\\.?m\\.?|at|of|${ZONE})$`);
+function looksLikeDate(s) {
+  if (ISO_RE.test(s) || NUM_RE.test(s)) return true;
+  const w = s.replace(/\s*\([^()]*\)\s*$/, '').toLowerCase().split(/[\s,]+|(?<=[a-z.])-(?=\d)|(?<=\d)-(?=[a-z])/).filter(Boolean);
+  return w.every(x => WORD_RE.test(x)) && w.some(x => MON_RE.test(x)) && w.some(x => /^\d{4}$/.test(x));
+}
 function parse(s) {
   s = s.trim(); if (!s) return null;
   if (/^-?\d+(\.\d+)?$/.test(s)) {
@@ -13,11 +27,19 @@ function parse(s) {
     if (a < 1e17) return { ms: n / 1000, as: 'Unix microseconds' };
     return { ms: n / 1e6, as: 'Unix nanoseconds' };
   }
-  const ms = Date.parse(s);
+  const ms = looksLikeDate(s) ? Date.parse(s) : NaN;
   if (isNaN(ms)) throw new Error('Could not read that as a timestamp or date');
   return { ms, as: 'Date string' };
 }
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+// Local ISO string. Historical (LMT) offsets have seconds (New York 1800: -4:56:02); ISO offsets can't, so the
+// offset is rounded to the minute and the wall time is computed from that same offset so the string stays exact.
+// Years are padded to 4 digits, and years outside 0000-9999 use the signed 6-digit ISO form.
+function isoLocal(d) {
+  const o = Math.round(d.getTimezoneOffset()), L = new Date(d.getTime() - o * 6e4), y = L.getUTCFullYear();
+  const Y = y >= 0 && y <= 9999 ? String(y).padStart(4, '0') : (y < 0 ? '-' : '+') + String(Math.abs(y)).padStart(6, '0');
+  return `${Y}-${pad2(L.getUTCMonth() + 1)}-${pad2(L.getUTCDate())}T${pad2(L.getUTCHours())}:${pad2(L.getUTCMinutes())}:${pad2(L.getUTCSeconds())}${(o <= 0 ? '+' : '-') + pad2(Math.floor(Math.abs(o) / 60)) + ':' + pad2(Math.abs(o) % 60)}`;
+}
 DevHub.register({
   id: 'time', order: 37, name: 'Timestamps', group: 'Transform', icon: 'clock', desc: 'Unix epoch ⇄ human dates',
   keywords: 'unix epoch timestamp date time iso utc convert',
@@ -42,7 +64,7 @@ DevHub.register({
       if (isNaN(d)) { $('#t-err', el).innerHTML = `<div class="msg err">Out of range</div>`; return; }
       const rows = [
         ['Read as', r.as, false], ['Local', d.toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'long' })], ['ISO 8601 (UTC)', d.toISOString()],
-        ['ISO 8601 (local)', `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}${(o => (o <= 0 ? '+' : '-') + pad2(Math.floor(Math.abs(o) / 60)) + ':' + pad2(Math.abs(o) % 60))(d.getTimezoneOffset())}`],
+        ['ISO 8601 (local)', isoLocal(d)],
         ['RFC 2822 / HTTP', d.toUTCString()], ['Unix seconds', String(Math.floor(r.ms / 1000))], ['Unix ms', String(Math.round(r.ms))], ['Relative', relTime(r.ms), false],
       ];
       $('#t-out', el).innerHTML = `<div class="kv">${rows.map(([k, v, c]) => `<div class="k">${k}</div><div class="v">${esc(v)}</div>${c === false ? '<span></span>' : `<button class="btn sm ghost icon" data-copy-text="${esc(v)}" title="Copy">${icon('copy', 14)}</button>`}`).join('')}</div>`;

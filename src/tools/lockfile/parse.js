@@ -22,6 +22,7 @@ function npmLock(j) {
   if (!pk) throw new Error('No "packages" or "dependencies" in this package-lock.json');
   const links = {};
   for (const [key, e] of Object.entries(pk)) {
+    if (!e || typeof e !== 'object') throw new Error(`"packages" entry "${key}" is not an object.`);
     if (e.link) { links[key] = e.resolved; continue; }
     nodes.set(key, { key, name: key === '' ? (e.name || j.name || '(root)') : e.name || nameFromNpmKey(key), version: e.version || '', dev: !!(e.dev || e.devOptional), optional: !!e.optional, license: e.license || '', script: !!e.hasInstallScript, resolved: e.resolved || '', raw: e, deps: [], workspace: key !== '' && !key.includes('node_modules/') });
   }
@@ -60,7 +61,7 @@ function yarnV1(text) {
     if (!line.trim() || /^\s*#/.test(line)) continue;
     if (!/^\s/.test(line)) {
       const specs = line.replace(/:$/, '').split(/,\s*/).map(unq);
-      const at = specs[0].lastIndexOf('@'), name = at > 0 ? specs[0].slice(0, at) : specs[0];
+      const at = specs[0].indexOf('@', 1), name /* first @ after a scope: "x@npm:y@^1" is named x */ = at > 0 ? specs[0].slice(0, at) : specs[0];
       cur = { name, specs, version: '', deps: [], resolved: '', dev: false, optional: false };
       section = null; continue;
     }
@@ -108,7 +109,10 @@ function pnpm(doc) {
   const meta = doc.packages || {};
   const parseKey = k => {
     let s = k.replace(/^\//, '');
-    if (v < 6 && !/@\d/.test(s.replace(/^@/, ''))) { const i = s.lastIndexOf('/'); return { name: s.slice(0, i), version: s.slice(i + 1).split('_')[0] }; } // v5: /name/1.0.0
+    // v5: /name/1.0.0, /@scope/name/1.0.0, with an optional peer suffix (_react@17.0.2) that may itself hold "@<digit>"
+    const m5 = v < 6 && /^((?:@[^/]+\/)?[^/@]+)\/(\d[^_/]*)(?:_.*)?$/.exec(s);
+    if (m5) return { name: m5[1], version: m5[2] };
+    if (v < 6 && !/@\d/.test(s.replace(/^@/, ''))) { const i = s.lastIndexOf('/'); return { name: s.slice(0, i), version: s.slice(i + 1).split('_')[0] }; }
     const base = s.split('(')[0], at = base.lastIndexOf('@');
     return { name: base.slice(0, at), version: base.slice(at + 1) };
   };
@@ -119,13 +123,13 @@ function pnpm(doc) {
     const cands = v >= 9 ? [name + '@' + ver, ver] : v >= 6 ? ['/' + name + '@' + ver, '/' + ver, ver] : ['/' + name + '/' + ver, '/' + ver];
     return cands.find(c => snaps[c]) || null;
   };
-  for (const [k, e] of Object.entries(snaps)) {
-    const { name, version } = parseKey(k), m = meta[k] || meta[k.split('(')[0]] || {};
+  for (const [k, e0] of Object.entries(snaps)) {
+    const e = e0 || {}, { name, version } = parseKey(k), m = meta[k] || meta[k.split('(')[0]] || {};
     nodes.set(k, { key: k, name, version, deps: [], dev: !!(e.dev ?? m.dev), optional: !!(e.optional || m.optional), resolved: (m.resolution && m.resolution.tarball) || '', script: !!(m.requiresBuild || e.requiresBuild), license: '', raw: e });
   }
   for (const n of nodes.values()) {
     const e = n.raw;
-    for (const [name, ver] of Object.entries({ ...(e.dependencies || {}), ...(e.optionalDependencies || {}) })) n.deps.push({ name, range: String(ver).split('(')[0], key: keyFor(name, ver) });
+    for (const [name, ver] of Object.entries({ ...(e.dependencies || {}), ...(e.optionalDependencies || {}) })) n.deps.push({ name, range: String(ver).split(v < 6 ? /[(_]/ : '(')[0], key: keyFor(name, ver) });
     delete n.raw;
   }
   const importers = doc.importers || { '.': { dependencies: doc.dependencies, devDependencies: doc.devDependencies, optionalDependencies: doc.optionalDependencies, specifiers: doc.specifiers } };
@@ -151,7 +155,8 @@ export function parseLockfile(text) {
   const t = text.replace(/^﻿/, '').trim();
   if (t.startsWith('{')) {
     const j = JSON.parse(t);
-    if (j.lockfileVersion != null || j.packages || j.dependencies) return npmLock(j);
+    // a package.json also has "dependencies", but its values are range strings, not objects
+    if (j.lockfileVersion != null || j.packages || (j.dependencies && Object.values(j.dependencies).some(d => d && typeof d === 'object'))) return npmLock(j);
     throw new Error('This JSON is not a package-lock.json (no lockfileVersion).');
   }
   if (/^# yarn lockfile v1/m.test(t) || (/^"?[@\w][^\n]*@[^\n]*:\s*$/m.test(t) && /^\s{2}version "/m.test(t))) return yarnV1(t);

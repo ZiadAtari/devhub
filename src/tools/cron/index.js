@@ -15,17 +15,18 @@ const PRESETS = [['Every minute', '* * * * *'], ['Every 5 minutes', '*/5 * * * *
 function field(s, min, max, names, isDow, quartz) {
   const set = new Set(); let last = false, nth = null, lastDow = null, any = false;
   for (let part of s.toUpperCase().split(',')) {
+    if (part === '') throw new Error(`Empty item in the list "${s}"`);
     if (part === '*' || part === '?') { any = true; for (let i = min; i <= max; i++) set.add(i); continue; }
     if (part === 'L' && !isDow) { last = true; continue; }
     let m;
     if (isDow && (m = /^(\w+)#([1-5])$/.exec(part))) { nth = { d: num(m[1]), n: +m[2] }; continue; }
     if (isDow && (m = /^(\w+)L$/.exec(part))) { lastDow = num(m[1]); continue; }
-    let step = 1; [part, step = '1'] = part.split('/'); step = +step;
+    let step = 1; const stepped = part.includes('/'); [part, step = '1'] = part.split('/'); step = +step;
     if (!step || step < 1) throw new Error(`Bad step in "${s}"`);
     let a, b;
     if (part === '*' || part === '') { a = min; b = max; }
     else if (part.includes('-')) { [a, b] = part.split('-').map(num); }
-    else { a = num(part); b = s.includes('/') ? max : a; }
+    else { a = num(part); b = stepped ? max : a; }
     if (a < min || b > max || a > b) throw new Error(`"${s}" is out of range (${min}–${max})`);
     for (let i = a; i <= b; i += step) set.add(isDow && i === 7 && !quartz ? 0 : i);
   }

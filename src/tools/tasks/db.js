@@ -138,7 +138,13 @@ export const DB = {
       if (!o.links.some(x => x.type === inv && x.id === t.id)) o.links.push({ type: inv, id: t.id });
     }));
   },
-  load() { this.state = this.normalize(data.get('tasks', null)); this._idx = null; },
+  load() {
+    // Keep the same object for each ticket that still exists, updated in place: an open ticket dialog holds
+    // a reference, and a stale copy would write old notes/checklists over changes made in another tab.
+    const old = this.state ? new Map(this.state.tasks.map(t => [t.id, t])) : null;
+    this.state = this.normalize(data.get('tasks', null)); this._idx = null;
+    if (old) this.state.tasks = this.state.tasks.map(t => { const o = old.get(t.id); if (!o || o === t) return t; Object.keys(o).forEach(k => { if (!(k in t)) delete o[k]; }); return Object.assign(o, t); });
+  },
   save() {
     this.state.savedAt = Date.now(); this._idx = null;
     data.set('tasks', this.state); // also written to the linked data file, if any
@@ -260,7 +266,7 @@ export const DB = {
     t.resources = t.resources.filter(x => x !== r);
     // removing something you just attached leaves no trace in the history
     const i = t.log.length - 1, last = t.log[i];
-    if (last && last.kind === 'event' && last.at >= r.at && /^Attached /.test(last.text) && Date.now() - r.at < 10 * 6e4) t.log.splice(i, 1);
+    if (last && last.kind === 'event' && last.at === r.at && /^Attached /.test(last.text) && Date.now() - r.at < 10 * 6e4) t.log.splice(i, 1);
     else logEvent(t, Date.now(), `Removed ${RES[r.kind].noun}: ${r.title || (r.kind === 'snippet' ? ((snippets.get(r.value) || {}).title || 'snippet') : resTitle(r.kind, r.value))}`);
     t.updated = Date.now(); this.save();
   },

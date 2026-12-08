@@ -1,18 +1,40 @@
 /* Parsers and serialisers for the Convert tool. Each parse() returns plain JS data,
    each write() turns data into text. Errors carry .line/.col where we can tell. */
 import yaml from 'js-yaml';
+import { inexactNumbers } from '../json/lossless.js';
+
+/* ---------- numbers JSON.parse would round ---------- */
+// An integer beyond ±2^53 (or a number that overflows) keeps the digits it was written with.
+// Writers print .raw, so JSON -> YAML/CSV/SQL/... never shows a silently rounded value.
+export class BigNum {
+  constructor(raw) { this.raw = raw; }
+  toString() { return this.raw; }
+  toJSON() { return typeof JSON.rawJSON === 'function' ? JSON.rawJSON(this.raw) : this.raw; }
+}
+export function parseJSON(text) {
+  if (!inexactNumbers(text).length) return JSON.parse(text);
+  let seen = false;
+  const v = JSON.parse(text, (k, x, ctx) => {
+    if (typeof x !== 'number' || !ctx || typeof ctx.source !== 'string') return x;
+    seen = true;
+    return !Number.isFinite(x) || (/^-?\d+$/.test(ctx.source) && !Number.isSafeInteger(x)) ? new BigNum(ctx.source) : x;
+  });
+  if (!seen) throw new Error(`This browser would round ${inexactNumbers(text)[0]}: use the JSON tool, which keeps big numbers exact`);
+  return v;
+}
 
 /* ---------- helpers ---------- */
-const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof BigNum);
 export function flatten(v, pre = '', out = {}, sep = '.') {
   if (isObj(v) && Object.keys(v).length) Object.entries(v).forEach(([k, x]) => flatten(x, pre ? pre + sep + k : k, out, sep));
-  else if (Array.isArray(v) && v.length && v.some(x => x && typeof x === 'object')) v.forEach((x, i) => flatten(x, pre ? pre + sep + i : String(i), out, sep));
+  else if (Array.isArray(v) && v.length && v.some(x => isObj(x) || Array.isArray(x))) v.forEach((x, i) => flatten(x, pre ? pre + sep + i : String(i), out, sep));
   else out[pre || 'value'] = Array.isArray(v) ? v.join(';') : v;
   return out;
 }
 const rows = d => Array.isArray(d) ? d.map(r => isObj(r) ? flatten(r) : { value: r }) : isObj(d) ? (Object.values(d).every(isObj) ? Object.entries(d).map(([k, r]) => ({ key: k, ...flatten(r) })) : [flatten(d)]) : [{ value: d }];
 const columns = rs => { const c = []; rs.forEach(r => Object.keys(r).forEach(k => { if (!c.includes(k)) c.push(k); })); return c; };
-const infer = s => s === '' ? '' : /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/.test(s) && s.length < 16 ? +s : s === 'true' ? true : s === 'false' ? false : s === 'null' ? null : s;
+// Only numbers that print back exactly as written (so "1.10", "1e5" and "-0" stay text).
+const infer = s => s === '' ? '' : /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/.test(s) && s.length < 16 && String(+s) === s ? +s : s === 'true' ? true : s === 'false' ? false : s === 'null' ? null : s;
 
 /* ---------- CSV ---------- */
 export function parseCSV(text, delim, typed = true) {
@@ -30,8 +52,9 @@ export function parseCSV(text, delim, typed = true) {
   if (f !== '' || row.length) { row.push(f); out.push(row); }
   const data = out.filter(r => r.length > 1 || r[0] !== '');
   if (!data.length) return [];
-  const head = data[0].map((h, i) => h.trim() || 'col' + (i + 1));
-  return data.slice(1).map(r => Object.fromEntries(head.map((h, i) => [h, typed ? infer(r[i] ?? '') : (r[i] ?? '')])));
+  const seen = {}, head = data[0].map((h, i) => { h = h.trim() || 'col' + (i + 1); seen[h] = (seen[h] || 0) + 1; return seen[h] > 1 ? h + '_' + seen[h] : h; });
+  // Extra cells beyond the header row get colN keys instead of being dropped.
+  return data.slice(1).map(r => Object.fromEntries(Array.from({ length: Math.max(head.length, r.length) }, (_, i) => [head[i] ?? 'col' + (i + 1), typed ? infer(r[i] ?? '') : (r[i] ?? '')])));
 }
 export function writeCSV(d, delim = ',') {
   const rs = rows(d), cols = columns(rs);
@@ -75,6 +98,7 @@ export function writeXML(d, indent = '  ') {
   return '<?xml version="1.0" encoding="UTF-8"?>\n' + body.trimEnd();
 }
 export function formatXML(text, indent = '  ') {
+  if (typeof indent === 'number') indent = ' '.repeat(indent);
   parseXML(text); // validates and throws with a position
   const doc = new DOMParser().parseFromString(text, 'application/xml'), out = [];
   const decl = /^\s*<\?xml[^>]*\?>/.exec(text); if (decl) out.push(decl[0].trim());
@@ -84,6 +108,7 @@ export function formatXML(text, indent = '  ') {
     if (n.nodeType === 8) return out.push(`${pad}<!--${n.nodeValue}-->`);
     if (n.nodeType === 4) return out.push(`${pad}<![CDATA[${n.nodeValue}]]>`);
     if (n.nodeType === 7) return out.push(`${pad}<?${n.target} ${n.data}?>`);
+    if (n.nodeType === 10) { const dt = /<!DOCTYPE[^[>]*(\[[\s\S]*?\]\s*)?>/i.exec(text); return out.push(dt ? dt[0] : `<!DOCTYPE ${n.name}>`); }
     if (n.nodeType === 3) { const t = n.nodeValue.trim(); if (t) out.push(pad + escT(t)); return; }
     if (n.nodeType !== 1) return;
     const attrs = [...n.attributes].map(a => ` ${a.name}="${escT(a.value).replace(/"/g, '&quot;')}"`).join('');
@@ -117,9 +142,13 @@ export function parseQuery(text) {
   new URLSearchParams(s).forEach((v, k) => { if (k in o) o[k] = [].concat(o[k], v); else o[k] = v; });
   return o;
 }
-export const writeQuery = d => { const p = new URLSearchParams(); Object.entries(flatten(isObj(d) ? d : { value: d })).forEach(([k, v]) => p.append(k, v == null ? '' : v)); return p.toString(); };
+// Arrays of plain values become repeated keys (a=1&a=2), so Query -> JSON -> Query round-trips.
+export const writeQuery = d => { const p = new URLSearchParams(); Object.entries(isObj(d) ? d : { value: d }).forEach(([k0, v0]) => Array.isArray(v0) && v0.every(x => x === null || typeof x !== 'object') ? v0.forEach(x => p.append(k0, x == null ? '' : x)) : Object.entries(flatten({ [k0]: v0 })).forEach(([k, v]) => p.append(k, v == null ? '' : v))); return p.toString(); };
 
 /* ---------- relaxed JSON / JS object literal ---------- */
+// Decode JS string escapes in one pass (so "\\t" stays a backslash + t): \n \t \xHH \uHHHH \u{H...}, line continuations.
+const ESC = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', 0: '\0', '\n': '', '\r': '', '\r\n': '', '\u2028': '', '\u2029': '' };
+const unescJS = v => v.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|\r\n|[\s\S])/g, (m, e) => e[0] === 'u' && e.length > 1 ? String.fromCodePoint(parseInt(e[1] === '{' ? e.slice(2, -1) : e.slice(1), 16)) : e[0] === 'x' && e.length > 1 ? String.fromCharCode(parseInt(e.slice(1), 16)) : e in ESC ? ESC[e] : e);
 export function parseLoose(text) {
   // Tokenise and rebuild as strict JSON: comments, unquoted keys, single quotes, trailing commas, undefined, NaN.
   let out = '', i = 0;
@@ -131,7 +160,7 @@ export function parseLoose(text) {
     if (c === '"' || c === "'" || c === '`') {
       let j = i + 1, v = '';
       while (j < s.length && s[j] !== c) { if (s[j] === '\\') { v += s[j] + s[j + 1]; j += 2; } else { v += s[j]; j++; } }
-      out += JSON.stringify(c === '"' ? JSON.parse('"' + v + '"') : v.replace(/\\(['`])/g, '$1').replace(/\\n/g, '\n').replace(/\\t/g, '\t')); i = j + 1; continue;
+      out += JSON.stringify(unescJS(v)); i = j + 1; continue;
     }
     if (/[A-Za-z_$]/.test(c)) {
       const m = /^[\w$]+/.exec(s.slice(i))[0]; i += m.length;
@@ -143,7 +172,7 @@ export function parseLoose(text) {
     if (c === '+' && /\d/.test(s[i + 1])) { i++; continue; }
     out += c; i++;
   }
-  return JSON.parse(out);
+  return parseJSON(out);
 }
 
 /* ---------- tables ---------- */
@@ -157,13 +186,18 @@ export function writeMarkdown(d) {
 export function writeSQL(d, table = 'my_table') {
   const rs = rows(d), cols = columns(rs);
   const q = n => /^[a-z_][a-z0-9_]*$/.test(n) ? n : '"' + n.replace(/"/g, '""') + '"';
-  const val = v => v == null || v === '' ? 'NULL' : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : "'" + String(typeof v === 'object' ? JSON.stringify(v) : v).replace(/'/g, "''") + "'";
+  if (!rs.length || !cols.length) return '-- No rows to insert';
+  const val = v => v == null ? 'NULL' : typeof v === 'number' || v instanceof BigNum ? String(v) : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : "'" + String(typeof v === 'object' ? JSON.stringify(v) : v).replace(/'/g, "''") + "'";
   return `INSERT INTO ${q(table)} (${cols.map(q).join(', ')}) VALUES\n` + rs.map(r => '  (' + cols.map(c => val(r[c])).join(', ') + ')').join(',\n') + ';';
 }
 
+// Default js-yaml schema minus timestamps: `2026-01-01` stays a string instead of a Date (UTC midnight).
+const YAML_SCHEMA = yaml.CORE_SCHEMA.extend({ implicit: [yaml.types.merge], explicit: [yaml.types.binary, yaml.types.omap, yaml.types.pairs, yaml.types.set] });
+// Dumping: a BigNum is written as a plain number with its original digits (never matched when loading).
+const YAML_DUMP = yaml.DEFAULT_SCHEMA.extend({ implicit: [new yaml.Type('tag:devhub.local,2026:bignum', { kind: 'scalar', resolve: () => false, instanceOf: BigNum, represent: n => n.raw })] });
 export const FORMATS = {
-  json: { name: 'JSON', parse: t => JSON.parse(t), write: (d, o) => JSON.stringify(d, null, o.indent) },
-  yaml: { name: 'YAML', parse: t => yaml.load(t), write: (d, o) => yaml.dump(d, { indent: o.indent || 2, lineWidth: 120, noRefs: true }) },
+  json: { name: 'JSON', parse: parseJSON, write: (d, o) => JSON.stringify(d, null, o.indent) },
+  yaml: { name: 'YAML', parse: t => yaml.load(t, { schema: YAML_SCHEMA }), write: (d, o) => yaml.dump(d, { indent: o.indent || 2, lineWidth: 120, noRefs: true, schema: YAML_DUMP }) },
   loose: { name: 'JS object / JSON5', parse: parseLoose, write: (d, o) => JSON.stringify(d, null, o.indent).replace(/"([A-Za-z_$][\w$]*)":/g, '$1:').replace(/"((?:[^"\\]|\\.)*)"/g, (m, s) => "'" + s.replace(/'/g, "\\'").replace(/\\"/g, '"') + "'") },
   csv: { name: 'CSV', parse: t => parseCSV(t), write: d => writeCSV(d, ',') },
   tsv: { name: 'TSV', parse: t => parseCSV(t, '\t'), write: d => writeCSV(d, '\t') },

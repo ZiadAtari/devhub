@@ -7,15 +7,18 @@
 const NUM = '0|[1-9]\\d*';
 const PRE = '(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?';
 const BUILD = '(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?';
-const FULL = new RegExp(`^v?(${NUM})\\.(${NUM})\\.(${NUM})${PRE}${BUILD}$`);
+// strict prerelease: numeric identifiers have no leading zeros (1.2.3-01 is invalid), as in node-semver
+const PRE_ID = '(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)';
+const FULL = new RegExp(`^v?(${NUM})\\.(${NUM})\\.(${NUM})(?:-(${PRE_ID}(?:\\.${PRE_ID})*))?${BUILD}$`);
 const LOOSE = new RegExp(`^[v=\\s]*(\\d+)\\.(\\d+)\\.(\\d+)${PRE}${BUILD}$`);
 // a partial version inside a range: 1, 1.2, 1.2.x, *, 1.2.3-beta
-const PARTIAL = /^v?(\d+|[xX*])(?:\.(\d+|[xX*])(?:\.(\d+|[xX*])(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-.]+)?)?)?$/;
+// no leading zeros (01.2.3 is not a version), as in node-semver
+const PARTIAL = /^v?(0|[1-9]\d*|[xX*])(?:\.(0|[1-9]\d*|[xX*])(?:\.(0|[1-9]\d*|[xX*])(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-.]+)?)?)?$/;
 
 export function parse(v, loose) {
   if (v && typeof v === 'object' && 'major' in v) return v;
   const m = (loose ? LOOSE : FULL).exec(String(v == null ? '' : v).trim());
-  if (!m) return null;
+  if (!m || [m[1], m[2], m[3]].some(n => +n > Number.MAX_SAFE_INTEGER)) return null;
   return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] ? m[4].split('.') : [], build: m[5] || '', raw: String(v).trim() };
 }
 export const valid = v => !!parse(v);
@@ -168,7 +171,7 @@ export function minVersion(range) {
   const sets = parseRange(range); if (!sets) return null;
   let best = null;
   for (const s of sets) {
-    const lo = s.filter(c => c.op === '>=' || c.op === '=' || c.op === '>').map(c => c.op === '>' ? mk(c.v.major, c.v.minor, c.v.patch + 1) : c.v);
+    const lo = s.filter(c => c.op === '>=' || c.op === '=' || c.op === '>').map(c => c.op !== '>' ? c.v : c.v.pre.length ? mk(c.v.major, c.v.minor, c.v.patch, c.v.pre.concat(['0'])) : mk(c.v.major, c.v.minor, c.v.patch + 1));
     const cand = lo.length ? lo.sort(compare).pop() : mk(0, 0, 0);
     if (testSet(cand, s, true) && (!best || compare(cand, best) < 0)) best = cand;
   }
@@ -183,7 +186,9 @@ export const normalize = range => { const s = parseRange(range); return s ? s.ma
 
 /** Plain-words description of one AND-set. */
 export function describeSet(set) {
-  const lo = set.find(c => c.op === '>=' || c.op === '>'), hi = set.find(c => c.op === '<' || c.op === '<='), eq = set.find(c => c.op === '=');
+  // tightest bounds: highest lower and lowest upper (on a tie, > beats >= and < beats <=)
+  const lo = set.reduce((a, c) => (c.op === '>=' || c.op === '>') && (!a || compare(c.v, a.v) > 0 || (!compare(c.v, a.v) && c.op === '>')) ? c : a, null);
+  const hi = set.reduce((a, c) => (c.op === '<' || c.op === '<=') && (!a || compare(c.v, a.v) < 0 || (!compare(c.v, a.v) && c.op === '<')) ? c : a, null), eq = set.find(c => c.op === '=');
   if (eq && set.length === 1) return `exactly ${fmt(eq.v)}`;
   if (lo && !hi && lo.op === '>=' && !lo.v.major && !lo.v.minor && !lo.v.patch && !lo.v.pre.length) return 'any version';
   const parts = [];
@@ -208,18 +213,20 @@ export function describe(range) {
 export const unbounded = range => { const s = parseRange(range); return !!s && s.some(set => !set.some(c => c.op === '<' || c.op === '<=' || c.op === '=')); };
 export const isExact = range => !!parseRange(range) && parseRange(range).length === 1 && parseRange(range)[0].length === 1 && parseRange(range)[0][0].op === '=';
 
-export function inc(v, what, id = 'beta') {
+// Without an id the prerelease is just a number, like `npm version prepatch` (1.2.3 -> 1.2.4-0).
+export function inc(v, what, id) {
   v = parse(v, true); if (!v) return null;
-  const { major: M, minor: m, patch: p, pre } = v;
+  const { major: M, minor: m, patch: p, pre } = v, P = id ? [id, '0'] : ['0'];
   switch (what) {
     case 'major': return fmt(mk(m === 0 && p === 0 && pre.length ? M : M + 1, 0, 0));
     case 'minor': return fmt(mk(M, p === 0 && pre.length ? m : m + 1, 0));
     case 'patch': return fmt(mk(M, m, pre.length ? p : p + 1));
-    case 'premajor': return fmt(mk(M + 1, 0, 0, [id, '0']));
-    case 'preminor': return fmt(mk(M, m + 1, 0, [id, '0']));
-    case 'prepatch': return fmt(mk(M, m, p + 1, [id, '0']));
+    case 'premajor': return fmt(mk(M + 1, 0, 0, P));
+    case 'preminor': return fmt(mk(M, m + 1, 0, P));
+    case 'prepatch': return fmt(mk(M, m, p + 1, P));
     case 'prerelease': {
-      if (!pre.length) return fmt(mk(M, m, p + 1, [id, '0']));
+      if (!pre.length) return fmt(mk(M, m, p + 1, P));
+      if (id && pre[0] !== id) return fmt(mk(M, m, p, P)); // like npm: 1.0.0-rc.1 --preid beta -> 1.0.0-beta.0
       const q = pre.slice(), last = q.length - 1;
       if (/^\d+$/.test(q[last])) q[last] = String(+q[last] + 1); else q.push('0');
       return fmt(mk(M, m, p, q));

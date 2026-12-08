@@ -3,13 +3,15 @@
    highlighted. Can ignore whitespace/case, and compare JSON by meaning.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { parseLossless, sortLossless, stringifyLossless, inexactNumbers } from '../json/lossless.js';
 import './diff.css';
 import { diffArrays } from '../../core/diff.js';
 
 const { $, esc, icon, store } = DevHub;
 let mem = { a: '', b: '' };
 
-const sortKeys = v => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.keys(v).sort().reduce((o, k) => (o[k] = sortKeys(v[k]), o), {}) : v;
+// defineProperty, not o[k] = …, so a "__proto__" key is kept as an own key
+const sortKeys = v => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.keys(v).sort().reduce((o, k) => Object.defineProperty(o, k, { value: sortKeys(v[k]), enumerable: true, writable: true, configurable: true }), {}) : v;
 
 function inline(a, b) { // word-level highlight inside a changed pair of lines
   if (a.length + b.length > 4000) return [esc(a), esc(b)];
@@ -40,8 +42,10 @@ DevHub.register({
     const A = $('#df-a', el), B = $('#df-b', el), out = $('#df-out', el);
     let lastOps = null, la = [], lb = [];
     function prep(s) {
-      if (o.json) { try { s = JSON.stringify(sortKeys(JSON.parse(s)), null, 2); } catch (e) { throw new Error('Not valid JSON: ' + e.message); } }
-      return s.replace(/\r\n?/g, '\n').split('\n');
+      if (o.json) { // compare the text with sorted keys, not parsed values: parsing rounds big integers (…890 vs …891 looked equal)
+        try { JSON.parse(s); } catch (e) { throw new Error('Not valid JSON: ' + e.message); }
+        try { s = stringifyLossless(sortLossless(parseLossless(s)), 2); } catch (e) { s = JSON.stringify(sortKeys(JSON.parse(s)), null, 2); } }
+      return s === '' ? [] : s.replace(/\r\n?/g, '\n').split('\n'); // empty text has no lines (so a patch from it starts at -0,0)
     }
     function run() {
       mem = { a: A.value, b: B.value };
@@ -89,9 +93,9 @@ DevHub.register({
       const ch = ops.map((x, i) => x.t === '=' ? -1 : i).filter(i => i >= 0), groups = [];
       ch.forEach(i => { const g = groups[groups.length - 1]; if (g && i - g[1] <= 7) g[1] = i; else groups.push([i, i]); });
       for (const [f, l] of groups) {
-        const seg = ops.slice(Math.max(0, f - 3), Math.min(ops.length, l + 4));
-        const a0 = (seg.find(x => x.a != null) || { a: 0 }).a, b0 = (seg.find(x => x.b != null) || { b: 0 }).b;
-        lines.push(`@@ -${a0 + 1},${seg.filter(x => x.t !== '+').length} +${b0 + 1},${seg.filter(x => x.t !== '-').length} @@`);
+        const s0 = Math.max(0, f - 3), seg = ops.slice(s0, Math.min(ops.length, l + 4)), pre = ops.slice(0, s0);
+        const na = seg.filter(x => x.t !== '+').length, nb = seg.filter(x => x.t !== '-').length, a0 = pre.filter(x => x.t !== '+').length, b0 = pre.filter(x => x.t !== '-').length;
+        lines.push(`@@ -${a0 + (na ? 1 : 0)},${na} +${b0 + (nb ? 1 : 0)},${nb} @@`); // a side with no lines starts at the line before the hunk
         seg.forEach(x => lines.push(x.t === '=' ? ' ' + la[x.a] : x.t === '-' ? '-' + la[x.a] : '+' + lb[x.b]));
       }
       return lines.join('\n');

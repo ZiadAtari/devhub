@@ -14,7 +14,9 @@ const MAJOR = ['WITH', 'SELECT', 'FROM', 'WHERE', 'GROUP BY', 'ORDER BY', 'HAVIN
 const JOINS = /^((NATURAL |CROSS |INNER |LEFT |RIGHT |FULL )?(OUTER )?JOIN|LEFT JOIN|RIGHT JOIN)$/;
 
 function tokenize(s) {
-  const t = [], re = /(--[^\n]*|\/\*[\s\S]*?\*\/)|('(?:[^']|'')*'?|"(?:[^"]|"")*"?|`[^`]*`?|\[[^\]]*\]?)|(\d+(?:\.\d+)?(?:e[+-]?\d+)?)|([A-Za-z_][\w$]*|\$\d+|[:@?]\w*)|(<=|>=|<>|!=|::|\|\||->>|->|[(),;.*=<>+\-/%])|(\s+)|(.)/gi;
+  // Strings accept '' and MySQL-style \' escapes; $$…$$ bodies are kept as one token. Multi-char operators
+  // (Postgres JSON/array/regex ops, MySQL <=>) are single tokens so they are never split by a space.
+  const t = [], re = /(--[^\n]*|\/\*[\s\S]*?\*\/)|('(?:[^'\\]|\\[\s\S]|'')*'?|"(?:[^"]|"")*"?|`[^`]*`?|\[[^\]]*\]?|\$\$[\s\S]*?(?:\$\$|$))|(\d+(?:\.\d+)?(?:e[+-]?\d+)?)|([A-Za-z_][\w$]*|\$\d+|[:@]\w+|\?\w*)|(<=>|<@|@>|@@|#>>|#>|->>|->|!~\*|!~|~\*|<=|>=|<>|!=|::|\|\||&&|[(),;.*=<>+\-/%])|(\s+)|(.)/gi;
   let m;
   while ((m = re.exec(s))) {
     if (m[6]) continue;
@@ -77,20 +79,22 @@ function format(sql, o) {
   return out.replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '').trim() + '\n';
 }
 function minify(sql) {
-  return tokenize(sql).filter(t => t.k !== 'com').map(t => t.multi ? t.multi.join(' ') : t.v).reduce((s, v) => s + (s && /[\w'"`\]]$/.test(s) && /^[\w'"`[$:@?]/.test(v) ? ' ' : (/^[(),.;]$/.test(v) || /[(.]$/.test(s) ? '' : s ? ' ' : '')) + v, '');
+  return tokenize(sql).filter(t => t.k !== 'com').map(t => t.multi ? t.multi.join(' ') : t.v).reduce((s, v) => s + (v === '::' || /::$/.test(s) ? '' : s && /[\w'"`\]]$/.test(s) && /^[\w'"`[$:@?]/.test(v) ? ' ' : (/^[(),.;]$/.test(v) || /[(.]$/.test(s) ? '' : s ? ' ' : '')) + v, '');
 }
 function lint(sql) {
-  const w = [], up = sql.replace(/'(?:[^']|'')*'/g, "''").replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, '');
+  // Strings and comments are removed in one pass, so '--' inside a string is not a comment (and vice versa).
+  const w = [], up = sql.replace(/('(?:[^'\\]|\\[\s\S]|'')*')|--[^\n]*|\/\*[\s\S]*?\*\//g, (m, s) => s ? "''" : ' ');
   const U = up.toUpperCase();
-  const q = (sql.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, '').match(/'/g) || []).length;
-  if (q % 2) w.push(['err', 'Unbalanced single quote: a string is not closed. (Inside a string, escape a quote by doubling it: \'\'.)']);
+  if (/'/.test(up.replace(/''/g, ''))) w.push(['err', 'Unbalanced single quote: a string is not closed. (Inside a string, escape a quote by doubling it: \'\'.)']);
   const o = (up.match(/\(/g) || []).length, c = (up.match(/\)/g) || []).length;
   if (o !== c) w.push(['err', `Unbalanced parentheses: ${o} "(" vs ${c} ")".`]);
   U.split(';').forEach(st => {
     if (/^\s*UPDATE\b/.test(st) && !/\bWHERE\b/.test(st)) w.push(['err', 'UPDATE without WHERE changes every row in the table.']);
     if (/^\s*DELETE\b/.test(st) && !/\bWHERE\b/.test(st)) w.push(['err', 'DELETE without WHERE removes every row. (TRUNCATE is clearer if that is intended.)']);
   });
-  if (/[=<>!]=?\s*NULL\b/.test(U) && !/\bIS\s+(NOT\s+)?NULL/.test(U.match(/[=<>!]=?\s*NULL\b/)[0])) w.push(['err', '"= NULL" is never true. Use IS NULL / IS NOT NULL.']);
+  // "SET col = NULL" is an assignment, and MySQL's a <=> NULL is null-safe: neither is a comparison bug.
+  const cmp = U.split(';').map(st => st.replace(/\bSET\b[\s\S]*?(?=\bWHERE\b|\bFROM\b|\bRETURNING\b|$)/g, ' ')).join(';').replace(/<=>/g, ' ');
+  if (/(?:[=<>]|!=)\s*NULL\b/.test(cmp)) w.push(['err', '"= NULL" is never true. Use IS NULL / IS NOT NULL.']);
   if (/\bNOT\s+IN\s*\(\s*SELECT/.test(U)) w.push(['warn', 'NOT IN (SELECT …) returns no rows if the subquery yields any NULL. NOT EXISTS is safer.']);
   if (/SELECT\s+(DISTINCT\s+)?\*/.test(U)) w.push(['info', 'SELECT * fetches every column: slower, and breaks when columns change. List the columns you need.']);
   if (/LIKE\s+'%/.test(U)) w.push(['info', "LIKE '%…' with a leading wildcard can't use a normal index."]);
@@ -104,12 +108,12 @@ function lint(sql) {
 }
 function tables(sql) {
   const set = new Set(), re = /\b(?:FROM|JOIN|INTO|UPDATE|TABLE)\s+((?:[\w$"`[\]]+\.)?[\w$"`[\]]+)/gi; let m;
-  const clean = sql.replace(/'(?:[^']|'')*'/g, "''");
+  const clean = sql.replace(/'(?:[^'\\]|\\[\s\S]|'')*'/g, "''").replace(/\b(EXTRACT|SUBSTRING|TRIM|POSITION|OVERLAY)\s*\([^()]*\)/gi, '$1()'); // their FROM is not a table
   while ((m = re.exec(clean))) if (!/^(select|lateral|unnest)$/i.test(m[1])) set.add(m[1]);
   return [...set];
 }
 function highlight(s) {
-  return tokenize(s).length ? s.replace(/(--[^\n]*|\/\*[\s\S]*?\*\/)|('(?:[^']|'')*')|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]+)\b|([^'\-/\w]+|.)/g, (m, com, str, num, word, rest) =>
+  return tokenize(s).length ? s.replace(/(--[^\n]*|\/\*[\s\S]*?\*\/)|('(?:[^'\\]|\\[\s\S]|'')*')|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]+)\b|([^'\-/\w]+|.)/g, (m, com, str, num, word, rest) =>
     com ? `<span class="k-com">${esc(com)}</span>` : str ? `<span class="k-str">${esc(str)}</span>` : num ? `<span class="k-num">${num}</span>` : word ? (KW.has(word.toLowerCase()) || ['BY', 'JOIN', 'OUTER'].includes(word.toUpperCase()) ? `<span class="k-kw">${word}</span>` : esc(word)) : esc(rest)) : '';
 }
 

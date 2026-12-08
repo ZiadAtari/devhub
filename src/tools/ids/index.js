@@ -37,6 +37,7 @@ function inspect(raw, epoch) {
   }
   if (/^[0-9A-Za-z]{27}$/.test(s)) {
     let n = 0n; for (const c of s) n = n * 62n + BigInt(B62.indexOf(c));
+    if (n >> 160n) throw new Error('Not a valid KSUID (out of range: the largest is aWgEPTl1tmebfsQzFP4bxwgy80V)');
     const hex = n.toString(16).padStart(40, '0'), t = (parseInt(hex.slice(0, 8), 16) + 1400000000) * 1000;
     return [['Type', 'KSUID'], ['Created', when(t)], ['Payload', hex.slice(8)]];
   }

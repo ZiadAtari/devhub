@@ -15,8 +15,16 @@ export function stripJsonc(text) {
     if (c === '/' && n === '*') { i += 2; while (i < s.length && !(s[i] === '*' && s[i + 1] === '/')) { if (s[i] === '\n') out += '\n'; i++; } i += 2; continue; }
     out += c; i++;
   }
-  // trailing commas before } or ]
-  return out.replace(/,(\s*[}\]])/g, '$1');
+  // trailing commas before } or ], outside strings only ("a,]" is a value, not a trailing comma)
+  let res = ''; inStr = false;
+  for (let j = 0; j < out.length; j++) {
+    const c = out[j];
+    if (inStr) { res += c; if (c === '\\') { res += out[++j] || ''; } else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === ',') { let k = j + 1; while (/\s/.test(out[k] || '')) k++; if (out[k] === '}' || out[k] === ']') continue; }
+    res += c;
+  }
+  return res;
 }
 export function parseJsonc(text) { return JSON.parse(stripJsonc(text)); }
 

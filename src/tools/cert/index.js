@@ -12,7 +12,7 @@ const OID = {
   '2.5.4.3': 'CN', '2.5.4.6': 'C', '2.5.4.7': 'L', '2.5.4.8': 'ST', '2.5.4.10': 'O', '2.5.4.11': 'OU', '2.5.4.5': 'serialNumber', '1.2.840.113549.1.9.1': 'emailAddress', '0.9.2342.19200300.100.1.25': 'DC',
   '1.2.840.113549.1.1.1': 'RSA', '1.2.840.10045.2.1': 'EC', '1.3.101.112': 'Ed25519', '1.3.101.113': 'Ed448',
   '1.2.840.113549.1.1.5': 'SHA1 with RSA', '1.2.840.113549.1.1.11': 'SHA256 with RSA', '1.2.840.113549.1.1.12': 'SHA384 with RSA', '1.2.840.113549.1.1.13': 'SHA512 with RSA', '1.2.840.113549.1.1.10': 'RSA-PSS', '1.2.840.113549.1.1.4': 'MD5 with RSA',
-  '1.2.840.10045.4.3.2': 'ECDSA with SHA256', '1.2.840.10045.4.3.3': 'ECDSA with SHA384', '1.2.840.10045.4.3.4': 'ECDSA with SHA512',
+  '1.2.840.10045.4.1': 'ECDSA with SHA1', '1.2.840.10040.4.3': 'DSA with SHA1', '2.16.840.1.101.3.4.3.2': 'DSA with SHA256', '1.2.840.10045.4.3.2': 'ECDSA with SHA256', '1.2.840.10045.4.3.3': 'ECDSA with SHA384', '1.2.840.10045.4.3.4': 'ECDSA with SHA512',
   '1.2.840.10045.3.1.7': 'P-256', '1.3.132.0.34': 'P-384', '1.3.132.0.35': 'P-521',
   '2.5.29.17': 'subjectAltName', '2.5.29.19': 'basicConstraints', '2.5.29.15': 'keyUsage', '2.5.29.37': 'extKeyUsage', '2.5.29.14': 'subjectKeyIdentifier', '2.5.29.35': 'authorityKeyIdentifier', '2.5.29.31': 'cRLDistributionPoints', '1.3.6.1.5.5.7.1.1': 'authorityInfoAccess', '2.5.29.32': 'certificatePolicies', '1.3.6.1.4.1.11129.2.4.2': 'SCT list',
   '1.3.6.1.5.5.7.3.1': 'TLS server', '1.3.6.1.5.5.7.3.2': 'TLS client', '1.3.6.1.5.5.7.3.3': 'Code signing', '1.3.6.1.5.5.7.3.4': 'Email', '1.3.6.1.5.5.7.3.8': 'Time stamping', '1.3.6.1.5.5.7.3.9': 'OCSP signing',
@@ -29,7 +29,7 @@ const bytes = (b, n) => b.subarray(n.off, n.end);
 function oid(b, n) { const d = bytes(b, n), out = [Math.floor(d[0] / 40), d[0] % 40]; let v = 0; for (let i = 1; i < d.length; i++) { v = v * 128 + (d[i] & 0x7f); if (!(d[i] & 0x80)) { out.push(v); v = 0; } } return out.join('.'); }
 const str = (b, n) => n.tag === 0x1e ? String.fromCharCode(...Array.from({ length: n.len / 2 }, (_, i) => (b[n.off + 2 * i] << 8) | b[n.off + 2 * i + 1])) : new TextDecoder().decode(bytes(b, n));
 function time(b, n) { const s = str(b, n); const m = n.tag === 0x17 ? /^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)?Z$/.exec(s) : /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)?Z$/.exec(s); if (!m) return null; let y = +m[1]; if (n.tag === 0x17) y += y < 50 ? 2000 : 1900; return Date.UTC(y, +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)); }
-function name(b, n) { return kids(b, n).map(set => { const atv = kids(b, kids(b, set)[0]); return [OID[oid(b, atv[0])] || oid(b, atv[0]), str(b, atv[1])]; }); }
+function name(b, n) { return kids(b, n).flatMap(set => kids(b, set).map((seq, j) => { const atv = kids(b, seq); return [OID[oid(b, atv[0])] || oid(b, atv[0]), str(b, atv[1]), j > 0]; })); }
 function parseCert(der) {
   const b = der, cert = read(b), [tbs, sigAlg] = kids(b, cert), t = kids(b, tbs);
   let i = 0; let version = 1;
@@ -62,7 +62,8 @@ function parseCert(der) {
   }
   return { version, serial, issuer, subject, nb, na, keyInfo, sigAlg: OID[oid(b, kids(b, sigAlg)[0])] || oid(b, kids(b, sigAlg)[0]), ext };
 }
-const dn = n => n.map(([k, v]) => `${k}=${v}`).join(', ');
+const ago = ms => { const d = Math.floor(ms / 864e5); return d < 1 ? 'today' : d === 1 ? '1 day ago' : d + ' days ago'; };
+const dn = n => n.map(([k, v, plus], i) => (i ? (plus ? ' + ' : ', ') : '') + `${k}=${v}`).join('');
 const cn = n => (n.find(x => x[0] === 'CN') || n.find(x => x[0] === 'O') || ['', '(no CN)'])[1];
 
 DevHub.register({
@@ -94,7 +95,7 @@ DevHub.register({
         if (c.err) return `<div class="msg err">${esc(c.err)}</div>`;
         const days = Math.floor((c.na - now) / 864e5), expired = now > c.na, early = now < c.nb, self = dn(c.subject) === dn(c.issuer);
         const role = c.ext.ca ? (self ? 'Root CA' : 'Intermediate CA') : 'Leaf';
-        return `<div class="panel"><div class="panel-head"><span class="chip">${certs.length > 1 ? i + 1 + ' · ' : ''}${role}</span><h3 style="word-break:break-all">${esc(cn(c.subject))}</h3><div class="spacer"></div>${expired ? `<span class="chip err">Expired ${-days} days ago</span>` : early ? '<span class="chip warn">Not valid yet</span>' : days < 30 ? `<span class="chip warn">Expires in ${days} days</span>` : `<span class="chip ok">Valid · ${days} days left</span>`}</div>
+        return `<div class="panel"><div class="panel-head"><span class="chip">${certs.length > 1 ? i + 1 + ' · ' : ''}${role}</span><h3 style="word-break:break-all">${esc(cn(c.subject))}</h3><div class="spacer"></div>${expired ? `<span class="chip err">Expired ${ago(now - c.na)}</span>` : early ? '<span class="chip warn">Not valid yet</span>' : days < 30 ? `<span class="chip warn">Expires in ${days} days</span>` : `<span class="chip ok">Valid · ${days} days left</span>`}</div>
           <div class="kv" style="grid-template-columns:130px 1fr auto">
             ${[['Subject', dn(c.subject)], ['Issuer', dn(c.issuer) + (self ? ' (self-signed)' : '')], ['Valid from', new Date(c.nb).toUTCString()], ['Valid to', new Date(c.na).toUTCString()], ['Key', c.keyInfo], ['Signature', c.sigAlg], ['Serial', c.serial.toUpperCase()], ['SHA-256', c.sha256], ['SHA-1', c.sha1]].map(([k, v]) => `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}">${icon('copy', 13)}</button>`).join('')}
             ${c.ext.san ? `<div class="k">SANs (${c.ext.san.length})</div><div class="v"><div class="row" style="gap:4px">${c.ext.san.map(s => `<span class="chip mono">${esc(s)}</span>`).join('')}</div></div><span></span>` : ''}

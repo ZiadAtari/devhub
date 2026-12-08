@@ -5,7 +5,8 @@ import DevHub from '../../core/hub.js';
 import { parseLossless, sortLossless, stringifyLossless, inexactNumbers } from './lossless.js';
 
 const { $, esc, icon } = DevHub;
-const sortKeys = v => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.keys(v).sort().reduce((o, k) => (o[k] = sortKeys(v[k]), o), {}) : v;
+// defineProperty, not o[k] = …, so a "__proto__" key is kept as an own key
+const sortKeys = v => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.keys(v).sort().reduce((o, k) => Object.defineProperty(o, k, { value: sortKeys(v[k]), enumerable: true, writable: true, configurable: true }), {}) : v;
 // Small strict JSON scanner: finds the first syntax error and where it is, with a readable message.
 function findError(s) {
   let i = 0;
@@ -17,27 +18,23 @@ function findError(s) {
     while (i < s.length) { const c = s[i]; if (c === '"') { i++; return; } if (c === '\\') { i += 2; continue; } if (c < ' ') fail('Raw line break or control character inside a string'); i++; }
     fail('Unterminated string');
   };
-  const val = () => {
-    ws(); const c = s[i];
-    if (c === '{') {
-      i++; ws(); if (s[i] === '}') { i++; return; }
-      for (;;) {
-        ws(); if (s[i] !== '"') fail(s[i] === "'" ? 'Keys need double quotes, not single quotes' : 'Expected a "quoted" key');
-        str(); ws(); if (s[i] !== ':') fail('Expected ":" after the key'); i++; val(); ws();
-        if (s[i] === ',') { i++; ws(); if (s[i] === '}') fail('Trailing comma before "}"'); continue; }
-        if (s[i] === '}') { i++; return; }
-        fail('Expected "," or "}" (missing comma?)');
+  const key = () => { ws(); if (s[i] !== '"') fail(s[i] === "'" ? 'Keys need double quotes, not single quotes' : 'Expected a "quoted" key'); str(); ws(); if (s[i] !== ':') fail('Expected ":" after the key'); i++; };
+  const val = () => { // iterative with an explicit stack, so deeply nested input cannot overflow the call stack
+    const st = [];
+    for (;;) {
+      ws(); const c = s[i];
+      if (c === '{' || c === '[') { i++; ws(); if (s[i] !== (c === '{' ? '}' : ']')) { st.push(c); if (c === '{') key(); continue; } i++; }
+      else scalar(c);
+      for (;;) { // a value is complete: handle "," or the closing bracket of each open container
+        if (!st.length) return;
+        const o = st[st.length - 1] === '{', close = o ? '}' : ']'; ws();
+        if (s[i] === ',') { i++; ws(); if (s[i] === close) fail(`Trailing comma before "${close}"`); if (o) key(); break; }
+        if (s[i] === close) { i++; st.pop(); continue; }
+        fail(`Expected "," or "${close}" (missing comma?)`);
       }
     }
-    if (c === '[') {
-      i++; ws(); if (s[i] === ']') { i++; return; }
-      for (;;) {
-        val(); ws();
-        if (s[i] === ',') { i++; ws(); if (s[i] === ']') fail('Trailing comma before "]"'); continue; }
-        if (s[i] === ']') { i++; return; }
-        fail('Expected "," or "]" (missing comma?)');
-      }
-    }
+  };
+  const scalar = c => {
     if (c === '"') return str();
     if (c === "'") fail('Strings need double quotes, not single quotes');
     const start = i, unquoted = () => { i = start; fail('Unquoted value: text must be wrapped in "double quotes"'); };
@@ -71,16 +68,25 @@ DevHub.register({
       <div class="statusbar" id="j-st"></div>`;
     const ed = $('#j-ed', el);
     const ind = () => indent === 'tab' ? '\t' : +indent;
+    const lines = t => { let n = 1, i = -1; while ((i = t.indexOf('\n', i + 1)) !== -1) n++; return n; };
+    let tooDeep = null; // text that could not be formatted because it nests too deeply
+    let seenText = null, seenResult = null, seenKey = '';
     function status() {
       [...$('#j-ind', el).children].forEach(b => b.classList.toggle('on', b.dataset.v == indent));
       const t = ed.value;
+      if (t === seenText && seenKey === String(t === tooDeep)) return seenResult;
+      seenText = t; seenKey = String(t === tooDeep);
+      return (seenResult = check(t));
+    }
+    function check(t) {
       if (!t.trim()) { $('#j-st', el).innerHTML = '<span class="faint">Paste or type JSON. Ctrl+Enter formats it.</span>'; return null; }
       try {
         const v = JSON.parse(t);
         const big = inexactNumbers(t);
         const kind = Array.isArray(v) ? `array · ${v.length} items` : v && typeof v === 'object' ? `object · ${Object.keys(v).length} keys` : typeof v;
-        $('#j-st', el).innerHTML = `<span class="chip ok">${icon('check', 12)} Valid JSON</span><span class="muted">${kind}</span><span class="faint">${(new Blob([t]).size / 1024).toFixed(1)} KB · ${t.split('\n').length} lines</span>`
-          + (big.length ? `<span style="color:var(--warn)" title="${esc(big.join(', '))}">${icon('alert', 12)} ${big.length >= 20 ? '20+' : big.length} number${big.length === 1 ? '' : 's'} too large for JavaScript, e.g. ${esc(big[0].slice(0, 24))}. Kept exactly as written here; JSON.parse would change ${big.length === 1 ? 'it' : 'them'}.</span>` : '');
+        $('#j-st', el).innerHTML = `<span class="chip ok">${icon('check', 12)} Valid JSON</span><span class="muted">${kind}</span><span class="faint">${(new Blob([t]).size / 1024).toFixed(1)} KB · ${lines(t)} lines</span>`
+          + (big.length ? `<span style="color:var(--warn)" title="${esc(big.join(', '))}">${icon('alert', 12)} ${big.length >= 20 ? '20+' : big.length} number${big.length === 1 ? '' : 's'} too large for JavaScript, e.g. ${esc(big[0].slice(0, 24))}. Kept exactly as written here; JSON.parse would change ${big.length === 1 ? 'it' : 'them'}.</span>` : '')
+          + (t === tooDeep ? `<span style="color:var(--warn)">${icon('alert', 12)} Too deeply nested to format; the text was left unchanged.</span>` : '');
         return { v };
       } catch (e) {
         const L = locate(e, t);
@@ -95,7 +101,10 @@ DevHub.register({
       // Reformat from the text itself so big numbers, 1e999 and duplicate keys survive unchanged.
       let out;
       try { const n = parseLossless(ed.value); out = stringifyLossless(a === 'sort' ? sortLossless(n) : n, a === 'minify' ? 0 : ind()); }
-      catch (e) { out = a === 'minify' ? JSON.stringify(r.v) : JSON.stringify(a === 'sort' ? sortKeys(r.v) : r.v, null, ind()); } // e.g. nesting too deep to recurse
+      catch (e) { // e.g. nesting too deep to recurse
+        try { out = a === 'minify' ? JSON.stringify(r.v) : JSON.stringify(a === 'sort' ? sortKeys(r.v) : r.v, null, ind()); }
+        catch (e2) { tooDeep = ed.value; status(); return; }
+      }
       ed.value = out;
       status();
     }
@@ -106,8 +115,10 @@ DevHub.register({
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); act('format'); }
       if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); const s = ed.selectionStart; ed.setRangeText(indent === 'tab' ? '\t' : ' '.repeat(+indent), s, ed.selectionEnd, 'end'); }
     });
-    ed.addEventListener('paste', () => setTimeout(() => { if (status()) act('format'); }, 0));
-    if (ctx.input != null) { ed.value = ctx.input; if (status()) act('format'); }
+    const AUTO_MAX = 1e6;
+    const auto = () => { if (!status()) return; if (ed.value.length <= AUTO_MAX) act('format'); else $('#j-st', el).insertAdjacentHTML('beforeend', '<span class="faint">Large document: not formatted automatically. Press Format (Ctrl+Enter).</span>'); };
+    ed.addEventListener('paste', () => setTimeout(auto, 0));
+    if (ctx.input != null) { ed.value = ctx.input; auto(); }
     status(); ed.focus();
   }
 });
