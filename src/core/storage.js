@@ -14,24 +14,74 @@ import { VERSION } from './version.js';
 /* ---- persistent settings (namespaced localStorage) ---- */
 export const store = {
   ns: 'devhub:',
-  get(k, d) { try { const v = localStorage.getItem(this.ns + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) {
-    try { localStorage.setItem(this.ns + k, JSON.stringify(v)); this.failed = false; return true; }
-    catch (e) { // one warning per failure streak, not one per keystroke
-      if (!this.failed) toast('Could not write to browser storage' + (e && e.name === 'QuotaExceededError' ? ': it is full. Changes stay in this tab until there is room.' : ''), 'error');
-      this.failed = true; return false;
+  get(k, d) {
+    try {
+      const v = localStorage.getItem(this.ns + k);
+      return v == null ? d : JSON.parse(v);
+    } catch (e) {
+      return d;
     }
   },
-  del(k) { try { localStorage.removeItem(this.ns + k); } catch (e) {} }
+  set(k, v) {
+    try {
+      localStorage.setItem(this.ns + k, JSON.stringify(v));
+      this.failed = false;
+      return true;
+    } catch (e) {
+      // one warning per failure streak, not one per keystroke
+      if (!this.failed)
+        toast(
+          'Could not write to browser storage' +
+            (e && e.name === 'QuotaExceededError' ? ': it is full. Changes stay in this tab until there is room.' : ''),
+          'error',
+        );
+      this.failed = true;
+      return false;
+    }
+  },
+  del(k) {
+    try {
+      localStorage.removeItem(this.ns + k);
+    } catch (e) {}
+  },
 };
-
 
 /* ---- tiny IndexedDB key/value (used to remember a linked data file) ---- */
 export const idb = {
-  open() { return new Promise((res, rej) => { const r = indexedDB.open('devhub', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
-  async get(k) { const db = await this.open(); return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
-  async set(k, v) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); },
-  async del(k) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete(k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
+  open() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open('devhub', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async get(k) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const q = db.transaction('kv').objectStore('kv').get(k);
+      q.onsuccess = () => res(q.result);
+      q.onerror = () => rej(q.error);
+    });
+  },
+  async set(k, v) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put(v, k);
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
+    });
+  },
+  async del(k) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').delete(k);
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
+    });
+  },
 };
 
 /* ---- data file format ----
@@ -40,8 +90,13 @@ export const idb = {
 export function parseDataFile(text) {
   if (!text || !text.trim()) return null; // brand-new empty file
   let obj;
-  try { obj = JSON.parse(text); } catch (e) { throw new Error('That file is not valid JSON'); }
-  if (obj && obj.format === 2 && obj.data && typeof obj.data === 'object') return { savedAt: +obj.savedAt || 0, items: obj.data };
+  try {
+    obj = JSON.parse(text);
+  } catch (e) {
+    throw new Error('That file is not valid JSON');
+  }
+  if (obj && obj.format === 2 && obj.data && typeof obj.data === 'object')
+    return { savedAt: +obj.savedAt || 0, items: obj.data };
   if (obj && Array.isArray(obj.tasks)) return { savedAt: +obj.savedAt || 0, items: { tasks: obj } };
   throw new Error('That file is not a DevHub data file');
 }
@@ -53,42 +108,93 @@ export const data = {
   load() {
     let d = store.get(DATA_KEY, null);
     // Unreadable saved data would be replaced by the next change. Keep a copy and say so instead.
-    let raw = null; try { raw = localStorage.getItem(store.ns + DATA_KEY); } catch (e) {}
+    let raw = null;
+    try {
+      raw = localStorage.getItem(store.ns + DATA_KEY);
+    } catch (e) {}
     if (raw != null && !(d && d.items && typeof d.items === 'object')) {
       const backup = DATA_KEY + '-unreadable-' + Date.now();
-      try { localStorage.setItem(store.ns + backup, raw); } catch (e) {}
-      setTimeout(() => toast(`Saved data in this browser could not be read, so DevHub started empty. A copy was kept as localStorage "${store.ns + backup}".`, 'error'), 500);
+      try {
+        localStorage.setItem(store.ns + backup, raw);
+      } catch (e) {}
+      setTimeout(
+        () =>
+          toast(
+            `Saved data in this browser could not be read, so DevHub started empty. A copy was kept as localStorage "${store.ns + backup}".`,
+            'error',
+          ),
+        500,
+      );
       d = null;
     }
-    if (!d) { // migrate from the single-file prototype, which kept tasks under devhub:tasks
+    if (!d) {
+      // migrate from the single-file prototype, which kept tasks under devhub:tasks
       const legacy = store.get('tasks', null);
-      if (legacy && Array.isArray(legacy.tasks)) { d = { savedAt: legacy.savedAt || 0, items: { tasks: legacy } }; store.set(DATA_KEY, d); }
+      if (legacy && Array.isArray(legacy.tasks)) {
+        d = { savedAt: legacy.savedAt || 0, items: { tasks: legacy } };
+        store.set(DATA_KEY, d);
+      }
     }
     this.doc = d && d.items ? d : { savedAt: 0, items: {} };
   },
-  get(key, fallback) { return Object.prototype.hasOwnProperty.call(this.doc.items, key) ? this.doc.items[key] : fallback; },
+  get(key, fallback) {
+    return Object.prototype.hasOwnProperty.call(this.doc.items, key) ? this.doc.items[key] : fallback;
+  },
   set(key, value) {
-    this.doc.items[key] = value; this.doc.savedAt = Date.now();
+    this.doc.items[key] = value;
+    this.doc.savedAt = Date.now();
     store.set(DATA_KEY, this.doc);
     dataFile.queueWrite();
     this.emit([key], false);
   },
-  isEmpty() { return !Object.keys(this.doc.items).length; },
+  isEmpty() {
+    return !Object.keys(this.doc.items).length;
+  },
   // Replace everything (merge = keep keys the incoming doc doesn't have). Tools are told it came from outside.
   replace(incoming, merge) {
     const old = Object.keys(this.doc.items);
-    this.doc = { savedAt: incoming.savedAt || Date.now(), items: merge ? Object.assign({}, this.doc.items, incoming.items) : Object.assign({}, incoming.items) };
+    this.doc = {
+      savedAt: incoming.savedAt || Date.now(),
+      items: merge ? Object.assign({}, this.doc.items, incoming.items) : Object.assign({}, incoming.items),
+    };
     store.set(DATA_KEY, this.doc);
     this.emit([...new Set(old.concat(Object.keys(this.doc.items)))], true);
   },
-  touch() { this.doc.savedAt = Date.now(); store.set(DATA_KEY, this.doc); dataFile.queueWrite(); },
+  touch() {
+    this.doc.savedAt = Date.now();
+    store.set(DATA_KEY, this.doc);
+    dataFile.queueWrite();
+  },
   // fn({ external }) runs after `key` changes. external = true when the change came from the file, an import or another tab.
-  on(key, fn) { if (!this.subs.has(key)) this.subs.set(key, new Set()); this.subs.get(key).add(fn); return () => this.subs.get(key).delete(fn); },
+  on(key, fn) {
+    if (!this.subs.has(key)) this.subs.set(key, new Set());
+    this.subs.get(key).add(fn);
+    return () => this.subs.get(key).delete(fn);
+  },
   emit(keys, external) {
-    keys.concat('*').forEach(k => (this.subs.get(k) || []).forEach(fn => { try { fn({ key: k, external }); } catch (e) { console.error(e); } }));
+    keys.concat('*').forEach(k =>
+      (this.subs.get(k) || []).forEach(fn => {
+        try {
+          fn({ key: k, external });
+        } catch (e) {
+          console.error(e);
+        }
+      }),
+    );
   },
   serialize() {
-    return JSON.stringify({ app: 'devhub', format: 2, appVersion: VERSION, savedAt: this.doc.savedAt, exportedAt: new Date().toISOString(), data: this.doc.items }, null, 2);
+    return JSON.stringify(
+      {
+        app: 'devhub',
+        format: 2,
+        appVersion: VERSION,
+        savedAt: this.doc.savedAt,
+        exportedAt: new Date().toISOString(),
+        data: this.doc.items,
+      },
+      null,
+      2,
+    );
   },
 };
 
@@ -96,11 +202,32 @@ export const data = {
 const PICK = { types: [{ description: 'DevHub data', accept: { 'application/json': ['.json'] } }] };
 export const dataFile = {
   supported: typeof window.showSaveFilePicker === 'function' && typeof window.showOpenFilePicker === 'function',
-  handle: null, status: 'none', name: '', timer: null, lastError: '', listeners: new Set(),
+  handle: null,
+  status: 'none',
+  name: '',
+  timer: null,
+  lastError: '',
+  listeners: new Set(),
   // status: none | linked | needs-permission | error
-  onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); },
-  changed() { this.listeners.forEach(f => { try { f(); } catch (e) { console.error(e); } }); },
-  set(h, status) { this.handle = h; this.name = h ? h.name : ''; this.status = status; this.changed(); },
+  onChange(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  },
+  changed() {
+    this.listeners.forEach(f => {
+      try {
+        f();
+      } catch (e) {
+        console.error(e);
+      }
+    });
+  },
+  set(h, status) {
+    this.handle = h;
+    this.name = h ? h.name : '';
+    this.status = status;
+    this.changed();
+  },
 
   async init() {
     if (!this.supported) return;
@@ -108,8 +235,9 @@ export const dataFile = {
     // and flush pending writes when you leave it. Added before anything can return early, so a file linked
     // later in the session (Create / Open existing data file) is kept in sync too.
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') { if (this.status === 'linked') this.sync(true); }
-      else this.flush();
+      if (document.visibilityState === 'visible') {
+        if (this.status === 'linked') this.sync(true);
+      } else this.flush();
     });
     window.addEventListener('pagehide', () => this.flush());
     try {
@@ -118,7 +246,9 @@ export const dataFile = {
       const p = await h.queryPermission({ mode: 'readwrite' });
       this.set(h, p === 'granted' ? 'linked' : 'needs-permission');
       if (this.status === 'linked') await this.sync(false);
-    } catch (e) { console.warn(e); }
+    } catch (e) {
+      console.warn(e);
+    }
   },
   // Create a new file and start saving to it.
   async link() {
@@ -126,8 +256,11 @@ export const dataFile = {
       const h = await showSaveFilePicker(Object.assign({ suggestedName: 'devhub-data.json' }, PICK));
       await idb.set('dataFile', h);
       this.set(h, 'linked');
-      await this.write(); toast('Saving every change to ' + h.name);
-    } catch (e) { if (e.name !== 'AbortError') toast('Could not link file: ' + e.message, 'error'); }
+      await this.write();
+      toast('Saving every change to ' + h.name);
+    } catch (e) {
+      if (e.name !== 'AbortError') toast('Could not link file: ' + e.message, 'error');
+    }
   },
   // Open a file you already have (e.g. after browser data was cleared, or on a second PC).
   async openExisting() {
@@ -136,13 +269,23 @@ export const dataFile = {
       const incoming = parseDataFile(await (await h.getFile()).text());
       const p = await h.requestPermission({ mode: 'readwrite' });
       if (p !== 'granted') throw new Error('Write permission was not granted');
-      if (incoming && !data.isEmpty() && JSON.stringify(incoming.items) !== JSON.stringify(data.doc.items)
-        && !confirm(`Replace the data in this browser with the data in ${h.name}?\n\nTip: use "Export backup" first if you're unsure.`)) return;
+      if (
+        incoming &&
+        !data.isEmpty() &&
+        JSON.stringify(incoming.items) !== JSON.stringify(data.doc.items) &&
+        !confirm(
+          `Replace the data in this browser with the data in ${h.name}?\n\nTip: use "Export backup" first if you're unsure.`,
+        )
+      )
+        return;
       await idb.set('dataFile', h);
       this.set(h, 'linked');
-      if (incoming) data.replace(incoming); else await this.write();
+      if (incoming) data.replace(incoming);
+      else await this.write();
       toast('Loaded and linked ' + h.name);
-    } catch (e) { if (e.name !== 'AbortError') toast(e.message, 'error'); }
+    } catch (e) {
+      if (e.name !== 'AbortError') toast(e.message, 'error');
+    }
   },
   // Browsers ask again for write access after a restart; this needs a click.
   async reconnect() {
@@ -150,18 +293,32 @@ export const dataFile = {
     try {
       const p = await this.handle.requestPermission({ mode: 'readwrite' });
       if (p !== 'granted') return toast('Permission not granted', 'error');
-      this.set(this.handle, 'linked'); await this.sync(true);
-    } catch (e) { this.lastError = e.message; this.set(this.handle, 'error'); toast('Could not open ' + this.name + ': ' + e.message, 'error'); }
+      this.set(this.handle, 'linked');
+      await this.sync(true);
+    } catch (e) {
+      this.lastError = e.message;
+      this.set(this.handle, 'error');
+      toast('Could not open ' + this.name + ': ' + e.message, 'error');
+    }
   },
   // The newer side wins: load the file if it was saved later than this browser's copy, otherwise write ours.
   async sync(announce) {
     if (!this.handle) return;
     let incoming;
-    try { incoming = parseDataFile(await (await this.handle.getFile()).text()); }
-    catch (e) {
-      if (e.name === 'NotFoundError') { this.lastError = 'The file was moved or deleted'; this.set(this.handle, 'error'); return; }
-      if (e.name === 'NotAllowedError') { this.set(this.handle, 'needs-permission'); return; }
-      console.warn(e); incoming = null; // unreadable content: our copy overwrites it below
+    try {
+      incoming = parseDataFile(await (await this.handle.getFile()).text());
+    } catch (e) {
+      if (e.name === 'NotFoundError') {
+        this.lastError = 'The file was moved or deleted';
+        this.set(this.handle, 'error');
+        return;
+      }
+      if (e.name === 'NotAllowedError') {
+        this.set(this.handle, 'needs-permission');
+        return;
+      }
+      console.warn(e);
+      incoming = null; // unreadable content: our copy overwrites it below
     }
     if (incoming && incoming.savedAt > (data.doc.savedAt || 0)) {
       data.replace(incoming);
@@ -169,20 +326,36 @@ export const dataFile = {
     } else if (!incoming || incoming.savedAt < (data.doc.savedAt || 0)) await this.write();
   },
   async unlink() {
-    clearTimeout(this.timer); this.timer = null;
-    try { await idb.del('dataFile'); } catch (e) {}
-    this.set(null, 'none'); toast('File unlinked. Data stays in this browser.');
+    clearTimeout(this.timer);
+    this.timer = null;
+    try {
+      await idb.del('dataFile');
+    } catch (e) {}
+    this.set(null, 'none');
+    toast('File unlinked. Data stays in this browser.');
   },
-  queueWrite() { if (this.status !== 'linked') return; clearTimeout(this.timer); this.timer = setTimeout(() => this.write(), 350); },
-  flush() { if (this.timer) { clearTimeout(this.timer); this.write(); } },
+  queueWrite() {
+    if (this.status !== 'linked') return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.write(), 350);
+  },
+  flush() {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.write();
+    }
+  },
   async write() {
     this.timer = null;
     if (!this.handle) return;
     try {
-      const w = await this.handle.createWritable(); await w.write(data.serialize()); await w.close();
+      const w = await this.handle.createWritable();
+      await w.write(data.serialize());
+      await w.close();
       if (this.status !== 'linked') this.set(this.handle, 'linked');
     } catch (e) {
-      console.warn(e); this.lastError = e.message;
+      console.warn(e);
+      this.lastError = e.message;
       this.set(this.handle, e.name === 'NotAllowedError' ? 'needs-permission' : 'error');
     }
   },
@@ -197,6 +370,8 @@ window.addEventListener('storage', e => {
 });
 
 // Ask the browser not to evict our storage under disk pressure (best effort; ignored where unsupported).
-try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
+try {
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+} catch (e) {}
 
 data.load();

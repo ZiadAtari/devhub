@@ -1,12 +1,60 @@
-.df-in textarea{min-height:180px;resize:vertical}
-.df-wrap{background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:72vh}
-table.df{width:100%;border-collapse:collapse;font:12.5px/1.5 var(--mono);table-layout:fixed}
-table.df td{padding:0 8px;white-space:pre-wrap;word-break:break-all;vertical-align:top}
-table.df td.ln{text-align:right;color:var(--faint);user-select:none;background:var(--panel2);font-size:11.5px}
-table.df.df-split td:nth-child(2){border-right:1px solid var(--border)}
-table.df td.del{background:var(--err-weak)}
-table.df td.ins{background:var(--ok-weak)}
-table.df td.empty{background:repeating-linear-gradient(-45deg,transparent 0 5px,var(--panel2) 5px 10px)}
-table.df del{background:rgba(240,113,122,.35);text-decoration:none;border-radius:2px}
-table.df ins{background:rgba(76,195,138,.35);text-decoration:none;border-radius:2px}
-table.df tr.df-skip td{background:var(--panel2);color:var(--faint);text-align:center;font-family:var(--sans);font-size:12px;padding:3px}
+.df-in textarea {
+  min-height: 180px;
+  resize: vertical;
+}
+.df-wrap {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: auto;
+  max-height: 72vh;
+}
+table.df {
+  width: 100%;
+  border-collapse: collapse;
+  font: 12.5px/1.5 var(--mono);
+  table-layout: fixed;
+}
+table.df td {
+  padding: 0 8px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  vertical-align: top;
+}
+table.df td.ln {
+  text-align: right;
+  color: var(--faint);
+  user-select: none;
+  background: var(--panel2);
+  font-size: 11.5px;
+}
+table.df.df-split td:nth-child(2) {
+  border-right: 1px solid var(--border);
+}
+table.df td.del {
+  background: var(--err-weak);
+}
+table.df td.ins {
+  background: var(--ok-weak);
+}
+table.df td.empty {
+  background: repeating-linear-gradient(-45deg, transparent 0 5px, var(--panel2) 5px 10px);
+}
+table.df del {
+  background: rgba(240, 113, 122, 0.35);
+  text-decoration: none;
+  border-radius: 2px;
+}
+table.df ins {
+  background: rgba(76, 195, 138, 0.35);
+  text-decoration: none;
+  border-radius: 2px;
+}
+table.df tr.df-skip td {
+  background: var(--panel2);
+  color: var(--faint);
+  text-align: center;
+  font-family: var(--sans);
+  font-size: 12px;
+  padding: 3px;
+}

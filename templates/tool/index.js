@@ -8,13 +8,13 @@ import DevHub from '../../core/hub.js';
 const { $, esc, icon, store } = DevHub;
 
 DevHub.register({
-  id: '__ID__',                  // unique, used in the URL: DevHub.html#/__ID__
-  order: 900,                    // sidebar position (lower = higher up). Built-ins use 0–99.
-  name: '__NAME__',              // sidebar + Ctrl+K label
-  group: 'Tools',                // sidebar section. A new name makes a new section.
-  icon: 'bolt',                  // a key from src/core/icons.js
-  desc: 'One-line description',  // shown in the top bar and on Home
-  keywords: 'search words',      // extra words for Ctrl+K
+  id: '__ID__', // unique, used in the URL: DevHub.html#/__ID__
+  order: 900, // sidebar position (lower = higher up). Built-ins use 0–99.
+  name: '__NAME__', // sidebar + Ctrl+K label
+  group: 'Tools', // sidebar section. A new name makes a new section.
+  icon: 'bolt', // a key from src/core/icons.js
+  desc: 'One-line description', // shown in the top bar and on Home
+  keywords: 'search words', // extra words for Ctrl+K
 
   // el: the main area. ctx.actions: the top-bar slot. ctx.onKey(fn): single-key shortcuts. ctx.arg: text after #/__ID__/
   render(el, ctx) {
@@ -26,8 +26,11 @@ DevHub.register({
         <button class="btn" data-copy="#__ID__-out">${icon('copy', 14)} Copy</button>
       </div>
     </div></div>`;
-    const input = $('#__ID__-in', el), out = $('#__ID__-out', el);
-    input.addEventListener('input', () => { out.textContent = input.value.toUpperCase(); });
+    const input = $('#__ID__-in', el),
+      out = $('#__ID__-out', el);
+    input.addEventListener('input', () => {
+      out.textContent = input.value.toUpperCase();
+    });
 
     // Saving:
     //   store.get/set(key, value)       per-browser preferences (not in the data file)
