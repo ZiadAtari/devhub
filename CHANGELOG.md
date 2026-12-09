@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- JSON: a **Tree** view (Text/Tree switch) with collapsible objects and arrays, keyboard navigation, Expand/Collapse all, and big documents drawn 200 items at a time. Click a value to see its path and copy it as JSONPath, jq or JavaScript, or copy the value.
+- JSON: a **filter** box. JSONPath and jq-style paths (`$.items[*].name`, `.items[].name`, `$..id`, slices, `[?(@.age > 30)]`, `=~ /regex/`, `| length`, `| keys`) show the matches beside the text, or as the tree. Matches keep big numbers exactly; "Use as input" replaces the text with the result.
+- JSON: line numbers, with the line of a syntax error marked in red.
 - Tasks: deleting, archiving, archiving all done tickets and dragging a card to another column can be undone for a few seconds, with the Undo button on the message or Ctrl+Z. Delete no longer asks for confirmation.
 - Data file on two PCs: when the file changed on another machine and this browser changed too, the two are merged instead of the newer one replacing the other. Tickets and snippets merge one by one, notes and context from both sides are kept, and a ticket created with the same ID on both machines is renumbered rather than lost. DevHub also checks the file before each save, so it no longer writes over changes that arrived from another PC.
 - Developer: the code is formatted with Prettier and checked with ESLint. 91 unit tests (Vitest) cover paste detection, semver, the markup renderer, JSON/JSONC, Convert, Diff, Cron, lockfiles and the Tasks data. CI runs lint, the format check and the unit tests before building.

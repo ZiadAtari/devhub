@@ -542,6 +542,23 @@ await page.waitForTimeout(200);
 (await page.inputValue('#j-ed')).includes('12345678901234567890')
   ? ok('json: big integers kept as written')
   : fail('json rounded a big integer');
+// JSON: filter, tree view and path copy
+await page.fill('#j-q', '$.id');
+await page.waitForTimeout(300);
+(await page.textContent('#j-res-out')).includes('12345678901234567890')
+  ? ok('json: filter keeps big numbers')
+  : fail('json filter result: ' + (await page.textContent('#j-res-out')));
+await page.fill('#j-q', '');
+await page.click('#j-view [data-v="tree"]');
+await page.waitForTimeout(200);
+await page.click('.jt-row:has-text("id")');
+(await page.textContent('#j-path code')) === '$.id'
+  ? ok('json: tree shows the path of a value')
+  : fail('json: no path');
+await page.click('#j-view [data-v="text"]');
+await page.fill('#j-ed', '{"a": [1, 2,]}');
+await page.waitForTimeout(300);
+(await page.locator('.j-gut-err').count()) ? ok('json: error line marked') : fail('json: error line not marked');
 await tool('regex');
 await page.fill('#rx-text', 'a'.repeat(40) + '!');
 await page.fill('#rx-src', '(a+)+$');
