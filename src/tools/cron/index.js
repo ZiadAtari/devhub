@@ -5,7 +5,7 @@
    ============================================================================= */
 import DevHub from '../../core/hub.js';
 
-const { $, esc, icon, store, pad2 } = DevHub;
+const { $, esc, store, pad2 } = DevHub;
 
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'],
   DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];

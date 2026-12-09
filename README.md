@@ -1,6 +1,6 @@
 # DevHub
 
-An offline toolbox for everyday engineering work: paste an error, a log, a token, a curl command or a blob of data and DevHub tells you what it is and what to do with it. It has 40 tools, from a stack-trace analyzer and a cert decoder to a Node.js toolkit (package.json doctor, lockfile inspector, flame graphs). It ships as **one self-contained HTML file** that you open straight from disk. It needs no server and no install, and it makes no network requests (a Content-Security-Policy blocks them all).
+An offline toolbox for everyday engineering work: paste an error, a log, a token, a curl command or a blob of data and DevHub tells you what it is and what to do with it. It has 43 tools, from a stack-trace analyzer and a cert decoder to a Node.js toolkit (package.json doctor, lockfile inspector, flame graphs). It ships as **one self-contained HTML file** that you open straight from disk. It needs no server and no install, and it makes no network requests (a Content-Security-Policy blocks them all).
 
 The source is a normal project, so each tool can be changed on its own. The build puts everything back into a single `DevHub.html`.
 
@@ -22,13 +22,13 @@ Other keys: `?` lists shortcuts, `P` pins the current tool to the top of the sid
 
 | Section | Tools |
 | --- | --- |
-| Work | Tasks board (rich text, linked tickets, context, time tracking), Snippets (saved commands with `{{placeholders}}`) |
+| Work | Tasks board (rich text, linked tickets, context, time tracking, undo), Snippets (saved commands with `{{placeholders}}`), Git helpers (branch name and Conventional Commit message from a ticket, commit message linter) |
 | Debug | Error lens (stack traces from JS, Python, Java, .NET, Go, Rust, Ruby, PHP: root cause, your frames, ~110 known errors with fixes, including Node's ERR_* and npm errors), Log analyzer, Text inspector (invisible/confusable chars, mojibake), Diff, Regex tester (with plain-English explanation and code), Error & status codes |
-| Transform | JSON (format, tree view, JSONPath/jq filter, path copy), Convert data (JSON/YAML/XML/CSV/TSV/.env/query string/Markdown/SQL INSERT), Encode/Decode, SQL format & lint, JSON to types (TS, Zod, Go, Python, C#, Java, Kotlin, Rust, JSON Schema), Text tools, Numbers & bits, Timestamps |
+| Transform | JSON (format, tree view, JSONPath/jq filter, path copy), Convert data (JSON/YAML/XML/CSV/TSV/.env/query string/Markdown/SQL INSERT), Encode/Decode, SQL format & lint, JSON to types (TS, Zod, Go, Python, C#, Java, Kotlin, Rust, JSON Schema), Text tools, Numbers & bits, Timestamps, Markdown preview (copy as HTML, Slack, Jira) |
 | Inspect | JWT, Hash & HMAC, ID inspector (UUID v1–v7, ULID, ObjectId, KSUID, Snowflake) |
 | Web & network | HTTP request builder (curl in, code out for 10 languages), URL inspector, Subnet calculator, Certificate decoder, Colour |
 | Generate | Passwords, Secrets & keys, Mock data |
-| Reference | Cron, chmod, Cheat sheets (git rescue, docker, k8s, shell, PowerShell, Postgres, Node, Python, HTTP headers, semver) |
+| Reference | Cron, chmod, Cheat sheets (git rescue, docker, k8s, shell, PowerShell, Postgres, Node, Python, HTTP headers, semver), World clock (meeting planner across zones) |
 | Node.js | package.json doctor (ranges, duplicates, engines, type, ESM/CJS, exports maps), Semver playground, Lockfile inspector (npm, Yarn, pnpm: tree, duplicates, why is it installed), .env tools (validate, diff with .env.example, mask secrets), npm scripts (run order, pre/post hooks, Windows pitfalls), Route mapper (Express, Fastify, Koa, Hono, NestJS to a table and curl), Profile viewer (.cpuprofile flame graph, heap snapshot summary), tsconfig explainer (TS 6.0 deprecations, module/target combos), Node cheat sheets (fs/path/stream, CLI and inspect flags, event loop) |
 
 ### Where your data lives
@@ -119,7 +119,7 @@ To save something:
 - `DevHub.store.get(key, fallback)` / `.set(key, value)` for per-browser preferences.
 - `DevHub.data.get(key, fallback)` / `.set(key, value)` for real data that should also go into the data file. `DevHub.data.on(key, ({ external }) => …)` tells you when it changed underneath you (file loaded, backup imported, another tab).
 
-Built-in `order` values: Home 0, Work 10–12, Debug 20–25, Transform 30–37, Inspect 40–42, Web & network 50–54, Generate 60–62, Reference 70–72, Node.js 80–88. Shared Node helpers: `src/core/semver.js` (npm range rules), `src/core/jsonc.js` (comments, duplicate keys), `src/core/findings.js` (the doctor-style findings list).
+Built-in `order` values: Home 0, Work 10–13, Debug 20–25, Transform 30–38, Inspect 40–42, Web & network 50–54, Generate 60–62, Reference 70–73, Node.js 80–88. Shared Node helpers: `src/core/semver.js` (npm range rules), `src/core/jsonc.js` (comments, duplicate keys), `src/core/findings.js` (the doctor-style findings list).
 
 To hand text to another tool, call `DevHub.send('json', text)`; the target reads it as `ctx.input`. To make Paste-anything offer your tool, add a rule to `src/core/detect.js`. `DevHub.paletteSources.push(q => [...])` adds Ctrl+K items.
 

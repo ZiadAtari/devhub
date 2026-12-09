@@ -4,7 +4,7 @@
    axios, Python, Go, C#, Java, PowerShell, HTTPie or curl for bash/cmd/PowerShell.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import { parseLossless, sortLossless, stringifyLossless, inexactNumbers } from '../json/lossless.js';
+import { parseLossless, stringifyLossless, inexactNumbers } from '../json/lossless.js';
 import './curl.css';
 
 const { $, $$, esc, icon, store, bytesToB64, utf8enc } = DevHub;

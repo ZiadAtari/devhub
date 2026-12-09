@@ -3,7 +3,7 @@
    ============================================================================= */
 import DevHub from '../../core/hub.js';
 
-const { $, esc, icon, toHex, bytesToB64, b64url } = DevHub;
+const { $, icon, toHex, bytesToB64, b64url } = DevHub;
 function uuid4() {
   if (crypto.randomUUID) return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16));

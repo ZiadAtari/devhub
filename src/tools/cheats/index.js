@@ -50,7 +50,7 @@ DevHub.register({
       const sets = words.length ? Object.entries(ALL) : [[sheet, ALL[sheet]]];
       let html = '',
         keys = new Set();
-      for (const [k, [name, rows]] of sets) {
+      for (const [, [name, rows]] of sets) {
         const rs = rows.filter(r => words.every(w => (r.join(' ') + ' ' + name).toLowerCase().includes(w)));
         if (!rs.length) continue;
         rs.forEach(r => (r[1].match(/<([a-z][\w -]*)>/gi) || []).forEach(m => keys.add(m.slice(1, -1))));

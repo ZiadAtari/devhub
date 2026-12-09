@@ -3,7 +3,7 @@
    ============================================================================= */
 import DevHub from '../../core/hub.js';
 
-const { $, $$, esc, icon, utf8enc, toHex, bytesToB64, debounce } = DevHub;
+const { $, esc, icon, utf8enc, toHex, bytesToB64, debounce } = DevHub;
 const ALGS = ['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'];
 DevHub.register({
   id: 'hash',

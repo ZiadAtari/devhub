@@ -4,7 +4,7 @@
    ============================================================================= */
 import DevHub from '../../core/hub.js';
 
-const { $, $$, esc, icon, store } = DevHub;
+const { $, esc, icon, store } = DevHub;
 
 // Tiny BigInt expression parser: + - * / % ** & | ^ ~ << >> ( ), literals in any base. No eval (blocked by the CSP anyway).
 // Only the chosen operator is evaluated (building a table of all of them ran l << r and l ** r for

@@ -3,7 +3,7 @@
    highlighted. Can ignore whitespace/case, and compare JSON by meaning.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import { parseLossless, sortLossless, stringifyLossless, inexactNumbers } from '../json/lossless.js';
+import { parseLossless, sortLossless, stringifyLossless } from '../json/lossless.js';
 import './diff.css';
 import { diffArrays } from '../../core/diff.js';
 

@@ -559,6 +559,26 @@ await page.click('#hn-prev');
   : ok('home: notes are per day');
 (await page.textContent('#su-out')).includes('Today') ? ok('home: standup shown') : fail('home: no standup');
 await tool('json', '{"id": 12345678901234567890}');
+// New tools: Git helpers, Markdown preview, World clock
+await tool('git');
+await page.fill('#g-subject', 'Handle expired tokens');
+/^feature\/(T-\d+-)?handle-expired-tokens$/.test(await page.textContent('#g-branch'))
+  ? ok('git: branch name from the summary')
+  : fail('git branch: ' + (await page.textContent('#g-branch')));
+await page.fill('#g-lint-in', 'Added stuff.');
+await page.waitForTimeout(250);
+await has('#g-lint-out', 'imperative', 'git: commit linter flags past tense');
+await tool('markdown', '# Title\n\n| a | b |\n| --- | --- |\n| 1 | 2 |');
+await has('#md-prev table', '1', 'markdown: table rendered');
+await tool('clock');
+await page.fill('#wc-q', 'Tokyo');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(150);
+await has('#wc-now', 'Tokyo', 'clock: zone added');
+(await page.locator('#wc-grid .wc-row').count()) >= 3
+  ? ok('clock: planner has a row per zone')
+  : fail('clock: planner rows ' + (await page.locator('#wc-grid .wc-row').count()));
+await tool('json', '{"id": 12345678901234567890}');
 // JSON: filter, tree view and path copy
 await page.fill('#j-q', '$.id');
 await page.waitForTimeout(300);

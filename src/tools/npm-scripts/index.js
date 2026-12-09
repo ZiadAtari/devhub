@@ -7,7 +7,7 @@ import DevHub from '../../core/hub.js';
 import { summary, renderFindings, md } from '../../core/findings.js';
 import './npm-scripts.css';
 
-const { $, esc, icon, store } = DevHub;
+const { $, esc, icon } = DevHub;
 let last = '',
   lastSel = '';
 

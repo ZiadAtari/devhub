@@ -1,0 +1,78 @@
+.git-grid {
+  display: grid;
+  gap: 0 12px;
+}
+.git-grid.g3 {
+  grid-template-columns: 1.2fr 1fr 2fr;
+}
+.git-grid.g2 {
+  grid-template-columns: 3fr 1fr;
+}
+.git .field .input {
+  width: 100%;
+}
+.git textarea.input {
+  width: 100%;
+}
+.git-out {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.git-out code {
+  flex: 1;
+  min-width: 200px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.git-msg {
+  margin: 0 0 10px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.git-lint {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gl {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13.5px;
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+.gl svg {
+  flex: none;
+  margin-top: 3px;
+}
+.gl-error {
+  background: var(--err-weak);
+  color: var(--err);
+}
+.gl-warn {
+  background: var(--warn-weak);
+  color: var(--warn);
+}
+.gl-ok {
+  background: var(--ok-weak);
+  color: var(--ok);
+}
+@media (max-width: 700px) {
+  .git-grid.g3,
+  .git-grid.g2 {
+    grid-template-columns: 1fr;
+  }
+}
