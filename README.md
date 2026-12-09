@@ -120,9 +120,13 @@ Keep tools offline. The built page blocks network requests, so `fetch` calls to 
 
 ## Releasing
 
-```sh
-npm version minor        # or patch / major: bumps package.json and creates a v* tag
-git push --follow-tags
-```
+Releases are automatic. When a push to `main` has a `package.json` version with no matching `vX.Y.Z` tag yet, the `Build` workflow builds and tests it, creates the tag, and publishes a GitHub Release with `DevHub.html` (and a versioned copy) attached. The release notes are that version's section of `CHANGELOG.md`.
 
-The `Build` workflow builds and tests every push. For `v*` tags it also publishes a GitHub Release with `DevHub.html` (and a versioned copy) attached. Add a line to `CHANGELOG.md` before you tag.
+To release, merge a PR that:
+
+1. sets `version` in `package.json` and `package-lock.json` to the new number (`npm version minor --no-git-tag-version` does both), and
+2. renames `## Unreleased` in `CHANGELOG.md` to `## X.Y.Z`.
+
+Don't make tags or releases by hand. If you do push a `vX.Y.Z` tag, it must sit on a commit whose `package.json` says `X.Y.Z`, or the build fails at "Decide whether to release". PR builds warn when the version is already tagged, which means merging won't release.
+
+To redo a release: delete the release and its tag on github.com, then run Actions > Build > Run workflow on `main`.
