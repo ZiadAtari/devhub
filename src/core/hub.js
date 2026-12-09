@@ -13,79 +13,165 @@ const { $, $$, esc, isMac, isTyping } = util;
 
 /* ---- registry + router ---- */
 const Hub = {
-  tools: [], byId: {}, keyHandler: null, version: VERSION,
+  tools: [],
+  byId: {},
+  keyHandler: null,
+  version: VERSION,
   // A tool object: { id, name, group, icon, desc, keywords, order, render(el, ctx), onArg? }
   register(t) {
-    if (!t || !t.id || typeof t.render !== 'function') throw new Error('A tool needs at least an id and a render(el, ctx) function');
+    if (!t || !t.id || typeof t.render !== 'function')
+      throw new Error('A tool needs at least an id and a render(el, ctx) function');
     if (this.byId[t.id]) throw new Error('Duplicate tool id ' + t.id);
     if (t.icon && !ICONS[t.icon]) console.warn(`DevHub: tool "${t.id}" uses unknown icon "${t.icon}"`);
-    this.tools.push(t); this.byId[t.id] = t;
+    this.tools.push(t);
+    this.byId[t.id] = t;
   },
-  go, send, toast, copy, store, idb, data, dataFile, modal, download, pickFile, icon, ...util,
-  hooks: { navCounts: [] }
+  go,
+  send,
+  toast,
+  copy,
+  store,
+  idb,
+  data,
+  dataFile,
+  modal,
+  download,
+  pickFile,
+  icon,
+  ...util,
+  hooks: { navCounts: [] },
 };
 window.DevHub = Hub; // handy in the browser console
 
-
-let current = null, cleanup = null, inbox = null;
+let current = null,
+  cleanup = null,
+  inbox = null;
 // Hand text to another tool: DevHub.send('json', text) opens JSON with that text loaded (ctx.input).
-function send(id, text) { inbox = { id, text: String(text) }; go(id); if (current === id && inbox) openTool(id); }
+function send(id, text) {
+  inbox = { id, text: String(text) };
+  go(id);
+  if (current === id && inbox) openTool(id);
+}
 function openTool(id, arg) {
   const t = Hub.byId[id] || Hub.byId[String(id).toLowerCase()] || Hub.byId.home;
-  if (t.id !== id) { try { history.replaceState(null, '', '#/' + t.id); } catch (e) {} if (id && id !== 'home' && !Hub.byId[String(id).toLowerCase()]) setTimeout(() => toast(`No tool called "${id}"`), 0); }
-  if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
+  if (t.id !== id) {
+    try {
+      history.replaceState(null, '', '#/' + t.id);
+    } catch (e) {}
+    if (id && id !== 'home' && !Hub.byId[String(id).toLowerCase()])
+      setTimeout(() => toast(`No tool called "${id}"`), 0);
+  }
+  if (cleanup) {
+    try {
+      cleanup();
+    } catch (e) {
+      console.error(e);
+    }
+    cleanup = null;
+  }
   Hub.keyHandler = null;
   current = t.id;
   $('#tb-title').textContent = t.name;
   $('#tb-sub').textContent = t.desc || '';
-  const actions = $('#tb-actions'); actions.innerHTML = '';
+  const actions = $('#tb-actions');
+  actions.innerHTML = '';
   const pin = $('#tb-pin');
-  pin.hidden = t.id === 'home'; pin.classList.toggle('on', isPinned(t.id)); pin.innerHTML = icon(isPinned(t.id) ? 'star-fill' : 'star', 15);
+  pin.hidden = t.id === 'home';
+  pin.classList.toggle('on', isPinned(t.id));
+  pin.innerHTML = icon(isPinned(t.id) ? 'star-fill' : 'star', 15);
   setPinState(pin, isPinned(t.id));
-  const input = inbox && inbox.id === t.id ? inbox.text : undefined; inbox = null;
+  const input = inbox && inbox.id === t.id ? inbox.text : undefined;
+  inbox = null;
   // Swap in a fresh #view so listeners a tool added to it don't pile up across visits.
-  const old = $('#view'), view = old.cloneNode(false); old.replaceWith(view); view.dataset.tool = t.id;
+  const old = $('#view'),
+    view = old.cloneNode(false);
+  old.replaceWith(view);
+  view.dataset.tool = t.id;
   try {
-    const r = t.render(view, { arg, input, actions, onKey: fn => { Hub.keyHandler = fn; } });
+    const r = t.render(view, {
+      arg,
+      input,
+      actions,
+      onKey: fn => {
+        Hub.keyHandler = fn;
+      },
+    });
     if (typeof r === 'function') cleanup = r;
   } catch (e) {
     console.error(e);
     view.innerHTML = `<div class="msg err">This tool failed to load: ${esc(e.message)}</div>`;
   }
   const fold = store.get('nav-collapsed', []);
-  if (t.group && fold.includes(t.group) && !isPinned(t.id)) { store.set('nav-collapsed', fold.filter(x => x !== t.group)); buildNav(); }
-  $$('.nav-item').forEach(n => { n.classList.toggle('active', n.dataset.id === t.id); if (n.dataset.id === t.id) n.setAttribute('aria-current', 'page'); else n.removeAttribute('aria-current'); });
+  if (t.group && fold.includes(t.group) && !isPinned(t.id)) {
+    store.set(
+      'nav-collapsed',
+      fold.filter(x => x !== t.group),
+    );
+    buildNav();
+  }
+  $$('.nav-item').forEach(n => {
+    n.classList.toggle('active', n.dataset.id === t.id);
+    if (n.dataset.id === t.id) n.setAttribute('aria-current', 'page');
+    else n.removeAttribute('aria-current');
+  });
   document.title = (t.id === 'home' ? '' : t.name + ' · ') + 'DevHub';
   store.set('last', t.id);
 }
 function parseHash() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   // A malformed escape (#/url/100%) must not throw: keep that part as typed.
-  const dec = p => { try { return decodeURIComponent(p); } catch (e) { return p; } };
+  const dec = p => {
+    try {
+      return decodeURIComponent(p);
+    } catch (e) {
+      return p;
+    }
+  };
   return { id: parts[0] || 'home', arg: parts.slice(1).map(dec).join('/') };
 }
 function onHash() {
   const { id, arg } = parseHash();
-  if (id === current && Hub.byId[id] && Hub.byId[id].onArg) { Hub.byId[id].onArg(arg); return; }
+  if (id === current && Hub.byId[id] && Hub.byId[id].onArg) {
+    Hub.byId[id].onArg(arg);
+    return;
+  }
   openTool(id, arg);
 }
 function go(id, arg) {
   const h = '#/' + id + (arg ? '/' + encodeURIComponent(arg) : '');
-  if (location.hash === h) onHash(); else location.hash = h;
+  if (location.hash === h) onHash();
+  else location.hash = h;
 }
 Hub.current = () => current;
 // Re-render the open tool (used when data changes underneath it, e.g. a newer data file was loaded).
 Hub.detect = t => detect(t);
-Hub.reload = () => { if (current && !modalStack.length) openTool(current); };
-Hub.clearArg = () => { try { history.replaceState(null, '', '#/' + current); } catch (e) {} };
+Hub.reload = () => {
+  if (current && !modalStack.length) openTool(current);
+};
+Hub.clearArg = () => {
+  try {
+    history.replaceState(null, '', '#/' + current);
+  } catch (e) {}
+};
 
 /* ---- pinned tools + collapsible sidebar groups ---- */
 const pins = () => store.get('pins', []).filter(id => Hub.byId[id]);
 const isPinned = id => store.get('pins', []).includes(id);
-const refreshNav = () => { buildNav(); Hub.hooks.navCounts.forEach(f => { try { f(); } catch (e) { console.error(e); } }); };
+const refreshNav = () => {
+  buildNav();
+  Hub.hooks.navCounts.forEach(f => {
+    try {
+      f();
+    } catch (e) {
+      console.error(e);
+    }
+  });
+};
 function togglePin(id) {
-  id = id || current; if (!id || id === 'home' || !Hub.byId[id]) return;
-  const p = store.get('pins', []), on = p.includes(id);
+  id = id || current;
+  if (!id || id === 'home' || !Hub.byId[id]) return;
+  const p = store.get('pins', []),
+    on = p.includes(id);
   store.set('pins', on ? p.filter(x => x !== id) : p.concat(id));
   refreshNav();
   if (id === current) setPinState($('#tb-pin'), !on);
@@ -93,31 +179,63 @@ function togglePin(id) {
 }
 Hub.togglePin = togglePin;
 function setPinState(b, on) {
-  b.classList.toggle('on', on); b.innerHTML = icon(on ? 'star-fill' : 'star', 15);
-  b.title = (on ? 'Unpin from' : 'Pin to the top of') + ' the sidebar (P)'; b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', String(on));
+  b.classList.toggle('on', on);
+  b.innerHTML = icon(on ? 'star-fill' : 'star', 15);
+  b.title = (on ? 'Unpin from' : 'Pin to the top of') + ' the sidebar (P)';
+  b.setAttribute('aria-label', b.title);
+  b.setAttribute('aria-pressed', String(on));
 }
 function buildNav() {
-  const groups = [], collapsed = store.get('nav-collapsed', []), p = pins();
+  const groups = [],
+    collapsed = store.get('nav-collapsed', []),
+    p = pins();
   if (p.length) groups.push({ name: 'Pinned', tools: p.map(id => Hub.byId[id]), pinned: true });
-  Hub.tools.forEach(t => { if (p.includes(t.id)) return; let g = groups.find(x => x.name === t.group && !x.pinned); if (!g) groups.push(g = { name: t.group, tools: [] }); g.tools.push(t); });
-  $('#nav').innerHTML = groups.map(g => {
-    const closed = g.name && !g.pinned && collapsed.includes(g.name);
-    return `<div class="nav-group${closed ? ' closed' : ''}">${g.name ? `<button class="nav-label" ${g.pinned ? 'disabled' : `data-group="${esc(g.name)}" title="Show or hide" aria-expanded="${!closed}"`}><span>${esc(g.name)}</span>${g.pinned ? '' : `<i>${g.tools.length}</i>`}</button>` : ''}<div class="nav-items">${g.tools.map(t =>
-      `<a class="nav-item${t.id === current ? ' active' : ''}"${t.id === current ? ' aria-current="page"' : ''} href="#/${t.id}" data-id="${t.id}" title="${esc(t.name)}">${icon(t.icon)}<span>${esc(t.name)}</span><b class="nav-count" data-count="${t.id}" hidden></b></a>`).join('')}</div></div>`;
-  }).join('');
+  Hub.tools.forEach(t => {
+    if (p.includes(t.id)) return;
+    let g = groups.find(x => x.name === t.group && !x.pinned);
+    if (!g) groups.push((g = { name: t.group, tools: [] }));
+    g.tools.push(t);
+  });
+  $('#nav').innerHTML = groups
+    .map(g => {
+      const closed = g.name && !g.pinned && collapsed.includes(g.name);
+      return `<div class="nav-group${closed ? ' closed' : ''}">${g.name ? `<button class="nav-label" ${g.pinned ? 'disabled' : `data-group="${esc(g.name)}" title="Show or hide" aria-expanded="${!closed}"`}><span>${esc(g.name)}</span>${g.pinned ? '' : `<i>${g.tools.length}</i>`}</button>` : ''}<div class="nav-items">${g.tools
+        .map(
+          t =>
+            `<a class="nav-item${t.id === current ? ' active' : ''}"${t.id === current ? ' aria-current="page"' : ''} href="#/${t.id}" data-id="${t.id}" title="${esc(t.name)}">${icon(t.icon)}<span>${esc(t.name)}</span><b class="nav-count" data-count="${t.id}" hidden></b></a>`,
+        )
+        .join('')}</div></div>`;
+    })
+    .join('');
 }
 function toggleGroup(name) {
   const c = store.get('nav-collapsed', []);
   store.set('nav-collapsed', c.includes(name) ? c.filter(x => x !== name) : c.concat(name));
-  const hadFocus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.group === name;
+  const hadFocus =
+    document.activeElement && document.activeElement.dataset && document.activeElement.dataset.group === name;
   refreshNav();
-  if (hadFocus) { const b = [...$$('[data-group]')].find(x => x.dataset.group === name); if (b) b.focus(); }
+  if (hadFocus) {
+    const b = [...$$('[data-group]')].find(x => x.dataset.group === name);
+    if (b) b.focus();
+  }
 }
-Hub.setNavCount = (id, n) => { $$(`[data-count="${id}"]`).forEach(el => { el.hidden = !n; el.textContent = n; }); };
+Hub.setNavCount = (id, n) => {
+  $$(`[data-count="${id}"]`).forEach(el => {
+    el.hidden = !n;
+    el.textContent = n;
+  });
+};
 
 /* ---- theme ---- */
-function applyTheme(t) { document.documentElement.dataset.theme = t; $('#theme').innerHTML = icon(t === 'dark' ? 'sun' : 'moon'); }
-function toggleTheme() { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; store.set('theme', t); applyTheme(t); }
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $('#theme').innerHTML = icon(t === 'dark' ? 'sun' : 'moon');
+}
+function toggleTheme() {
+  const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  store.set('theme', t);
+  applyTheme(t);
+}
 Hub.toggleTheme = toggleTheme;
 
 /* ---- command palette ---- */
@@ -126,67 +244,198 @@ function openPalette() {
   if ($('.modal.palette')) return;
   const m = modal({ cls: 'palette', label: 'Jump to a tool' });
   m.box.innerHTML = `<div class="pal-in">${icon('search', 18)}<input placeholder="Jump to a tool, run an action, or find a ticket…" aria-label="Jump to a tool, run an action, or find a ticket" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list"></div><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div><div class="pal-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> move</span><span><span class="kbd">↵</span> open</span><span><span class="kbd">esc</span> close</span></div>`;
-  const inp = $('input', m.box), list = $('.pal-list', m.box);
-  let items = [], sel = 0;
+  const inp = $('input', m.box),
+    list = $('.pal-list', m.box);
+  let items = [],
+    sel = 0;
   const base = () => [
-    ...Hub.tools.map(t => ({ section: 'Tools', label: t.name, hint: t.group, icon: t.icon, kw: (t.keywords || '') + ' ' + (t.desc || ''), run: () => go(t.id) })),
-    { section: 'Actions', label: 'Toggle light / dark theme', icon: 'sun', kw: 'theme dark light mode', run: toggleTheme },
-    ...(current && current !== 'home' ? [{ section: 'Actions', label: (isPinned(current) ? 'Unpin ' : 'Pin ') + Hub.byId[current].name, icon: 'star', kw: 'pin favorite star sidebar', run: () => togglePin(current) }] : []),
-    { section: 'Actions', label: 'Keyboard shortcuts', icon: 'keyboard', kw: 'help keys shortcuts hotkeys', run: showKeys },
+    ...Hub.tools.map(t => ({
+      section: 'Tools',
+      label: t.name,
+      hint: t.group,
+      icon: t.icon,
+      kw: (t.keywords || '') + ' ' + (t.desc || ''),
+      run: () => go(t.id),
+    })),
+    {
+      section: 'Actions',
+      label: 'Toggle light / dark theme',
+      icon: 'sun',
+      kw: 'theme dark light mode',
+      run: toggleTheme,
+    },
+    ...(current && current !== 'home'
+      ? [
+          {
+            section: 'Actions',
+            label: (isPinned(current) ? 'Unpin ' : 'Pin ') + Hub.byId[current].name,
+            icon: 'star',
+            kw: 'pin favorite star sidebar',
+            run: () => togglePin(current),
+          },
+        ]
+      : []),
+    {
+      section: 'Actions',
+      label: 'Keyboard shortcuts',
+      icon: 'keyboard',
+      kw: 'help keys shortcuts hotkeys',
+      run: showKeys,
+    },
   ];
   function render() {
-    const q = inp.value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+    const q = inp.value.trim().toLowerCase(),
+      words = q.split(/\s+/).filter(Boolean);
     let all = base();
-    Hub.paletteSources.forEach(src => { try { all = all.concat(src(q) || []); } catch (e) { console.error(e); } });
+    Hub.paletteSources.forEach(src => {
+      try {
+        all = all.concat(src(q) || []);
+      } catch (e) {
+        console.error(e);
+      }
+    });
     // Rank: a label that starts with the query, then one that contains every word, then keyword-only matches.
     // Sorting by rank keeps sections together, because tools and actions come first in `all`.
-    const rank = it => { const l = it.label.toLowerCase(); return l.startsWith(q) ? 0 : words.every(w => l.includes(w)) ? 1 : 2; };
-    let matches = all.filter(it => !words.length ? !it.searchOnly : words.every(w => (it.label + ' ' + (it.kw || '') + ' ' + (it.hint || '')).toLowerCase().includes(w)));
-    if (words.length) matches = matches.map((it, i) => [rank(it), i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+    const rank = it => {
+      const l = it.label.toLowerCase();
+      return l.startsWith(q) ? 0 : words.every(w => l.includes(w)) ? 1 : 2;
+    };
+    let matches = all.filter(it =>
+      !words.length
+        ? !it.searchOnly
+        : words.every(w => (it.label + ' ' + (it.kw || '') + ' ' + (it.hint || '')).toLowerCase().includes(w)),
+    );
+    if (words.length)
+      matches = matches
+        .map((it, i) => [rank(it), i, it])
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+        .map(x => x[2]);
     // Pasted something recognisable (a JWT, a stack trace, a curl command...)? Offer the right tool first.
     // <input> drops line breaks, so keep the full pasted text (stack traces, logs) while the box still shows it.
     // The catch-all "some text" suggestions only count for pasted multi-line text, not for a typed search,
     // and a typed query that names a tool or action keeps that match on top.
     const raw = (full && inp.value === flat ? full : inp.value).trim();
     let found = [];
-    if (raw.length > 6) found = detect(raw).filter(d => Hub.byId[d.tool] && (/\n/.test(raw) || !/^(some )?text$/.test(d.what))).map(d => ({ section: 'Looks like ' + d.what, label: d.label, icon: Hub.byId[d.tool].icon, hint: Hub.byId[d.tool].name, run: () => send(d.tool, raw) }));
+    if (raw.length > 6)
+      found = detect(raw)
+        .filter(d => Hub.byId[d.tool] && (/\n/.test(raw) || !/^(some )?text$/.test(d.what)))
+        .map(d => ({
+          section: 'Looks like ' + d.what,
+          label: d.label,
+          icon: Hub.byId[d.tool].icon,
+          hint: Hub.byId[d.tool].name,
+          run: () => send(d.tool, raw),
+        }));
     const named = matches.length && rank(matches[0]) < 2;
     items = (named ? matches.concat(found) : found.concat(matches)).slice(0, 60);
     sel = Math.min(sel, Math.max(0, items.length - 1));
-    if (!items.length) { list.innerHTML = `<div class="pal-empty" role="option" aria-disabled="true">No matches</div>`; inp.setAttribute('aria-activedescendant', ''); return; }
-    let lastSec = null, html = '';
+    if (!items.length) {
+      list.innerHTML = `<div class="pal-empty" role="option" aria-disabled="true">No matches</div>`;
+      inp.setAttribute('aria-activedescendant', '');
+      return;
+    }
+    let lastSec = null,
+      html = '';
     items.forEach((it, i) => {
-      if (it.section !== lastSec) { html += `<div class="pal-sec" role="presentation">${esc(it.section)}</div>`; lastSec = it.section; }
+      if (it.section !== lastSec) {
+        html += `<div class="pal-sec" role="presentation">${esc(it.section)}</div>`;
+        lastSec = it.section;
+      }
       html += `<div class="pal-item ${i === sel ? 'sel' : ''}" id="pal-opt-${i}" role="option" aria-selected="${i === sel}" data-i="${i}">${icon(it.icon || 'arrow')}<span>${esc(it.label)}</span><span class="hint">${esc(it.hint || '')}</span></div>`;
     });
     list.innerHTML = html;
-    const s = $('.pal-item.sel', list); if (s) s.scrollIntoView({ block: 'nearest' });
+    const s = $('.pal-item.sel', list);
+    if (s) s.scrollIntoView({ block: 'nearest' });
     inp.setAttribute('aria-activedescendant', 'pal-opt-' + sel);
   }
-  function run(i) { const it = items[i]; if (!it) return; m.close(); setTimeout(it.run, 0); }
-  let full = '', flat = '';
-  inp.setFull = t => { full = t; inp.value = t; flat = inp.value; };
-  inp.addEventListener('paste', e => { const t = e.clipboardData && e.clipboardData.getData('text'); if (t && /\n/.test(t) && !inp.value) { e.preventDefault(); inp.setFull(t); sel = 0; render(); } });
-  inp.addEventListener('input', () => { sel = 0; render(); });
-  inp.addEventListener('keydown', e => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); render(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, sel - 1); render(); }
-    else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
+  function run(i) {
+    const it = items[i];
+    if (!it) return;
+    m.close();
+    setTimeout(it.run, 0);
+  }
+  let full = '',
+    flat = '';
+  inp.setFull = t => {
+    full = t;
+    inp.value = t;
+    flat = inp.value;
+  };
+  inp.addEventListener('paste', e => {
+    const t = e.clipboardData && e.clipboardData.getData('text');
+    if (t && /\n/.test(t) && !inp.value) {
+      e.preventDefault();
+      inp.setFull(t);
+      sel = 0;
+      render();
+    }
   });
-  list.addEventListener('mousemove', e => { const it = e.target.closest('.pal-item'); if (it && +it.dataset.i !== sel) { sel = +it.dataset.i; $$('.pal-item', list).forEach(x => { const on = +x.dataset.i === sel; x.classList.toggle('sel', on); x.setAttribute('aria-selected', on); }); inp.setAttribute('aria-activedescendant', 'pal-opt-' + sel); } });
-  list.addEventListener('click', e => { const it = e.target.closest('.pal-item'); if (it) run(+it.dataset.i); });
-  render(); inp.focus();
+  inp.addEventListener('input', () => {
+    sel = 0;
+    render();
+  });
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      sel = Math.min(items.length - 1, sel + 1);
+      render();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      sel = Math.max(0, sel - 1);
+      render();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      run(sel);
+    }
+  });
+  list.addEventListener('mousemove', e => {
+    const it = e.target.closest('.pal-item');
+    if (it && +it.dataset.i !== sel) {
+      sel = +it.dataset.i;
+      $$('.pal-item', list).forEach(x => {
+        const on = +x.dataset.i === sel;
+        x.classList.toggle('sel', on);
+        x.setAttribute('aria-selected', on);
+      });
+      inp.setAttribute('aria-activedescendant', 'pal-opt-' + sel);
+    }
+  });
+  list.addEventListener('click', e => {
+    const it = e.target.closest('.pal-item');
+    if (it) run(+it.dataset.i);
+  });
+  render();
+  inp.focus();
 }
 Hub.openPalette = openPalette;
 // Open the palette already filled in (used by "paste anywhere").
-Hub.openPaletteWith = text => { openPalette(); const i = $('.modal.palette input'); if (i) { i.setFull(text); i.dispatchEvent(new Event('input')); } };
+Hub.openPaletteWith = text => {
+  openPalette();
+  const i = $('.modal.palette input');
+  if (i) {
+    i.setFull(text);
+    i.dispatchEvent(new Event('input'));
+  }
+};
 
 /* ---- shortcuts help ---- */
 function showKeys() {
   if ($('.modal.keys-dlg')) return;
-  const m = modal({ cls: 'keys-dlg data-dlg', label: 'Keyboard shortcuts' }), mod = isMac ? '⌘' : 'Ctrl';
-  const rows = [[mod + ' K', 'Jump to a tool, action or ticket. Paste text into it to find the tool that reads it.'], [mod + ' V', 'Paste anywhere outside a text box: DevHub works out what it is (JWT, stack trace, curl, cron, UUID…) and offers the right tool'],
-    ['G  H', 'Go home'], ['P', 'Pin or unpin the current tool'], ['?', 'This help'], ['Esc', 'Close a dialog'], [mod + ' Enter', 'Run / format in most tools'], ['N', 'New ticket (Tasks) or new snippet (Snippets)']];
+  const m = modal({ cls: 'keys-dlg data-dlg', label: 'Keyboard shortcuts' }),
+    mod = isMac ? '⌘' : 'Ctrl';
+  const rows = [
+    [mod + ' K', 'Jump to a tool, action or ticket. Paste text into it to find the tool that reads it.'],
+    [
+      mod + ' V',
+      'Paste anywhere outside a text box: DevHub works out what it is (JWT, stack trace, curl, cron, UUID…) and offers the right tool',
+    ],
+    ['G  H', 'Go home'],
+    ['P', 'Pin or unpin the current tool'],
+    ['?', 'This help'],
+    ['Esc', 'Close a dialog'],
+    [mod + ' Enter', 'Run / format in most tools'],
+    ['N', 'New ticket (Tasks) or new snippet (Snippets)'],
+  ];
   m.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>Keyboard shortcuts</b><div class="spacer"></div><button class="btn ghost sm icon" data-close title="Close" aria-label="Close">${icon('x')}</button></div>
     <div class="kv" style="grid-template-columns:90px 1fr;gap:10px 14px">${rows.map(([k, v]) => `<div><span class="kbd">${esc(k)}</span></div><div>${esc(v)}</div>`).join('')}</div></div>`;
 }
@@ -194,14 +443,35 @@ Hub.showKeys = showKeys;
 
 /* ---- global keys ---- */
 document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
-  if (e.key === 'Escape' && modalStack.length) { e.preventDefault(); modalStack[modalStack.length - 1].close(); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    openPalette();
+    return;
+  }
+  if (e.key === 'Escape' && modalStack.length) {
+    e.preventDefault();
+    modalStack[modalStack.length - 1].close();
+    return;
+  }
   if (modalStack.length || isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (Hub.keyHandler) { Hub.keyHandler(e); if (e.defaultPrevented) return; }
-  if (e.key === '?') { e.preventDefault(); showKeys(); }
-  else if (e.key === 'p' || e.key === 'P') { if (current !== 'home') { e.preventDefault(); togglePin(); } }
-  else if (e.key === 'g') { gPressed = Date.now(); }
-  else if (e.key === 'h' && Date.now() - gPressed < 900) { e.preventDefault(); go('home'); }
+  if (Hub.keyHandler) {
+    Hub.keyHandler(e);
+    if (e.defaultPrevented) return;
+  }
+  if (e.key === '?') {
+    e.preventDefault();
+    showKeys();
+  } else if (e.key === 'p' || e.key === 'P') {
+    if (current !== 'home') {
+      e.preventDefault();
+      togglePin();
+    }
+  } else if (e.key === 'g') {
+    gPressed = Date.now();
+  } else if (e.key === 'h' && Date.now() - gPressed < 900) {
+    e.preventDefault();
+    go('home');
+  }
 });
 let gPressed = 0;
 // Paste outside any text box: detect what it is and offer the matching tools.
@@ -209,23 +479,39 @@ document.addEventListener('paste', e => {
   if (modalStack.length || isTyping(e.target) || isTyping(document.activeElement)) return;
   const t = (e.clipboardData && e.clipboardData.getData('text')) || '';
   if (!t.trim()) return;
-  e.preventDefault(); Hub.openPaletteWith(t);
+  e.preventDefault();
+  Hub.openPaletteWith(t);
 });
 
 /* ---- boot (runs after all tool modules have registered) ---- */
 Hub.boot = function () {
   // Sidebar and palette order: by `order`, then by name. Groups appear in the order of their first tool.
   Hub.tools.sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000) || a.name.localeCompare(b.name));
-  applyTheme(store.get('theme', window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
+  applyTheme(
+    store.get('theme', window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'),
+  );
   $('#jump-kbd').textContent = isMac ? '⌘K' : 'Ctrl K';
   $('#jump').addEventListener('click', openPalette);
   $('#theme').addEventListener('click', toggleTheme);
   $('#tb-pin').addEventListener('click', () => togglePin());
-  $('#nav').addEventListener('click', e => { const b = e.target.closest('[data-group]'); if (b) toggleGroup(b.dataset.group); });
+  $('#nav').addEventListener('click', e => {
+    const b = e.target.closest('[data-group]');
+    if (b) toggleGroup(b.dataset.group);
+  });
   buildNav();
-  Hub.hooks.navCounts.forEach(f => { try { f(); } catch (e) { console.error(e); } });
+  Hub.hooks.navCounts.forEach(f => {
+    try {
+      f();
+    } catch (e) {
+      console.error(e);
+    }
+  });
   window.addEventListener('hashchange', onHash);
-  if (!location.hash) { try { history.replaceState(null, '', '#/' + store.get('last', 'home')); } catch (e) {} }
+  if (!location.hash) {
+    try {
+      history.replaceState(null, '', '#/' + store.get('last', 'home'));
+    } catch (e) {}
+  }
   onHash();
 };
 

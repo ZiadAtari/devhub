@@ -7,18 +7,33 @@ export function toast(msg, type) {
   t.className = 'toast' + (type === 'error' ? ' error' : '');
   t.textContent = msg;
   $('#toasts').appendChild(t);
-  setTimeout(() => { t.style.transition = 'opacity .25s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 260); }, type === 'error' ? 3800 : 1800);
+  setTimeout(
+    () => {
+      t.style.transition = 'opacity .25s';
+      t.style.opacity = '0';
+      setTimeout(() => t.remove(), 260);
+    },
+    type === 'error' ? 3800 : 1800,
+  );
 }
 
 /* ---- clipboard ---- */
 export async function copy(text, label) {
-  if (text == null || text === '') { toast('Nothing to copy', 'error'); return; }
-  try { await navigator.clipboard.writeText(text); }
-  catch (e) {
+  if (text == null || text === '') {
+    toast('Nothing to copy', 'error');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
     const ta = document.createElement('textarea');
-    ta.value = text; ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
-    document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); } catch (_) {}
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+    } catch (_) {}
     ta.remove();
   }
   toast(label || 'Copied to clipboard');
@@ -31,7 +46,7 @@ document.addEventListener('click', e => {
   if (b.hasAttribute('data-copy-text')) return copy(b.getAttribute('data-copy-text'));
   const src = document.querySelector(b.getAttribute('data-copy'));
   if (!src) return;
-  copy(('value' in src && src.tagName !== 'BUTTON') ? src.value : src.textContent);
+  copy('value' in src && src.tagName !== 'BUTTON' ? src.value : src.textContent);
 });
 
 /* ---- file download ---- */
@@ -39,14 +54,18 @@ export function download(filename, text, type) {
   const blob = new Blob([text], { type: type || 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = filename;
-  document.body.appendChild(a); a.click(); a.remove();
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 export function pickFile(accept) {
   return new Promise(res => {
     const inp = document.createElement('input');
-    inp.type = 'file'; inp.accept = accept || '';
+    inp.type = 'file';
+    inp.accept = accept || '';
     inp.onchange = () => {
       const f = inp.files && inp.files[0];
       if (!f) return res(null);
@@ -73,17 +92,34 @@ export function modal(opts) {
   const api = {
     box,
     close() {
-      if (closed) return; closed = true;
+      if (closed) return;
+      closed = true;
       ov.remove();
-      const i = modalStack.indexOf(api); if (i >= 0) modalStack.splice(i, 1);
+      const i = modalStack.indexOf(api);
+      if (i >= 0) modalStack.splice(i, 1);
       if (opts.onClose) opts.onClose();
-      if (opener && opener !== document.body && document.contains(opener) && !document.querySelector('.overlay')) { try { opener.focus(); } catch (e) {} }
-    }
+      if (opener && opener !== document.body && document.contains(opener) && !document.querySelector('.overlay')) {
+        try {
+          opener.focus();
+        } catch (e) {}
+      }
+    },
   };
   modalStack.push(api);
-  ov.addEventListener('mousedown', e => { if (e.target === ov) api.close(); });
-  box.addEventListener('click', e => { if (e.target.closest('[data-close]')) api.close(); });
+  ov.addEventListener('mousedown', e => {
+    if (e.target === ov) api.close();
+  });
+  box.addEventListener('click', e => {
+    if (e.target.closest('[data-close]')) api.close();
+  });
   // Move focus into the dialog once its content is filled in, unless the caller already focused something there.
-  setTimeout(() => { if (!closed && !box.contains(document.activeElement)) { const f = box.querySelector('input:not([type=hidden]),textarea,select,button:not([data-close]),[href],[tabindex]:not([tabindex="-1"])'); (f || box).focus(); } }, 0);
+  setTimeout(() => {
+    if (!closed && !box.contains(document.activeElement)) {
+      const f = box.querySelector(
+        'input:not([type=hidden]),textarea,select,button:not([data-close]),[href],[tabindex]:not([tabindex="-1"])',
+      );
+      (f || box).focus();
+    }
+  }, 0);
   return api;
 }

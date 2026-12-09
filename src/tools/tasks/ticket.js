@@ -5,18 +5,42 @@
 import DevHub from '../../core/hub.js';
 import { createEditor, wireMarkup } from '../../core/editor.js';
 import { render, toSlack, toJira, safeUrl } from '../../core/markup.js';
-import { DB, STATUSES, PRI, LINKS, LINK_ORDER, RES, statusName, guessKind, resTitle, fmtDur, snippets, contextMarkdown } from './db.js';
+import {
+  DB,
+  STATUSES,
+  PRI,
+  LINKS,
+  LINK_ORDER,
+  RES,
+  statusName,
+  guessKind,
+  resTitle,
+  fmtDur,
+  snippets,
+  contextMarkdown,
+} from './db.js';
 
 const { $, esc, icon, toast, modal, fmtDate, go } = DevHub;
 
 export const hooks = { refresh() {} };
 const mdOpts = () => ({ refs: id => DB.ref(id), refPattern: DB.refPattern() });
 export const renderMd = src => render(src, mdOpts());
-export const editorOpts = extra => Object.assign({
-  refs: id => DB.ref(id), refPattern: () => DB.refPattern(),
-  tickets: q => { q = q.toLowerCase(); return DB.all().filter(t => !t.archived && (!q || t.id.toLowerCase().includes(q) || t.title.toLowerCase().includes(q))).sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.updated - a.updated).map(t => DB.ref(t.id)); },
-  mentions: () => DB.mentions(),
-}, extra);
+export const editorOpts = extra =>
+  Object.assign(
+    {
+      refs: id => DB.ref(id),
+      refPattern: () => DB.refPattern(),
+      tickets: q => {
+        q = q.toLowerCase();
+        return DB.all()
+          .filter(t => !t.archived && (!q || t.id.toLowerCase().includes(q) || t.title.toLowerCase().includes(q)))
+          .sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.updated - a.updated)
+          .map(t => DB.ref(t.id));
+      },
+      mentions: () => DB.mentions(),
+    },
+    extra,
+  );
 
 export function chipFor(t) {
   return `<span class="tk-chip${t.status === 'done' ? ' done' : ''}" data-open="${esc(t.id)}" title="${esc(t.id + ' · ' + statusName(t.status))}"><span class="sdot s-${t.status}"></span><span class="tid">${esc(t.id)}</span><span class="tk-chip-t">${esc(t.title || 'Untitled')}</span></span>`;
@@ -24,34 +48,51 @@ export function chipFor(t) {
 
 export function copyContext(t, fmt) {
   const md = contextMarkdown(t);
-  DevHub.copy(fmt === 'slack' ? toSlack(md) : fmt === 'jira' ? toJira(md) : md, `Copied ${t.id} ${fmt === 'slack' ? 'for Slack' : fmt === 'jira' ? 'for Jira' : 'as Markdown'}`);
+  DevHub.copy(
+    fmt === 'slack' ? toSlack(md) : fmt === 'jira' ? toJira(md) : md,
+    `Copied ${t.id} ${fmt === 'slack' ? 'for Slack' : fmt === 'jira' ? 'for Jira' : 'as Markdown'}`,
+  );
 }
 
 // "3 updates" lines that open to show the history between notes
 function historyHTML(evs) {
-  if (evs.length === 1) return `<div class="hist one"><span class="hist-dot"></span>${esc(evs[0].text)} <span class="faint">· ${esc(DevHub.relTime(evs[0].at))}</span></div>`;
+  if (evs.length === 1)
+    return `<div class="hist one"><span class="hist-dot"></span>${esc(evs[0].text)} <span class="faint">· ${esc(DevHub.relTime(evs[0].at))}</span></div>`;
   const latest = evs[evs.length - 1];
   return `<details class="hist"><summary><span class="hist-dot"></span>${evs.length} updates <span class="faint">· latest ${esc(DevHub.relTime(latest.at))}: ${esc(latest.text)}</span></summary>
-    ${evs.slice().reverse().map(e => `<div class="hist-row">${esc(e.text)} <span class="faint">· ${esc(fmtDate(e.at))}</span></div>`).join('')}</details>`;
+    ${evs
+      .slice()
+      .reverse()
+      .map(e => `<div class="hist-row">${esc(e.text)} <span class="faint">· ${esc(fmtDate(e.at))}</span></div>`)
+      .join('')}</details>`;
 }
 
 export function openTicket(id, isNew, trail) {
-  const t = DB.get(id); if (!t) return toast('Ticket ' + id + ' not found', 'error');
+  const t = DB.get(id);
+  if (!t) return toast('Ticket ' + id + ' not found', 'error');
   trail = trail || [];
   let jumping = false;
   const m = modal({
     cls: 'tk-modal',
     onClose() {
-      const empty = !t.title.trim() && !t.desc.trim() && !t.checklist.length && !t.log.some(l => l.kind === 'note') && !t.links.length && !t.resources.length;
+      const empty =
+        !t.title.trim() &&
+        !t.desc.trim() &&
+        !t.checklist.length &&
+        !t.log.some(l => l.kind === 'note') &&
+        !t.links.length &&
+        !t.resources.length;
       if (isNew && empty && DB.get(t.id)) DB.remove(t.id);
       if (!jumping) hooks.refresh();
-    }
+    },
   });
   // open another ticket in place of this one, with a way back
   const jump = to => {
     if (!DB.get(to)) return toast('Ticket ' + to + ' not found', 'error');
     const back = trail[trail.length - 1] === to;
-    jumping = true; m.close(); hooks.refresh();
+    jumping = true;
+    m.close();
+    hooks.refresh();
     openTicket(to, false, back ? trail.slice(0, -1) : trail.concat(t.id));
   };
   const prev = trail[trail.length - 1];
@@ -90,12 +131,17 @@ export function openTicket(id, isNew, trail) {
       <aside class="tk-side">
         <div class="props">
           <label class="prop"><span>Status</span><select class="ghost-in" data-f="status">${STATUSES.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}</select></label>
-          <label class="prop"><span>Priority</span><select class="ghost-in" data-f="priority">${Object.entries(PRI).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+          <label class="prop"><span>Priority</span><select class="ghost-in" data-f="priority">${Object.entries(PRI)
+            .map(([k, v]) => `<option value="${k}">${v}</option>`)
+            .join('')}</select></label>
           <label class="prop"><span>Due</span><input class="ghost-in" type="date" data-f="due"></label>
           <label class="prop"><span>Tags</span><input class="ghost-in" data-f="tags" placeholder="None" list="tk-taglist"></label>
           <div class="prop" id="tk-time-row" hidden><span>Time</span><b id="tk-time"></b></div>
         </div>
-        <datalist id="tk-taglist">${[...new Set(DB.all().flatMap(x => x.tags))].sort().map(g => `<option value="${esc(g)}">`).join('')}</datalist>
+        <datalist id="tk-taglist">${[...new Set(DB.all().flatMap(x => x.tags))]
+          .sort()
+          .map(g => `<option value="${esc(g)}">`)
+          .join('')}</datalist>
 
         <section class="side-sec"><div class="side-h"><span>Linked tickets</span><button class="btn ghost sm icon" data-toggle="tk-addlink" title="Link a ticket">${icon('plus', 15)}</button></div>
           <form class="side-form" id="tk-addlink" hidden>
@@ -110,7 +156,11 @@ export function openTicket(id, isNew, trail) {
         <section class="side-sec"><div class="side-h"><span>Context</span><button class="btn ghost sm icon" data-toggle="tk-addres" title="Attach a link, file, branch, command or snippet">${icon('plus', 15)}</button></div>
           <form class="side-form" id="tk-addres" hidden>
             <div class="side-form-row"><input class="input sm" id="res-in" placeholder="URL, path, branch, command…" list="tk-sniplist" autocomplete="off"><button class="btn sm primary">Add</button></div>
-            <div class="side-form-row"><select class="input sm" id="res-kind"><option value="">Detect type</option>${Object.entries(RES).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select><input class="input sm" id="res-name" placeholder="Name (optional)"></div>
+            <div class="side-form-row"><select class="input sm" id="res-kind"><option value="">Detect type</option>${Object.entries(
+              RES,
+            )
+              .map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`)
+              .join('')}</select><input class="input sm" id="res-name" placeholder="Name (optional)"></div>
           </form>
           <datalist id="tk-sniplist"></datalist>
           <div id="tk-res"></div>
@@ -121,67 +171,134 @@ export function openTicket(id, isNew, trail) {
       </aside>
     </div>
   </div>`;
-  const B = m.box, title = $('.tk-title', B);
-  const growTitle = () => { title.style.height = 'auto'; title.style.height = title.scrollHeight + 'px'; };
-  title.value = t.title; requestAnimationFrame(growTitle);
-  $('[data-f=status]', B).value = t.status; $('[data-f=priority]', B).value = t.priority;
-  $('[data-f=due]', B).value = t.due; $('[data-f=tags]', B).value = t.tags.join(', ');
-  const upd = patch => { DB.update(t.id, patch); renderMeta(); };
-  title.addEventListener('input', () => { title.value = title.value.replace(/\n/g, ' '); growTitle(); upd({ title: title.value }); });
-  title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); desc.focus(); } });
-  $('[data-f=status]', B).addEventListener('change', e => { upd({ status: e.target.value }); renderLog(); renderWork(); });
-  $('[data-f=priority]', B).addEventListener('change', e => { upd({ priority: +e.target.value }); renderLog(); });
-  const dueEl = $('[data-f=due]', B), dueEmpty = () => dueEl.classList.toggle('empty', !dueEl.value);
-  dueEl.addEventListener('change', e => { upd({ due: e.target.value }); dueEmpty(); }); dueEmpty();
+  const B = m.box,
+    title = $('.tk-title', B);
+  const growTitle = () => {
+    title.style.height = 'auto';
+    title.style.height = title.scrollHeight + 'px';
+  };
+  title.value = t.title;
+  requestAnimationFrame(growTitle);
+  $('[data-f=status]', B).value = t.status;
+  $('[data-f=priority]', B).value = t.priority;
+  $('[data-f=due]', B).value = t.due;
+  $('[data-f=tags]', B).value = t.tags.join(', ');
+  const upd = patch => {
+    DB.update(t.id, patch);
+    renderMeta();
+  };
+  title.addEventListener('input', () => {
+    title.value = title.value.replace(/\n/g, ' ');
+    growTitle();
+    upd({ title: title.value });
+  });
+  title.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      desc.focus();
+    }
+  });
+  $('[data-f=status]', B).addEventListener('change', e => {
+    upd({ status: e.target.value });
+    renderLog();
+    renderWork();
+  });
+  $('[data-f=priority]', B).addEventListener('change', e => {
+    upd({ priority: +e.target.value });
+    renderLog();
+  });
+  const dueEl = $('[data-f=due]', B),
+    dueEmpty = () => dueEl.classList.toggle('empty', !dueEl.value);
+  dueEl.addEventListener('change', e => {
+    upd({ due: e.target.value });
+    dueEmpty();
+  });
+  dueEmpty();
   $('[data-f=tags]', B).addEventListener('change', e => {
-    const tags = [...new Set(e.target.value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean))];
-    e.target.value = tags.join(', '); upd({ tags });
+    const tags = [
+      ...new Set(
+        e.target.value
+          .split(',')
+          .map(s => s.trim().toLowerCase())
+          .filter(Boolean),
+      ),
+    ];
+    e.target.value = tags.join(', ');
+    upd({ tags });
   });
   if (prev) $('#tk-back', B).addEventListener('click', () => jump(prev));
 
   // anything rendered with data-open="ID" opens that ticket
   B.addEventListener('click', e => {
     const o = e.target.closest('[data-open]');
-    if (o && !e.target.closest('button[data-unlink],button[data-link-mention]')) { e.preventDefault(); jump(o.dataset.open); }
+    if (o && !e.target.closest('button[data-unlink],button[data-link-mention]')) {
+      e.preventDefault();
+      jump(o.dataset.open);
+    }
   });
   // "+" buttons open their small forms
   B.addEventListener('click', e => {
-    const b = e.target.closest('[data-toggle]'); if (!b) return;
-    const f = $('#' + b.dataset.toggle, B); f.hidden = !f.hidden; b.classList.toggle('on', !f.hidden);
+    const b = e.target.closest('[data-toggle]');
+    if (!b) return;
+    const f = $('#' + b.dataset.toggle, B);
+    f.hidden = !f.hidden;
+    b.classList.toggle('on', !f.hidden);
     if (!f.hidden) $('input', f).focus();
   });
   // menus
-  const menus = [['#tk-copy-btn', '#tk-copy-pop'], ['#tk-more-btn', '#tk-more-pop']];
+  const menus = [
+    ['#tk-copy-btn', '#tk-copy-pop'],
+    ['#tk-more-btn', '#tk-more-pop'],
+  ];
   B.addEventListener('click', e => {
     menus.forEach(([btn, pop]) => {
       const p = $(pop, B);
-      if (e.target.closest(btn)) p.hidden = !p.hidden; else if (!e.target.closest(pop)) p.hidden = true;
+      if (e.target.closest(btn)) p.hidden = !p.hidden;
+      else if (!e.target.closest(pop)) p.hidden = true;
     });
   });
 
   /* ---- description ---- */
-  const desc = createEditor($('#tk-desc', B), editorOpts({
-    value: t.desc, placeholder: 'Add a description…  Type # to link a ticket, - for a list, [ ] for a checklist',
-    onChange: v => { upd({ desc: v }); }, onRef: id => jump(id),
-    onMention: name => { m.close(); DevHub.tasks.search('@' + name); },
-  }));
+  const desc = createEditor(
+    $('#tk-desc', B),
+    editorOpts({
+      value: t.desc,
+      placeholder: 'Add a description…  Type # to link a ticket, - for a list, [ ] for a checklist',
+      onChange: v => {
+        upd({ desc: v });
+      },
+      onRef: id => jump(id),
+      onMention: name => {
+        m.close();
+        DevHub.tasks.search('@' + name);
+      },
+    }),
+  );
 
   /* ---- copy menu ---- */
   $('#tk-copy-pop', B).addEventListener('click', e => {
-    const b = e.target.closest('[data-c]'); if (!b) return;
+    const b = e.target.closest('[data-c]');
+    if (!b) return;
     $('#tk-copy-pop', B).hidden = true;
     const c = b.dataset.c;
     if (c === 'id') DevHub.copy(`${t.id}: ${t.title}`);
-    else if (c === 'link') DevHub.copy(location.href.split('#')[0] + '#/tasks/' + encodeURIComponent(t.id), 'Link copied. It opens this ticket in DevHub on this computer.');
+    else if (c === 'link')
+      DevHub.copy(
+        location.href.split('#')[0] + '#/tasks/' + encodeURIComponent(t.id),
+        'Link copied. It opens this ticket in DevHub on this computer.',
+      );
     else copyContext(t, c);
   });
 
   /* ---- working on ---- */
   function renderWork() {
-    const a = DB.active(), on = a && a.t === t;
+    const a = DB.active(),
+      on = a && a.t === t;
     const w = $('#tk-work', B);
     w.classList.toggle('on', !!on);
-    w.innerHTML = on ? `<span class="pulse"></span><span>${fmtDur(Date.now() - a.since)}</span><span class="tk-work-stop">Stop</span>` : `${icon('zap', 14)}<span>Start working</span>`;
+    w.innerHTML = on
+      ? `<span class="pulse"></span><span>${fmtDur(Date.now() - a.since)}</span><span class="tk-work-stop">Stop</span>`
+      : `${icon('zap', 14)}<span>Start working</span>`;
     w.title = on ? 'Stop the timer' : 'Pin this ticket in the sidebar and track time on it';
     const spent = DB.timeOn(t);
     $('#tk-time-row', B).hidden = spent < 6e4;
@@ -189,8 +306,11 @@ export function openTicket(id, isNew, trail) {
   }
   $('#tk-work', B).addEventListener('click', () => {
     const a = DB.active();
-    if (a && a.t === t) DB.stopWork(); else DB.startWork(t.id);
-    $('[data-f=status]', B).value = t.status; renderWork(); renderLog();
+    if (a && a.t === t) DB.stopWork();
+    else DB.startWork(t.id);
+    $('[data-f=status]', B).value = t.status;
+    renderWork();
+    renderLog();
   });
 
   function renderMeta() {
@@ -198,7 +318,9 @@ export function openTicket(id, isNew, trail) {
     $('#tk-archive span', B).textContent = t.archived ? 'Unarchive' : 'Archive';
     $('#tk-arch-chip', B).innerHTML = t.archived ? '<span class="chip">Archived</span>' : '';
     const p = DB.parentOf(t);
-    $('#tk-parent', B).innerHTML = p ? `<a class="tk-crumb" data-open="${esc(p.id)}" href="#" title="${esc(p.title)}"><span class="tid">${esc(p.id)}</span> ${esc((p.title || 'Untitled').slice(0, 40))}</a><span class="tk-crumb-sep">/</span>` : '';
+    $('#tk-parent', B).innerHTML = p
+      ? `<a class="tk-crumb" data-open="${esc(p.id)}" href="#" title="${esc(p.title)}"><span class="tid">${esc(p.id)}</span> ${esc((p.title || 'Untitled').slice(0, 40))}</a><span class="tk-crumb-sep">/</span>`
+      : '';
   }
 
   /* ---- checklist ---- */
@@ -206,149 +328,330 @@ export function openTicket(id, isNew, trail) {
     const done = t.checklist.filter(c => c.done).length;
     $('#cl-count', B).textContent = t.checklist.length ? `${done}/${t.checklist.length}` : '';
     $('.cl-progress', B).style.display = t.checklist.length ? '' : 'none';
-    $('.cl-progress div', B).style.width = (t.checklist.length ? done / t.checklist.length * 100 : 0) + '%';
-    $('#cl-list', B).innerHTML = t.checklist.map((c, i) => `<div class="cl-item${c.done ? ' done' : ''}" data-i="${i}"><input type="checkbox" ${c.done ? 'checked' : ''}><input class="cl-text" value="${esc(c.text)}"><button class="btn ghost sm icon" title="Make it a subtask" data-sub>${icon('tree', 14)}</button><button class="btn ghost sm icon" title="Remove" data-rm>${icon('x', 14)}</button></div>`).join('');
+    $('.cl-progress div', B).style.width = (t.checklist.length ? (done / t.checklist.length) * 100 : 0) + '%';
+    $('#cl-list', B).innerHTML = t.checklist
+      .map(
+        (c, i) =>
+          `<div class="cl-item${c.done ? ' done' : ''}" data-i="${i}"><input type="checkbox" ${c.done ? 'checked' : ''}><input class="cl-text" value="${esc(c.text)}"><button class="btn ghost sm icon" title="Make it a subtask" data-sub>${icon('tree', 14)}</button><button class="btn ghost sm icon" title="Remove" data-rm>${icon('x', 14)}</button></div>`,
+      )
+      .join('');
   }
   $('#cl-list', B).addEventListener('change', e => {
-    const row = e.target.closest('.cl-item'); if (!row) return; const c = t.checklist[+row.dataset.i];
-    if (e.target.type === 'checkbox') c.done = e.target.checked; else c.text = e.target.value;
-    upd({ checklist: t.checklist }); renderChecklist();
+    const row = e.target.closest('.cl-item');
+    if (!row) return;
+    const c = t.checklist[+row.dataset.i];
+    if (e.target.type === 'checkbox') c.done = e.target.checked;
+    else c.text = e.target.value;
+    upd({ checklist: t.checklist });
+    renderChecklist();
   });
   $('#cl-list', B).addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    const i = +b.closest('.cl-item').dataset.i, c = t.checklist[i];
-    if (b.hasAttribute('data-sub')) { // promote to a linked subtask
-      const n = DB.create({ title: c.text, status: c.done ? 'done' : 'todo', priority: t.priority, tags: t.tags.slice() });
-      DB.link(n.id, 'parent', t.id); t.checklist.splice(i, 1); upd({ checklist: t.checklist });
-      renderChecklist(); renderLinks(); renderLog(); toast(`${n.id} created as a subtask`); return;
+    const b = e.target.closest('button');
+    if (!b) return;
+    const i = +b.closest('.cl-item').dataset.i,
+      c = t.checklist[i];
+    if (b.hasAttribute('data-sub')) {
+      // promote to a linked subtask
+      const n = DB.create({
+        title: c.text,
+        status: c.done ? 'done' : 'todo',
+        priority: t.priority,
+        tags: t.tags.slice(),
+      });
+      DB.link(n.id, 'parent', t.id);
+      t.checklist.splice(i, 1);
+      upd({ checklist: t.checklist });
+      renderChecklist();
+      renderLinks();
+      renderLog();
+      toast(`${n.id} created as a subtask`);
+      return;
     }
-    t.checklist.splice(i, 1); upd({ checklist: t.checklist }); renderChecklist();
+    t.checklist.splice(i, 1);
+    upd({ checklist: t.checklist });
+    renderChecklist();
   });
-  $('#cl-list', B).addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('cl-text')) { e.preventDefault(); e.target.blur(); } });
+  $('#cl-list', B).addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.classList.contains('cl-text')) {
+      e.preventDefault();
+      e.target.blur();
+    }
+  });
   $('#cl-add', B).addEventListener('keydown', e => {
     if (e.key !== 'Enter' || !e.target.value.trim()) return;
-    t.checklist.push({ text: e.target.value.trim(), done: false }); e.target.value = '';
-    upd({ checklist: t.checklist }); renderChecklist();
+    t.checklist.push({ text: e.target.value.trim(), done: false });
+    e.target.value = '';
+    upd({ checklist: t.checklist });
+    renderChecklist();
   });
 
   /* ---- activity: notes, with the history between them folded ---- */
   const addNote = () => {
-    const v = noteEd.value.trim(); if (!v) return;
-    t.log.push({ at: Date.now(), kind: 'note', text: v }); noteEd.set('');
-    upd({ log: t.log }); renderLog(); renderBackrefs();
+    const v = noteEd.value.trim();
+    if (!v) return;
+    t.log.push({ at: Date.now(), kind: 'note', text: v });
+    noteEd.set('');
+    upd({ log: t.log });
+    renderLog();
+    renderBackrefs();
   };
-  const noteEd = createEditor($('#note-ed', B), editorOpts({ bar: 'always', submitLabel: 'Add note', placeholder: 'Add a note: what you found, tried or decided', onSubmit: addNote, onRef: id => jump(id) }));
+  const noteEd = createEditor(
+    $('#note-ed', B),
+    editorOpts({
+      bar: 'always',
+      submitLabel: 'Add note',
+      placeholder: 'Add a note: what you found, tried or decided',
+      onSubmit: addNote,
+      onRef: id => jump(id),
+    }),
+  );
   let editing = -1;
   function renderLog() {
-    const out = []; let run = [];
-    const flush = () => { if (run.length) out.push(historyHTML(run)); run = []; };
-    t.log.map((l, i) => ({ l, i })).reverse().forEach(({ l, i }) => {
-      if (l.kind !== 'note') { run.unshift(l); return; }
-      flush();
-      out.push(`<div class="note" data-i="${i}"><div class="note-meta">${esc(fmtDate(l.at))}${l.edited ? ' · edited' : ''}<span class="spacer"></span><button class="btn ghost sm icon" data-edit title="Edit">${icon('note', 13)}</button><button class="btn ghost sm icon" data-del title="Delete">${icon('trash', 13)}</button></div><div class="note-body md">${i === editing ? '' : renderMd(l.text)}</div></div>`);
-    });
+    const out = [];
+    let run = [];
+    const flush = () => {
+      if (run.length) out.push(historyHTML(run));
+      run = [];
+    };
+    t.log
+      .map((l, i) => ({ l, i }))
+      .reverse()
+      .forEach(({ l, i }) => {
+        if (l.kind !== 'note') {
+          run.unshift(l);
+          return;
+        }
+        flush();
+        out.push(
+          `<div class="note" data-i="${i}"><div class="note-meta">${esc(fmtDate(l.at))}${l.edited ? ' · edited' : ''}<span class="spacer"></span><button class="btn ghost sm icon" data-edit title="Edit">${icon('note', 13)}</button><button class="btn ghost sm icon" data-del title="Delete">${icon('trash', 13)}</button></div><div class="note-body md">${i === editing ? '' : renderMd(l.text)}</div></div>`,
+        );
+      });
     flush();
     $('#log-list', B).innerHTML = out.join('');
     if (editing >= 0) {
-      const box = $(`.note[data-i="${editing}"] .note-body`, B); if (!box) { editing = -1; return; }
+      const box = $(`.note[data-i="${editing}"] .note-body`, B);
+      if (!box) {
+        editing = -1;
+        return;
+      }
       box.classList.remove('md');
-      const i = editing, holder = document.createElement('div'); box.appendChild(holder);
-      const ed = createEditor(holder, editorOpts({ value: t.log[i].text, bar: 'always', submitLabel: 'Save', onSubmit: save }));
+      const i = editing,
+        holder = document.createElement('div');
+      box.appendChild(holder);
+      const ed = createEditor(
+        holder,
+        editorOpts({ value: t.log[i].text, bar: 'always', submitLabel: 'Save', onSubmit: save }),
+      );
       box.insertAdjacentHTML('beforeend', `<button class="btn sm ghost note-cancel" data-cancel>Cancel</button>`);
-      function save() { const v = ed.value.trim(); if (v) { t.log[i].text = v; t.log[i].edited = Date.now(); upd({ log: t.log }); } editing = -1; renderLog(); renderBackrefs(); }
-      $('[data-cancel]', box).onclick = () => { editing = -1; renderLog(); };
+      function save() {
+        const v = ed.value.trim();
+        if (v) {
+          t.log[i].text = v;
+          t.log[i].edited = Date.now();
+          upd({ log: t.log });
+        }
+        editing = -1;
+        renderLog();
+        renderBackrefs();
+      }
+      $('[data-cancel]', box).onclick = () => {
+        editing = -1;
+        renderLog();
+      };
       ed.focus();
     }
   }
   $('#log-list', B).addEventListener('click', e => {
-    const b = e.target.closest('button[data-edit],button[data-del]'); if (!b) return;
+    const b = e.target.closest('button[data-edit],button[data-del]');
+    if (!b) return;
     const i = +b.closest('.note').dataset.i;
-    if (b.hasAttribute('data-edit')) { editing = i; return renderLog(); }
+    if (b.hasAttribute('data-edit')) {
+      editing = i;
+      return renderLog();
+    }
     if (!confirm('Delete this note?')) return;
-    t.log.splice(i, 1); upd({ log: t.log }); renderLog(); renderBackrefs();
+    t.log.splice(i, 1);
+    upd({ log: t.log });
+    renderLog();
+    renderBackrefs();
   });
   wireMarkup($('#log-list', B), { onRef: id => jump(id) });
-  $('#log-list', B).addEventListener('change', e => { // checkboxes inside notes
-    const cb = e.target.closest('input[data-line]'); if (!cb) return;
-    const i = +cb.closest('.note').dataset.i, lines = t.log[i].text.split('\n'), n = +cb.dataset.line;
-    lines[n] = lines[n].replace(/\[[ xX]\]/, cb.checked ? '[x]' : '[ ]'); t.log[i].text = lines.join('\n'); upd({ log: t.log });
+  $('#log-list', B).addEventListener('change', e => {
+    // checkboxes inside notes
+    const cb = e.target.closest('input[data-line]');
+    if (!cb) return;
+    const i = +cb.closest('.note').dataset.i,
+      lines = t.log[i].text.split('\n'),
+      n = +cb.dataset.line;
+    lines[n] = lines[n].replace(/\[[ xX]\]/, cb.checked ? '[x]' : '[ ]');
+    t.log[i].text = lines.join('\n');
+    upd({ log: t.log });
   });
 
   /* ---- linked tickets ---- */
   function renderLinks() {
     const groups = LINK_ORDER.map(type => [type, DB.linked(t, type).map(x => x.t)]).filter(([, ts]) => ts.length);
-    const subs = DB.subtasks(t), subDone = subs.filter(s => s.status === 'done').length;
-    $('#tk-links', B).innerHTML = groups.map(([type, ts]) => `<div class="ln-group"><div class="ln-type">${esc(LINKS[type].label)}${type === 'child' ? `<span class="ln-prog"><i style="width:${subDone / subs.length * 100}%"></i></span><span class="faint">${subDone}/${subs.length}</span>` : ''}</div>
-        ${ts.map(o => `<div class="ln-row">${chipFor(o)}<button class="btn ghost sm icon" data-unlink="${esc(type)}" data-id="${esc(o.id)}" title="Remove link">${icon('x', 13)}</button></div>`).join('')}</div>`).join('');
-    $('#tk-ticketlist', B).innerHTML = DB.all().filter(o => o !== t && !o.archived).sort((a, b) => b.updated - a.updated).slice(0, 300).map(o => `<option value="${esc(o.id)}">${esc(o.title || 'Untitled')} · ${esc(statusName(o.status))}</option>`).join('');
+    const subs = DB.subtasks(t),
+      subDone = subs.filter(s => s.status === 'done').length;
+    $('#tk-links', B).innerHTML = groups
+      .map(
+        ([
+          type,
+          ts,
+        ]) => `<div class="ln-group"><div class="ln-type">${esc(LINKS[type].label)}${type === 'child' ? `<span class="ln-prog"><i style="width:${(subDone / subs.length) * 100}%"></i></span><span class="faint">${subDone}/${subs.length}</span>` : ''}</div>
+        ${ts.map(o => `<div class="ln-row">${chipFor(o)}<button class="btn ghost sm icon" data-unlink="${esc(type)}" data-id="${esc(o.id)}" title="Remove link">${icon('x', 13)}</button></div>`).join('')}</div>`,
+      )
+      .join('');
+    $('#tk-ticketlist', B).innerHTML = DB.all()
+      .filter(o => o !== t && !o.archived)
+      .sort((a, b) => b.updated - a.updated)
+      .slice(0, 300)
+      .map(o => `<option value="${esc(o.id)}">${esc(o.title || 'Untitled')} · ${esc(statusName(o.status))}</option>`)
+      .join('');
   }
   $('#tk-links', B).addEventListener('click', e => {
-    const b = e.target.closest('button[data-unlink]'); if (!b) return;
+    const b = e.target.closest('button[data-unlink]');
+    if (!b) return;
     e.stopPropagation();
-    DB.unlink(t.id, b.dataset.unlink, b.dataset.id); renderLinks(); renderLog(); renderMeta();
+    DB.unlink(t.id, b.dataset.unlink, b.dataset.id);
+    renderLinks();
+    renderLog();
+    renderMeta();
   });
   $('#tk-subadd', B).addEventListener('submit', e => {
     e.preventDefault();
-    const inp = $('input', e.target), v = inp.value.trim(); if (!v) return;
+    const inp = $('input', e.target),
+      v = inp.value.trim();
+    if (!v) return;
     const n = DB.create({ title: v, status: 'todo', priority: t.priority, tags: t.tags.slice() });
-    DB.link(n.id, 'parent', t.id); inp.value = ''; renderLinks(); renderLog(); inp.focus();
+    DB.link(n.id, 'parent', t.id);
+    inp.value = '';
+    renderLinks();
+    renderLog();
+    inp.focus();
   });
   $('#tk-addlink', B).addEventListener('submit', e => {
     e.preventDefault();
-    const inp = $('#ln-target', B), type = $('#ln-type', B).value, v = inp.value.trim(); if (!v) return;
+    const inp = $('#ln-target', B),
+      type = $('#ln-type', B).value,
+      v = inp.value.trim();
+    if (!v) return;
     const id = (v.match(new RegExp('^#?(' + DB.refPattern() + ')\\b', 'i')) || [])[1];
     let target = id && DB.get(id);
     if (!target) {
       if (id) return toast('No ticket ' + id, 'error');
-      target = DB.create({ title: v, status: 'todo' }); toast(`${target.id} created`);
+      target = DB.create({ title: v, status: 'todo' });
+      toast(`${target.id} created`);
     }
     const err = DB.link(t.id, type, target.id);
     if (err) return toast(err, 'error');
-    inp.value = ''; renderLinks(); renderLog(); renderMeta();
+    inp.value = '';
+    renderLinks();
+    renderLog();
+    renderMeta();
   });
 
   /* ---- context ---- */
   function renderRes() {
-    $('#tk-sniplist', B).innerHTML = snippets.all().map(s => `<option value="${esc(s.title || s.id)}">Snippet · ${esc(s.lang || '')}</option>`).join('');
-    $('#tk-res', B).innerHTML = t.resources.map(r => {
-      const tools = (extra) => `<span class="res-tools">${extra || ''}<button class="btn ghost sm icon" data-copy-v title="Copy">${icon('copy', 13)}</button><button class="btn ghost sm icon" data-rm title="Remove">${icon('x', 13)}</button></span>`;
-      if (r.kind === 'snippet') {
-        const s = snippets.get(r.value);
-        if (!s) return `<div class="res" data-r="${esc(r.id)}"><span class="res-ic">${icon('snippet', 14)}</span><div class="res-main faint">Deleted snippet</div><span class="res-tools"><button class="btn ghost sm icon" data-rm title="Remove">${icon('x', 13)}</button></span></div>`;
-        return `<div class="res" data-r="${esc(r.id)}"><span class="res-ic">${icon('snippet', 14)}</span><div class="res-main"><a href="#" data-snip="${esc(s.id)}" class="res-name">${esc(s.title || 'Untitled snippet')}</a>
+    $('#tk-sniplist', B).innerHTML = snippets
+      .all()
+      .map(s => `<option value="${esc(s.title || s.id)}">Snippet · ${esc(s.lang || '')}</option>`)
+      .join('');
+    $('#tk-res', B).innerHTML =
+      t.resources
+        .map(r => {
+          const tools = extra =>
+            `<span class="res-tools">${extra || ''}<button class="btn ghost sm icon" data-copy-v title="Copy">${icon('copy', 13)}</button><button class="btn ghost sm icon" data-rm title="Remove">${icon('x', 13)}</button></span>`;
+          if (r.kind === 'snippet') {
+            const s = snippets.get(r.value);
+            if (!s)
+              return `<div class="res" data-r="${esc(r.id)}"><span class="res-ic">${icon('snippet', 14)}</span><div class="res-main faint">Deleted snippet</div><span class="res-tools"><button class="btn ghost sm icon" data-rm title="Remove">${icon('x', 13)}</button></span></div>`;
+            return `<div class="res" data-r="${esc(r.id)}"><span class="res-ic">${icon('snippet', 14)}</span><div class="res-main"><a href="#" data-snip="${esc(s.id)}" class="res-name">${esc(s.title || 'Untitled snippet')}</a>
           <pre class="res-code">${esc((s.body || '').split('\n').slice(0, 4).join('\n'))}${(s.body || '').split('\n').length > 4 ? '\n…' : ''}</pre></div>${tools()}</div>`;
-      }
-      const name = r.title || resTitle(r.kind, r.value);
-      const sub = r.title || name !== r.value ? r.value : '';
-      const main = r.kind === 'url' && safeUrl(r.value) ? `<a class="res-name" href="${esc(safeUrl(r.value))}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>` : `<span class="res-name${r.kind === 'text' ? '' : ' mono'}">${esc(name)}</span>`;
-      return `<div class="res" data-r="${esc(r.id)}" title="${esc(r.value)}"><span class="res-ic">${icon(RES[r.kind].icon, 14)}</span><div class="res-main">${main}${sub && r.kind !== 'url' ? `<span class="res-sub">${esc(sub)}</span>` : ''}</div>
+          }
+          const name = r.title || resTitle(r.kind, r.value);
+          const sub = r.title || name !== r.value ? r.value : '';
+          const main =
+            r.kind === 'url' && safeUrl(r.value)
+              ? `<a class="res-name" href="${esc(safeUrl(r.value))}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>`
+              : `<span class="res-name${r.kind === 'text' ? '' : ' mono'}">${esc(name)}</span>`;
+          return `<div class="res" data-r="${esc(r.id)}" title="${esc(r.value)}"><span class="res-ic">${icon(RES[r.kind].icon, 14)}</span><div class="res-main">${main}${sub && r.kind !== 'url' ? `<span class="res-sub">${esc(sub)}</span>` : ''}</div>
         ${tools((r.kind === 'cmd' || r.kind === 'text' ? `<button class="btn ghost sm icon" data-tosnip title="Save to Snippets">${icon('snippet', 13)}</button>` : '') + `<button class="btn ghost sm icon" data-rename title="Rename">${icon('note', 13)}</button>`)}</div>`;
-    }).join('') || '<div class="side-empty">Nothing attached</div>';
+        })
+        .join('') || '<div class="side-empty">Nothing attached</div>';
   }
   $('#tk-res', B).addEventListener('click', e => {
-    const sn = e.target.closest('[data-snip]'); if (sn) { e.preventDefault(); m.close(); go('snippets', sn.dataset.snip); return; }
-    const b = e.target.closest('button'); if (!b) return;
-    const r = t.resources.find(x => x.id === b.closest('[data-r]').dataset.r); if (!r) return;
-    if (b.hasAttribute('data-rm')) { DB.removeResource(t.id, r.id); renderRes(); renderLog(); return; }
-    if (b.hasAttribute('data-copy-v')) { const s = r.kind === 'snippet' && snippets.get(r.value); return DevHub.copy(s ? s.body : r.value.replace(/^\$\s+/, '')); }
-    if (b.hasAttribute('data-rename')) { const v = prompt('Name (leave empty to show the value):', r.title || ''); if (v == null) return; r.title = v.trim(); upd({ resources: t.resources }); return renderRes(); }
+    const sn = e.target.closest('[data-snip]');
+    if (sn) {
+      e.preventDefault();
+      m.close();
+      go('snippets', sn.dataset.snip);
+      return;
+    }
+    const b = e.target.closest('button');
+    if (!b) return;
+    const r = t.resources.find(x => x.id === b.closest('[data-r]').dataset.r);
+    if (!r) return;
+    if (b.hasAttribute('data-rm')) {
+      DB.removeResource(t.id, r.id);
+      renderRes();
+      renderLog();
+      return;
+    }
+    if (b.hasAttribute('data-copy-v')) {
+      const s = r.kind === 'snippet' && snippets.get(r.value);
+      return DevHub.copy(s ? s.body : r.value.replace(/^\$\s+/, ''));
+    }
+    if (b.hasAttribute('data-rename')) {
+      const v = prompt('Name (leave empty to show the value):', r.title || '');
+      if (v == null) return;
+      r.title = v.trim();
+      upd({ resources: t.resources });
+      return renderRes();
+    }
     if (b.hasAttribute('data-tosnip')) {
-      const s = snippets.add({ title: r.title || `${t.id}: ${resTitle(r.kind, r.value).slice(0, 60)}`, lang: r.kind === 'cmd' ? 'shell' : 'text', tags: t.tags.slice(), body: r.value.replace(/^\$\s+/, '') });
-      r.kind = 'snippet'; r.value = s.id; r.title = ''; upd({ resources: t.resources }); renderRes(); toast('Saved to Snippets');
+      const s = snippets.add({
+        title: r.title || `${t.id}: ${resTitle(r.kind, r.value).slice(0, 60)}`,
+        lang: r.kind === 'cmd' ? 'shell' : 'text',
+        tags: t.tags.slice(),
+        body: r.value.replace(/^\$\s+/, ''),
+      });
+      r.kind = 'snippet';
+      r.value = s.id;
+      r.title = '';
+      upd({ resources: t.resources });
+      renderRes();
+      toast('Saved to Snippets');
     }
   });
   $('#tk-addres', B).addEventListener('submit', e => {
     e.preventDefault();
-    const inp = $('#res-in', B), v = inp.value.trim(); if (!v) return;
+    const inp = $('#res-in', B),
+      v = inp.value.trim();
+    if (!v) return;
     let kind = $('#res-kind', B).value;
-    const all = snippets.all(), snip = (!kind || kind === 'snippet') && (all.find(x => x.title === v) || (kind === 'snippet' && all.find(x => (x.title || '').toLowerCase().includes(v.toLowerCase()))));
+    const all = snippets.all(),
+      snip =
+        (!kind || kind === 'snippet') &&
+        (all.find(x => x.title === v) ||
+          (kind === 'snippet' && all.find(x => (x.title || '').toLowerCase().includes(v.toLowerCase()))));
     if (kind === 'snippet' && !snip) return toast('No snippet called ' + v, 'error');
     const r = snip ? { kind: 'snippet', value: snip.id } : { value: v, kind, title: $('#res-name', B).value };
-    if (DB.addResource(t.id, r)) { inp.value = ''; $('#res-name', B).value = ''; $('#res-kind', B).value = ''; $('#res-kind', B).options[0].textContent = 'Detect type'; renderRes(); renderLog(); }
+    if (DB.addResource(t.id, r)) {
+      inp.value = '';
+      $('#res-name', B).value = '';
+      $('#res-kind', B).value = '';
+      $('#res-kind', B).options[0].textContent = 'Detect type';
+      renderRes();
+      renderLog();
+    }
   });
   $('#res-in', B).addEventListener('input', e => {
-    const v = e.target.value.trim(), isSnip = snippets.all().some(x => x.title === v);
-    $('#res-kind', B).options[0].textContent = v ? `Detected: ${isSnip ? 'Snippet' : RES[guessKind(v)].label}` : 'Detect type';
+    const v = e.target.value.trim(),
+      isSnip = snippets.all().some(x => x.title === v);
+    $('#res-kind', B).options[0].textContent = v
+      ? `Detected: ${isSnip ? 'Snippet' : RES[guessKind(v)].label}`
+      : 'Detect type';
   });
 
   /* ---- backlinks ---- */
@@ -356,21 +659,52 @@ export function openTicket(id, isNew, trail) {
     const linkedIds = new Set(t.links.map(l => l.id));
     const refs = DB.mentionedIn(t.id);
     $('#tk-backrefs-sec', B).hidden = !refs.length;
-    $('#tk-backrefs', B).innerHTML = refs.map(o => `<div class="ln-row">${chipFor(o)}${linkedIds.has(o.id) ? '' : `<button class="btn ghost sm icon" data-link-mention="${esc(o.id)}" title="Link as related">${icon('link', 13)}</button>`}</div>`).join('');
+    $('#tk-backrefs', B).innerHTML = refs
+      .map(
+        o =>
+          `<div class="ln-row">${chipFor(o)}${linkedIds.has(o.id) ? '' : `<button class="btn ghost sm icon" data-link-mention="${esc(o.id)}" title="Link as related">${icon('link', 13)}</button>`}</div>`,
+      )
+      .join('');
   }
   $('#tk-backrefs', B).addEventListener('click', e => {
-    const b = e.target.closest('[data-link-mention]'); if (!b) return;
-    e.stopPropagation(); const err = DB.link(t.id, 'relates', b.dataset.linkMention); if (err) toast(err, 'error');
-    renderLinks(); renderBackrefs(); renderLog();
+    const b = e.target.closest('[data-link-mention]');
+    if (!b) return;
+    e.stopPropagation();
+    const err = DB.link(t.id, 'relates', b.dataset.linkMention);
+    if (err) toast(err, 'error');
+    renderLinks();
+    renderBackrefs();
+    renderLog();
   });
 
-  $('#tk-archive', B).addEventListener('click', () => { upd({ archived: !t.archived }); toast(t.archived ? 'Archived' : 'Unarchived'); m.close(); });
+  $('#tk-archive', B).addEventListener('click', () => {
+    upd({ archived: !t.archived });
+    toast(t.archived ? 'Archived' : 'Unarchived');
+    m.close();
+  });
   $('#tk-delete', B).addEventListener('click', () => {
     const n = t.links.length;
-    if (confirm(`Delete ${t.id} permanently?${n ? `\n\nIts ${n} link${n === 1 ? '' : 's'} to other tickets go too.` : ''}`)) { DB.remove(t.id); m.close(); toast('Deleted ' + t.id); }
+    if (
+      confirm(
+        `Delete ${t.id} permanently?${n ? `\n\nIts ${n} link${n === 1 ? '' : 's'} to other tickets go too.` : ''}`,
+      )
+    ) {
+      DB.remove(t.id);
+      m.close();
+      toast('Deleted ' + t.id);
+    }
   });
 
-  renderMeta(); renderChecklist(); renderLog(); renderLinks(); renderRes(); renderBackrefs(); renderWork();
-  const tick = setInterval(() => { if (!document.body.contains(B)) return clearInterval(tick); renderWork(); }, 30000);
+  renderMeta();
+  renderChecklist();
+  renderLog();
+  renderLinks();
+  renderRes();
+  renderBackrefs();
+  renderWork();
+  const tick = setInterval(() => {
+    if (!document.body.contains(B)) return clearInterval(tick);
+    renderWork();
+  }, 30000);
   if (isNew) title.focus();
 }
