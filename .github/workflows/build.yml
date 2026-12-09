@@ -22,12 +22,13 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - run: npm run test:unit
       - run: npm run build
       - name: Smoke test
         run: |
           npm i --no-save playwright
           npx playwright install --with-deps chromium
-          npm test
+          npm run smoke
       - name: Warn if this version is already tagged
         if: github.event_name == 'pull_request'
         run: |

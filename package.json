@@ -10,18 +10,23 @@
     "build": "vite build",
     "preview": "vite preview",
     "new-tool": "node scripts/new-tool.mjs",
-    "test": "node scripts/smoke-test.mjs",
+    "test": "vitest run && node scripts/smoke-test.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:unit": "vitest run",
+    "test:watch": "vitest",
+    "smoke": "node scripts/smoke-test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
+    "happy-dom": "^21.0.4",
     "js-yaml": "^4.3.2",
     "prettier": "^3.10.2",
     "vite": "^7.0.0",
-    "vite-plugin-singlefile": "^2.3.0"
+    "vite-plugin-singlefile": "^2.3.0",
+    "vitest": "^5.1.2"
   }
 }

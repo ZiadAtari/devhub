@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Developer: the code is formatted with Prettier and checked with ESLint. 91 unit tests (Vitest) cover paste detection, semver, the markup renderer, JSON/JSONC, Convert, Diff, Cron, lockfiles and the Tasks data. CI runs lint, the format check and the unit tests before building.
+
 ## 0.8.0
 
 Fixes from a full audit of 0.6.0.

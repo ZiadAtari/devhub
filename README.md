@@ -51,12 +51,14 @@ Needs Node 20 or later.
 npm install
 npm run dev      # live-reloading dev server at http://localhost:5173
 npm run build    # writes dist/DevHub.html (one file, everything inlined)
-npm test         # opens dist/DevHub.html in headless Chrome and clicks through it (needs Playwright, see below)
+npm test         # unit tests, then the smoke test on dist/DevHub.html
+npm run test:unit   # unit tests only (Vitest, test/*.test.js); npm run test:watch reruns on save
+npm run smoke    # opens dist/DevHub.html in headless Chrome and clicks through it (needs Playwright, see below)
 npm run lint     # ESLint
 npm run format   # Prettier; CI fails if a file isn't formatted (npm run format:check)
 ```
 
-`npm test` needs Playwright and fails if it isn't installed. Install it with `npm i --no-save playwright && npx playwright install chromium`, or set `SKIP_SMOKE=1` to skip the smoke test on purpose. Set `CHROME_PATH` to use a Chrome or Chromium that is already installed.
+The smoke test needs Playwright and fails if it isn't installed. Install it with `npm i --no-save playwright && npx playwright install chromium`, or set `SKIP_SMOKE=1` to skip the smoke test on purpose. Set `CHROME_PATH` to use a Chrome or Chromium that is already installed.
 
 ### Layout
 
@@ -77,6 +79,7 @@ src/styles/              shared CSS (theme variables, layout, controls, shared t
 src/tools/<id>/index.js  one folder per tool. Each registers itself.
 templates/tool/          starting point for new tools
 scripts/                 new-tool scaffolder and the smoke test
+test/                    unit tests for the parsers and data code (Vitest)
 ```
 
 ## Adding a tool
