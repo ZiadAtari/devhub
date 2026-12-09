@@ -196,13 +196,17 @@ pre.code {
 
 /* ---------- shared by the 0.3 tools ---------- */
 .cd-rows {
-  display: flex;
-  flex-direction: column;
+  /* One grid per panel, rows share its columns (subgrid), so the code column is as wide as the
+     longest code in that panel, up to a cap; longer codes wrap instead of running into the title. */
+  display: grid;
+  grid-template-columns: fit-content(min(300px, 34%)) minmax(160px, 260px) minmax(0, 1fr);
+  column-gap: 16px;
 }
 .cd-row {
   display: grid;
-  grid-template-columns: 120px minmax(160px, 260px) minmax(0, 1fr);
-  gap: 12px;
+  grid-column: 1/-1;
+  grid-template-columns: subgrid;
+  column-gap: 16px;
   padding: 6px 8px;
   border-radius: 7px;
   font-size: 13px;
@@ -214,6 +218,8 @@ pre.code {
 .cd-row code {
   font: 600 12.5px var(--mono);
   color: var(--accent);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .cd-row span {
   color: var(--muted);
@@ -334,8 +340,8 @@ pre.code {
   .split {
     grid-template-columns: 1fr;
   }
-  .cd-row {
-    grid-template-columns: 90px 1fr;
+  .cd-rows {
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
   }
   .cd-row span {
     grid-column: 1/-1;

@@ -1,6 +1,6 @@
 {
   "name": "devhub",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "description": "An offline toolbox for everyday engineering work, built into one self-contained HTML file.",
   "type": "module",

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1
+
+UI fixes.
+
+- Error & status codes: the code column now fits the longest code in each list, so long Node.js codes like `ERR_REQUIRE_ASYNC_MODULE` no longer run into the title. Very long codes wrap instead of overlapping.
+- Regex tester: match highlights line up with the test text again, including wrapped lines, scrolling, resizing and a visible scrollbar. The test box was picking up the padding of the Tasks/Notes editor, which shared its class name.
+
 ## 0.9.0
 
 Daily-work tools, safer sync, and a proper test setup.
