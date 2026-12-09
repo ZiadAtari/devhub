@@ -673,6 +673,8 @@ DevHub.tasks = {
     }
   },
   open: id => go('tasks', id),
+  blockers: t => DB.openBlockers(t),
+  ref: id => DB.ref(id),
 };
 DevHub.paletteSources.push(q => {
   const acts = [

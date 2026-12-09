@@ -542,6 +542,23 @@ await page.waitForTimeout(200);
 (await page.inputValue('#j-ed')).includes('12345678901234567890')
   ? ok('json: big integers kept as written')
   : fail('json rounded a big integer');
+// Home: daily notes are saved per day, and the standup lists tickets
+await page.goto(url + '#/home');
+await page.waitForTimeout(200);
+await page.click('#hn-ed .rx-ed');
+await page.keyboard.type('Smoke note for today');
+await page.waitForTimeout(500);
+await page.reload();
+await page.waitForTimeout(300);
+(await page.textContent('#hn-ed')).includes('Smoke note for today')
+  ? ok("home: today's note saved")
+  : fail("home: today's note not saved");
+await page.click('#hn-prev');
+(await page.textContent('#hn-ed')).includes('Smoke note')
+  ? fail('home: note shown on the wrong day')
+  : ok('home: notes are per day');
+(await page.textContent('#su-out')).includes('Today') ? ok('home: standup shown') : fail('home: no standup');
+await tool('json', '{"id": 12345678901234567890}');
 // JSON: filter, tree view and path copy
 await page.fill('#j-q', '$.id');
 await page.waitForTimeout(300);

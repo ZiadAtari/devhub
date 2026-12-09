@@ -10,6 +10,8 @@ The source is a normal project, so each tool can be changed on its own. The buil
 2. Keep it in a fixed place, for example `Documents/DevHub/DevHub.html`, and open it in Chrome or Edge. Bookmark it.
 3. On Home, choose **Create data file…** and save `devhub-data.json` somewhere safe, such as a OneDrive folder.
 
+Home has a **Notes** pad for each day and a **Standup** written from your tickets, ready to paste into Slack or Jira.
+
 `Ctrl/Cmd+K` jumps to any tool, action, ticket, snippet or cheat-sheet command.
 
 **Paste anything.** Paste with nothing focused (or into Ctrl+K, or the box on Home) and DevHub recognises it: stack traces, logs, JWTs, certificates, curl commands, JSON/YAML/XML/CSV/.env, package.json, lockfiles, tsconfig, .cpuprofile and heap snapshots, router code, semver ranges, SQL, cron expressions, UUIDs/ULIDs/ObjectIds/snowflakes, timestamps, URLs, IPs and CIDRs, colours, HTTP and error codes, base64, hex, merge conflicts and hidden characters. It offers the right tool with the text already filled in.

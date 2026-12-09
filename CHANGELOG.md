@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Home: **Notes**, one note per day with the same formatting as tickets (checklists, `#` ticket links, code). Step back through earlier days with ‹ ›. Notes are saved with your data and in the data file. Ctrl+K → "Today's notes".
+- Home: a **Standup**, written from your tickets: what you finished and worked on since the last working day (with your latest note on each), what's in progress or due today, and what's blocked and on what. Copy it for Slack, Jira or Markdown, optionally with today's notes. Pick your work week (Mon–Fri, Sun–Thu, Mon–Sat, every day); the default follows the browser's locale. Ctrl+K → "Copy standup for Slack".
 - JSON: a **Tree** view (Text/Tree switch) with collapsible objects and arrays, keyboard navigation, Expand/Collapse all, and big documents drawn 200 items at a time. Click a value to see its path and copy it as JSONPath, jq or JavaScript, or copy the value.
 - JSON: a **filter** box. JSONPath and jq-style paths (`$.items[*].name`, `.items[].name`, `$..id`, slices, `[?(@.age > 30)]`, `=~ /regex/`, `| length`, `| keys`) show the matches beside the text, or as the tree. Matches keep big numbers exactly; "Use as input" replaces the text with the result.
 - JSON: line numbers, with the line of a syntax error marked in red.
