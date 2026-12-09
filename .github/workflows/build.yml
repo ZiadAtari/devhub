@@ -25,6 +25,12 @@ jobs:
           npm i --no-save playwright
           npx playwright install --with-deps chromium
           npm test
+      - name: Warn if this version is already tagged
+        if: github.event_name == 'pull_request'
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null 2>&1 \
+            && echo "::warning::package.json is $v, which is already tagged. Bump the version before the next release." || true
       - uses: actions/upload-artifact@v4
         with:
           name: DevHub
@@ -34,7 +40,11 @@ jobs:
       - name: Check tag matches package.json
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          test "${GITHUB_REF_NAME#v}" = "$(node -p "require('./package.json').version")" || { echo "Tag $GITHUB_REF_NAME does not match package.json version"; exit 1; }
+          v="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_NAME#v}" != "$v" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME is on a commit whose package.json says $v. Merge a PR that sets the version to ${GITHUB_REF_NAME#v} first, then delete the tag and release and make them again on the latest main."
+            exit 1
+          fi
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         env:

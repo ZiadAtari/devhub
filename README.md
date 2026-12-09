@@ -120,9 +120,12 @@ Keep tools offline. The built page blocks network requests, so `fetch` calls to 
 
 ## Releasing
 
-```sh
-npm version minor        # or patch / major: bumps package.json and creates a v* tag
-git push --follow-tags
-```
+The release tag must match `version` in `package.json` on the tagged commit, or the `Build` workflow stops at "Check tag matches package.json".
 
-The `Build` workflow builds and tests every push. For `v*` tags it also publishes a GitHub Release with `DevHub.html` (and a versioned copy) attached. Add a line to `CHANGELOG.md` before you tag.
+1. In a PR, set `version` in `package.json` (and `package-lock.json`) to the new number and rename `## Unreleased` in `CHANGELOG.md` to that number. Merge it.
+2. Pull or refresh main so the release is made from the merge commit.
+3. On github.com: Releases > Draft a new release > new tag `vX.Y.Z` on `main` > Publish. Or locally: `git pull && git tag vX.Y.Z && git push origin vX.Y.Z`.
+
+The workflow builds and tests every push. For `v*` tags it also attaches `DevHub.html` (and a versioned copy) to the release. PR builds warn when `package.json` still holds a version that is already tagged.
+
+If a tag was made on the wrong commit, delete the release and the tag (Releases > the release > Delete, then Tags > the tag > Delete), and make the release again on the latest main.
