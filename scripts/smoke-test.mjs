@@ -274,6 +274,56 @@ await fsPage.waitForTimeout(200);
   ? ok('reopened existing data file')
   : fail('open existing failed');
 
+// Another PC changed the synced file while this browser also changed: both changes are kept.
+await fsPage.waitForTimeout(500);
+await fsPage.evaluate(async () => {
+  const fh = await (await navigator.storage.getDirectory()).getFileHandle('devhub-data.json');
+  const doc = JSON.parse(await (await fh.getFile()).text());
+  const t = doc.data.tasks;
+  t.tasks.push({ id: 'T-90', title: 'From the other PC', status: 'todo', priority: 3, created: 1, updated: 1 });
+  t.seq = 90;
+  doc.savedAt = Date.now() + 5000;
+  const w = await fh.createWritable();
+  await w.write(JSON.stringify(doc));
+  await w.close();
+});
+await fsPage.keyboard.press('n');
+await fsPage.fill('.tk-title', 'Made on this PC');
+await fsPage.keyboard.press('Escape');
+await fsPage.waitForTimeout(1000);
+await fsPage.evaluate(() => DevHub.dataFile.sync(true));
+await fsPage.waitForTimeout(300);
+fileDoc = JSON.parse(await readFile());
+const synced = fileDoc.data.tasks.tasks.map(t => t.title);
+synced.includes('From the other PC') && synced.includes('Made on this PC') && synced.includes('Saved to file')
+  ? ok('changes from two PCs merged in the file')
+  : fail('merge lost a ticket: ' + synced.join(', '));
+(await fsPage.locator('.card', { hasText: 'From the other PC' }).count()) &&
+(await fsPage.locator('.card', { hasText: 'Made on this PC' }).count())
+  ? ok('merged tickets shown on the board')
+  : fail('merged tickets not on the board');
+
+// Undo: delete a ticket, then bring it back with the toast's Undo button and with Ctrl+Z.
+await fsPage.click('.card:has-text("Made on this PC")');
+await fsPage.locator('#tk-delete').evaluate(b => b.click());
+await fsPage.waitForTimeout(200);
+(await fsPage.locator('.card', { hasText: 'Made on this PC' }).count())
+  ? fail('delete did nothing')
+  : ok('ticket deleted');
+await fsPage.click('#toasts .toast-btn');
+await fsPage.waitForTimeout(200);
+(await fsPage.locator('.card', { hasText: 'Made on this PC' }).count())
+  ? ok('Undo button restores a deleted ticket')
+  : fail('Undo button did not restore the ticket');
+await fsPage.click('.card:has-text("From the other PC")');
+await fsPage.locator('#tk-archive').evaluate(b => b.click());
+await fsPage.waitForTimeout(200);
+await fsPage.keyboard.press('Control+z');
+await fsPage.waitForTimeout(200);
+(await fsPage.locator('.card:not(.archived)', { hasText: 'From the other PC' }).count())
+  ? ok('Ctrl+Z undoes an archive')
+  : fail('Ctrl+Z did not undo the archive');
+
 // 7. The new tools do real work. Each check sends input the way paste detection does (DevHub.send).
 const tool = async (id, input) => {
   await page.evaluate(([i, t]) => (t == null ? DevHub.go(i) : DevHub.send(i, t)), [id, input]);

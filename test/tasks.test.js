@@ -59,3 +59,28 @@ describe('context guessing', () => {
     expect(guessKind(v)).toBe(kind);
   });
 });
+
+describe('undo', () => {
+  it('brings back a deleted ticket with its links', () => {
+    const a = DB.create({ title: 'a' }),
+      b = DB.create({ title: 'b' });
+    DB.link(a.id, 'blocks', b.id);
+    DB.checkpoint();
+    DB.remove(a.id);
+    expect(DB.get(a.id)).toBeFalsy();
+    DB.undo();
+    expect(DB.get(a.id).title).toBe('a');
+    expect(DB.get(b.id).links).toEqual([{ type: 'blocked-by', id: a.id }]);
+  });
+  it('undoes once, and only while offered', () => {
+    const a = DB.create({ title: 'a' });
+    DB.checkpoint();
+    DB.update(a.id, { archived: true });
+    expect(DB.undo()).not.toBeNull();
+    expect(DB.get(a.id).archived).toBe(false);
+    expect(DB.undo()).toBeNull();
+    DB.checkpoint();
+    DB._undo.at -= 120e3;
+    expect(DB.canUndo()).toBe(false);
+  });
+});

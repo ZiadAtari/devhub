@@ -9,6 +9,7 @@ import { DB, STATUSES, PRI, statusName, LINKS, fmtDur } from './db.js';
 import { openTicket, hooks, copyContext, editorOpts } from './ticket.js';
 import { taskCount } from '../../core/markup.js';
 import { createEditor } from '../../core/editor.js';
+import { modalStack } from '../../core/ui.js';
 
 const { $, $$, esc, icon, store, data, dataFile, toast, modal, download, go, todayStr } = DevHub;
 const fmtDue = due => new Date(due + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -414,6 +415,7 @@ DevHub.register({
           refresh();
         },
         'archive-done': () => {
+          DB.checkpoint();
           let n = 0;
           DB.all().forEach(t => {
             if (t.status === 'done' && !t.archived) {
@@ -423,7 +425,8 @@ DevHub.register({
           });
           DB.save();
           refresh();
-          toast(`Archived ${n} ticket${n === 1 ? '' : 's'}`);
+          if (n) DB.offerUndo(`Archived ${n} done ticket${n === 1 ? '' : 's'}`);
+          else toast('No done tickets to archive');
         },
         prefix: () => {
           const p = prompt('Prefix for new ticket IDs (letters/digits, e.g. T, OPS, BUG):', DB.state.prefix);
@@ -519,7 +522,9 @@ DevHub.register({
       const col = e.target.closest('.col');
       if (!col || !dragId) return;
       e.preventDefault();
-      const finalIds = [];
+      const finalIds = [],
+        moving = DB.get(dragId);
+      if (moving && moving.status !== col.dataset.status) DB.checkpoint();
       $$('.card,.ph', $('.col-body', col)).forEach(n => {
         if (n === ph) finalIds.push(dragId);
         else if (n.dataset.id !== dragId) finalIds.push(n.dataset.id);
@@ -530,8 +535,10 @@ DevHub.register({
       });
       const t = DB.get(dragId),
         status = col.dataset.status;
-      if (t && t.status !== status) DB.update(dragId, { status });
-      else DB.save();
+      if (t && t.status !== status) {
+        DB.update(dragId, { status });
+        DB.offerUndo(`Moved ${t.id} to ${statusName(status)}`);
+      } else DB.save();
       refresh();
     });
 
@@ -555,7 +562,18 @@ DevHub.register({
 
     refresh();
     handleArg(ctx.arg);
+    // Ctrl/Cmd+Z undoes the last delete, archive or move while it is still offered (not while typing)
+    const undoKey = e => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
+      if (DevHub.isTyping(e.target) || modalStack.length || !DB.canUndo()) return;
+      e.preventDefault();
+      const label = DB.undo();
+      $$('#toasts .toast').forEach(x => x.remove());
+      toast('Undone' + (label ? ': ' + label : ''));
+    };
+    document.addEventListener('keydown', undoKey);
     return () => {
+      document.removeEventListener('keydown', undoKey);
       document.removeEventListener('click', closeMenu);
       ui.refresh = () => {};
       ui.search = null;
@@ -732,4 +750,5 @@ data.on('tasks', ({ external }) => {
   }
 });
 dataFile.onChange(() => ui.refresh());
+DB.afterUndo = () => ui.refresh();
 renderFocus();

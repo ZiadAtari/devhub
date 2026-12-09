@@ -372,6 +372,35 @@ export const DB = {
     this.save();
   },
 
+  /* ---- undo ----
+     Call checkpoint() just before a change you want to be undoable (delete, archive, move), then
+     offerUndo() after it. Undo puts every ticket back as it was at the checkpoint. It is offered for
+     a short time only, so little else can have changed in between. */
+  _undo: null,
+  afterUndo() {}, // the board sets this to redraw itself
+  checkpoint(label) {
+    this._undo = { label: label || '', snap: JSON.parse(JSON.stringify(this.state)), at: Date.now() };
+  },
+  canUndo() {
+    return !!this._undo && Date.now() - this._undo.at < 60e3;
+  },
+  undo() {
+    if (!this.canUndo()) return null;
+    const { label, snap } = this._undo;
+    this._undo = null;
+    const a = this.state.active;
+    snap.active = a && snap.tasks.some(t => t.id === a.id) ? a : snap.active;
+    data.set('tasks', snap);
+    this.load(); // keeps open tickets' objects, updated in place
+    this.save();
+    this.afterUndo();
+    return label;
+  },
+  offerUndo(msg) {
+    this._undo && (this._undo.label = msg);
+    DevHub.toast(msg, '', { action: { label: 'Undo', run: () => this.undo() != null && DevHub.toast('Undone') } });
+  },
+
   /* ---- links ---- */
   // a <type> b, e.g. link('T-1', 'blocks', 'T-2'). Returns an error message, or '' when done.
   link(aId, type, bId) {

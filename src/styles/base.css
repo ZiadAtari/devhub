@@ -596,6 +596,22 @@ input[type='datetime-local'] {
   box-shadow: var(--shadow);
   animation: tin 0.18s ease-out;
 }
+.toast:has(.toast-btn) {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.toast-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .toast.error {
   background: var(--err);
   color: #fff;

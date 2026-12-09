@@ -10,6 +10,7 @@
    ============================================================================= */
 import { toast } from './ui.js';
 import { VERSION } from './version.js';
+import { mergeDocs } from './merge.js';
 
 /* ---- persistent settings (namespaced localStorage) ---- */
 export const store = {
@@ -280,8 +281,10 @@ export const dataFile = {
         return;
       await idb.set('dataFile', h);
       this.set(h, 'linked');
-      if (incoming) data.replace(incoming);
-      else await this.write();
+      if (incoming) {
+        data.replace(incoming);
+        await this.setBase(incoming);
+      } else await this.write();
       toast('Loaded and linked ' + h.name);
     } catch (e) {
       if (e.name !== 'AbortError') toast(e.message, 'error');
@@ -301,7 +304,21 @@ export const dataFile = {
       toast('Could not open ' + this.name + ': ' + e.message, 'error');
     }
   },
-  // The newer side wins: load the file if it was saved later than this browser's copy, otherwise write ours.
+  // The copy of the data last read from or written to the file. Both sides are compared with it, so a
+  // change made on another PC and a change made here since then are merged instead of one replacing the other.
+  async base() {
+    try {
+      return (await idb.get('dataBase')) || null;
+    } catch (e) {
+      return null;
+    }
+  },
+  setBase(doc) {
+    // a deep copy: tools change their data objects in place
+    const copy = JSON.parse(JSON.stringify({ savedAt: doc.savedAt || 0, items: doc.items || {} }));
+    return idb.set('dataBase', copy).catch(e => console.warn(e));
+  },
+  // Bring the file and this browser in step. One side changed: it wins. Both changed: merge them.
   async sync(announce) {
     if (!this.handle) return;
     let incoming;
@@ -320,10 +337,28 @@ export const dataFile = {
       console.warn(e);
       incoming = null; // unreadable content: our copy overwrites it below
     }
-    if (incoming && incoming.savedAt > (data.doc.savedAt || 0)) {
+    if (!incoming) return this.put();
+    const ours = data.doc;
+    if (incoming.savedAt === (ours.savedAt || 0)) return;
+    const base = await this.base();
+    const fileChanged = !base || incoming.savedAt !== base.savedAt,
+      oursChanged = !base || (ours.savedAt || 0) !== base.savedAt;
+    if (base && fileChanged && oursChanged) await this.merge(base, incoming, announce);
+    else if (incoming.savedAt > (ours.savedAt || 0) || (base && fileChanged)) {
       data.replace(incoming);
+      this.setBase(incoming);
       if (announce) toast('Loaded newer data from ' + this.name);
-    } else if (!incoming || incoming.savedAt < (data.doc.savedAt || 0)) await this.write();
+    } else await this.put();
+  },
+  // Both the file and this browser changed since the base: combine them and save the result to both.
+  async merge(base, incoming, announce) {
+    const m = mergeDocs(base, data.doc, incoming);
+    data.replace({ savedAt: m.savedAt, items: m.items });
+    await this.put();
+    if (announce || m.notes.length)
+      toast(
+        `Merged changes from ${this.name} with changes made here` + (m.notes.length ? '. ' + m.notes.join('. ') : ''),
+      );
   },
   async unlink() {
     clearTimeout(this.timer);
@@ -345,13 +380,35 @@ export const dataFile = {
       this.write();
     }
   },
+  // Save to the file, unless it changed underneath us (another PC, via OneDrive): then merge first.
   async write() {
     this.timer = null;
     if (!this.handle) return;
     try {
+      const [incoming, base] = await Promise.all([
+        this.handle
+          .getFile()
+          .then(f => f.text())
+          .then(parseDataFile)
+          .catch(() => null),
+        this.base(),
+      ]);
+      if (incoming && base && incoming.savedAt !== base.savedAt && incoming.savedAt !== (data.doc.savedAt || 0))
+        return await this.merge(base, incoming, true);
+    } catch (e) {
+      console.warn(e);
+    }
+    await this.put();
+  },
+  // Write this browser's data to the file as it is.
+  async put() {
+    if (!this.handle) return;
+    try {
       const w = await this.handle.createWritable();
-      await w.write(data.serialize());
+      const text = data.serialize(); // the base must be exactly what the file holds
+      await w.write(text);
       await w.close();
+      await this.setBase(parseDataFile(text));
       if (this.status !== 'linked') this.set(this.handle, 'linked');
     } catch (e) {
       console.warn(e);

@@ -37,7 +37,7 @@ Other keys: `?` lists shortcuts, `P` pins the current tool to the top of the sid
 
 Browsers ask again for permission to write to the file after a restart, so you may see a **Reconnect** button. Chrome may offer "Allow on every visit", which stops the prompt. If the browser's data was wiped (some work laptops clear it on exit), choose **Open existing file…** and pick your `devhub-data.json`. Everything comes back.
 
-If you use DevHub on two machines with the same synced file, the newer save wins when you switch back to the tab. Saving to a file needs Chrome or Edge. In Firefox, use **Export backup** from the sidebar's version button (Data & about).
+If you use DevHub on two machines with the same synced file (OneDrive, Dropbox), changes made on both are merged when you switch back to the tab or save: tickets and snippets are combined one by one, notes added on both sides are all kept, and a ticket edited on both keeps the newer edit. Saving to a file needs Chrome or Edge. In Firefox, use **Export backup** from the sidebar's version button (Data & about).
 
 ### Updating
 
