@@ -345,7 +345,7 @@ DevHub.register({
         <div id="rx-err"></div></div>
       <div class="split">
         <div><div class="field-row"><label>Test text</label><span class="faint" id="rx-count" style="font-size:12.5px"></span></div>
-          <div class="rx-ed"><div class="rx-hl mono" id="rx-hl" aria-hidden="true"></div><textarea class="input mono" id="rx-text" spellcheck="false"></textarea></div>
+          <div class="rx-box"><div class="rx-hl mono" id="rx-hl" aria-hidden="true"></div><textarea class="input mono" id="rx-text" spellcheck="false"></textarea></div>
           <div class="field-row" style="margin-top:14px"><label class="check" style="text-transform:none;letter-spacing:0;font-size:13px;color:var(--text)"><input type="checkbox" id="rx-userepl"> Replace with</label></div>
           <input class="input mono" id="rx-repl" style="width:100%" placeholder="$1, $<name>, $& (whole match)" spellcheck="false">
           <div id="rx-replout"></div></div>
@@ -486,9 +486,37 @@ DevHub.register({
           : '';
       sync();
     }
+    // The highlight layer must lay text out exactly like the textarea, or wrapped lines drift apart.
+    // Copy the textarea's real metrics instead of trusting the stylesheet (other rules such as
+    // textarea.input can win the cascade), and keep its scrollbar width out of the wrap width.
+    const COPY = [
+      'fontFamily',
+      'fontSize',
+      'fontWeight',
+      'lineHeight',
+      'letterSpacing',
+      'tabSize',
+      'paddingTop',
+      'paddingBottom',
+      'paddingLeft',
+      'borderTopWidth',
+      'borderBottomWidth',
+      'borderLeftWidth',
+      'borderRightWidth',
+    ];
     const sync = () => {
-      hl.scrollTop = text.scrollTop;
+      const cs = getComputedStyle(text);
+      for (const k of COPY) hl.style[k] = cs[k];
+      const bl = parseFloat(cs.borderLeftWidth) || 0,
+        br = parseFloat(cs.borderRightWidth) || 0,
+        bar = Math.max(0, text.offsetWidth - text.clientWidth - bl - br);
+      hl.style.paddingRight = `${(parseFloat(cs.paddingRight) || 0) + bar}px`;
+      hl.style.top = text.offsetTop + 'px';
+      hl.style.left = text.offsetLeft + 'px';
+      hl.style.width = text.offsetWidth + 'px';
       hl.style.height = text.offsetHeight + 'px';
+      hl.scrollTop = text.scrollTop;
+      hl.scrollLeft = text.scrollLeft;
     };
     text.addEventListener('scroll', sync);
     new ResizeObserver(sync).observe(text);
