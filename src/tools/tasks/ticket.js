@@ -678,21 +678,17 @@ export function openTicket(id, isNew, trail) {
   });
 
   $('#tk-archive', B).addEventListener('click', () => {
+    DB.checkpoint();
     upd({ archived: !t.archived });
-    toast(t.archived ? 'Archived' : 'Unarchived');
     m.close();
+    DB.offerUndo(`${t.archived ? 'Archived' : 'Unarchived'} ${t.id}`);
   });
   $('#tk-delete', B).addEventListener('click', () => {
     const n = t.links.length;
-    if (
-      confirm(
-        `Delete ${t.id} permanently?${n ? `\n\nIts ${n} link${n === 1 ? '' : 's'} to other tickets go too.` : ''}`,
-      )
-    ) {
-      DB.remove(t.id);
-      m.close();
-      toast('Deleted ' + t.id);
-    }
+    DB.checkpoint();
+    DB.remove(t.id);
+    m.close();
+    DB.offerUndo(`Deleted ${t.id}${n ? ` and its ${n} link${n === 1 ? '' : 's'}` : ''}`);
   });
 
   renderMeta();

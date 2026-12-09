@@ -1,0 +1,153 @@
+.wc-add {
+  position: relative;
+  width: min(420px, 100%);
+}
+.wc-add .input {
+  width: 100%;
+}
+.wc-sug {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: 38px;
+  background: var(--panel);
+  border: 1px solid var(--border2);
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+  padding: 4px;
+}
+.wc-s {
+  padding: 6px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.wc-s.on,
+.wc-s:hover {
+  background: var(--hover);
+}
+.wc-now {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+.wc-card {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--panel2);
+}
+.wc-card.you {
+  border-color: var(--accent);
+}
+.wc-t {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.wc-n {
+  font-size: 13.5px;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wc-m {
+  font-size: 12px;
+  margin-top: 2px;
+}
+.wc-act {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: none;
+  gap: 2px;
+}
+.wc-card:hover .wc-act {
+  display: flex;
+}
+.wc-grid-wrap {
+  overflow-x: auto;
+}
+.wc-grid {
+  min-width: 760px;
+  font-size: 12px;
+}
+.wc-row {
+  display: grid;
+  grid-template-columns: 150px repeat(var(--cols, 24), minmax(24px, 1fr));
+  gap: 2px;
+  margin-bottom: 2px;
+}
+.wc-row.head .wc-c {
+  height: 18px;
+  background: none;
+  color: var(--ok);
+  font-weight: 700;
+}
+.wc-lab {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-right: 8px;
+  line-height: 1.25;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.wc-lab b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.wc-c {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  cursor: pointer;
+  font-family: var(--mono);
+  color: var(--faint);
+  background: var(--panel2);
+  position: relative;
+}
+.wc-c sup {
+  font-size: 8px;
+}
+.wc-c.work {
+  background: var(--ok-weak);
+  color: var(--text);
+}
+.wc-c.edge {
+  background: var(--warn-weak);
+  color: var(--muted);
+}
+.wc-c.now {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.wc-c.hover {
+  outline: 1px solid var(--border2);
+}
+.wc-c.pick {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.wc-day {
+  font: 600 10px var(--sans);
+  text-transform: uppercase;
+}
+.wc-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.panel-head .input.sm {
+  height: 28px;
+  font-size: 13px;
+  padding: 0 6px;
+}

@@ -274,6 +274,56 @@ await fsPage.waitForTimeout(200);
   ? ok('reopened existing data file')
   : fail('open existing failed');
 
+// Another PC changed the synced file while this browser also changed: both changes are kept.
+await fsPage.waitForTimeout(500);
+await fsPage.evaluate(async () => {
+  const fh = await (await navigator.storage.getDirectory()).getFileHandle('devhub-data.json');
+  const doc = JSON.parse(await (await fh.getFile()).text());
+  const t = doc.data.tasks;
+  t.tasks.push({ id: 'T-90', title: 'From the other PC', status: 'todo', priority: 3, created: 1, updated: 1 });
+  t.seq = 90;
+  doc.savedAt = Date.now() + 5000;
+  const w = await fh.createWritable();
+  await w.write(JSON.stringify(doc));
+  await w.close();
+});
+await fsPage.keyboard.press('n');
+await fsPage.fill('.tk-title', 'Made on this PC');
+await fsPage.keyboard.press('Escape');
+await fsPage.waitForTimeout(1000);
+await fsPage.evaluate(() => DevHub.dataFile.sync(true));
+await fsPage.waitForTimeout(300);
+fileDoc = JSON.parse(await readFile());
+const synced = fileDoc.data.tasks.tasks.map(t => t.title);
+synced.includes('From the other PC') && synced.includes('Made on this PC') && synced.includes('Saved to file')
+  ? ok('changes from two PCs merged in the file')
+  : fail('merge lost a ticket: ' + synced.join(', '));
+(await fsPage.locator('.card', { hasText: 'From the other PC' }).count()) &&
+(await fsPage.locator('.card', { hasText: 'Made on this PC' }).count())
+  ? ok('merged tickets shown on the board')
+  : fail('merged tickets not on the board');
+
+// Undo: delete a ticket, then bring it back with the toast's Undo button and with Ctrl+Z.
+await fsPage.click('.card:has-text("Made on this PC")');
+await fsPage.locator('#tk-delete').evaluate(b => b.click());
+await fsPage.waitForTimeout(200);
+(await fsPage.locator('.card', { hasText: 'Made on this PC' }).count())
+  ? fail('delete did nothing')
+  : ok('ticket deleted');
+await fsPage.click('#toasts .toast-btn');
+await fsPage.waitForTimeout(200);
+(await fsPage.locator('.card', { hasText: 'Made on this PC' }).count())
+  ? ok('Undo button restores a deleted ticket')
+  : fail('Undo button did not restore the ticket');
+await fsPage.click('.card:has-text("From the other PC")');
+await fsPage.locator('#tk-archive').evaluate(b => b.click());
+await fsPage.waitForTimeout(200);
+await fsPage.keyboard.press('Control+z');
+await fsPage.waitForTimeout(200);
+(await fsPage.locator('.card:not(.archived)', { hasText: 'From the other PC' }).count())
+  ? ok('Ctrl+Z undoes an archive')
+  : fail('Ctrl+Z did not undo the archive');
+
 // 7. The new tools do real work. Each check sends input the way paste detection does (DevHub.send).
 const tool = async (id, input) => {
   await page.evaluate(([i, t]) => (t == null ? DevHub.go(i) : DevHub.send(i, t)), [id, input]);
@@ -492,6 +542,60 @@ await page.waitForTimeout(200);
 (await page.inputValue('#j-ed')).includes('12345678901234567890')
   ? ok('json: big integers kept as written')
   : fail('json rounded a big integer');
+// Home: daily notes are saved per day, and the standup lists tickets
+await page.goto(url + '#/home');
+await page.waitForTimeout(200);
+await page.click('#hn-ed .rx-ed');
+await page.keyboard.type('Smoke note for today');
+await page.waitForTimeout(500);
+await page.reload();
+await page.waitForTimeout(300);
+(await page.textContent('#hn-ed')).includes('Smoke note for today')
+  ? ok("home: today's note saved")
+  : fail("home: today's note not saved");
+await page.click('#hn-prev');
+(await page.textContent('#hn-ed')).includes('Smoke note')
+  ? fail('home: note shown on the wrong day')
+  : ok('home: notes are per day');
+(await page.textContent('#su-out')).includes('Today') ? ok('home: standup shown') : fail('home: no standup');
+await tool('json', '{"id": 12345678901234567890}');
+// New tools: Git helpers, Markdown preview, World clock
+await tool('git');
+await page.fill('#g-subject', 'Handle expired tokens');
+/^feature\/(T-\d+-)?handle-expired-tokens$/.test(await page.textContent('#g-branch'))
+  ? ok('git: branch name from the summary')
+  : fail('git branch: ' + (await page.textContent('#g-branch')));
+await page.fill('#g-lint-in', 'Added stuff.');
+await page.waitForTimeout(250);
+await has('#g-lint-out', 'imperative', 'git: commit linter flags past tense');
+await tool('markdown', '# Title\n\n| a | b |\n| --- | --- |\n| 1 | 2 |');
+await has('#md-prev table', '1', 'markdown: table rendered');
+await tool('clock');
+await page.fill('#wc-q', 'Tokyo');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(150);
+await has('#wc-now', 'Tokyo', 'clock: zone added');
+(await page.locator('#wc-grid .wc-row').count()) >= 3
+  ? ok('clock: planner has a row per zone')
+  : fail('clock: planner rows ' + (await page.locator('#wc-grid .wc-row').count()));
+await tool('json', '{"id": 12345678901234567890}');
+// JSON: filter, tree view and path copy
+await page.fill('#j-q', '$.id');
+await page.waitForTimeout(300);
+(await page.textContent('#j-res-out')).includes('12345678901234567890')
+  ? ok('json: filter keeps big numbers')
+  : fail('json filter result: ' + (await page.textContent('#j-res-out')));
+await page.fill('#j-q', '');
+await page.click('#j-view [data-v="tree"]');
+await page.waitForTimeout(200);
+await page.click('.jt-row:has-text("id")');
+(await page.textContent('#j-path code')) === '$.id'
+  ? ok('json: tree shows the path of a value')
+  : fail('json: no path');
+await page.click('#j-view [data-v="text"]');
+await page.fill('#j-ed', '{"a": [1, 2,]}');
+await page.waitForTimeout(300);
+(await page.locator('.j-gut-err').count()) ? ok('json: error line marked') : fail('json: error line not marked');
 await tool('regex');
 await page.fill('#rx-text', 'a'.repeat(40) + '!');
 await page.fill('#rx-src', '(a+)+$');

@@ -185,3 +185,60 @@
   color: var(--muted);
   margin: 0 0 8px 2px;
 }
+/* today: daily notes and standup */
+.today {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.today .panel {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  min-height: 250px;
+}
+.hn-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.hn-h .input.sm {
+  height: 28px;
+  font-size: 13px;
+  padding: 0 8px;
+}
+.hn .rx {
+  flex: 1;
+}
+.su-out {
+  flex: 1;
+  font-size: 13.5px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 2px 2px 6px;
+}
+.su-out p {
+  margin: 8px 0 2px;
+}
+.su-out p:first-child {
+  margin-top: 0;
+}
+.su-out ul {
+  margin: 0;
+}
+.su-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+@media (max-width: 900px) {
+  .today {
+    grid-template-columns: 1fr;
+  }
+}

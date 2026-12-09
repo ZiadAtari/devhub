@@ -5,7 +5,7 @@
    ============================================================================= */
 import DevHub from '../../core/hub.js';
 
-const { $, esc, icon, store } = DevHub;
+const { $, esc, icon } = DevHub;
 let last = '';
 
 // Unicode-aware: Cyrillic, Greek, CJK and accented words are words too.

@@ -1,0 +1,198 @@
+/* JSON: line numbers, filter bar, result panel, tree */
+.j-q {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.j-q .input {
+  width: 100%;
+  padding-left: 32px;
+  padding-right: 120px;
+}
+.j-q .input.bad {
+  border-color: var(--err);
+}
+.j-q-ic {
+  position: absolute;
+  left: 11px;
+  color: var(--faint);
+  display: flex;
+}
+.j-q-info {
+  position: absolute;
+  right: 11px;
+  font-size: 12.5px;
+  max-width: 60%;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.j-main {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+.j-main > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.j-text {
+  position: relative;
+  display: flex;
+}
+.j-text .json-ed {
+  flex: 1;
+  min-width: 0;
+  white-space: pre;
+  overflow: auto;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.j-gut {
+  margin: 0;
+  padding: 10px 8px 10px 10px;
+  min-width: 44px;
+  text-align: right;
+  font: 13px/1.5 var(--mono);
+  color: var(--faint);
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  overflow: hidden;
+  user-select: none;
+  height: auto;
+  max-height: none;
+}
+.j-gut[hidden] + .json-ed {
+  border-radius: 8px;
+}
+.j-text .json-ed,
+.j-gut {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.j-gut-err {
+  display: inline-block;
+  color: #fff;
+  background: var(--err);
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-right: -4px;
+  cursor: help;
+}
+.j-res,
+.j-tree {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  min-height: calc(100vh - 340px);
+  max-height: calc(100vh - 250px);
+  overflow: auto;
+}
+.j-res {
+  display: flex;
+  flex-direction: column;
+}
+.j-res[hidden],
+.j-tree[hidden] {
+  display: none;
+}
+.j-res-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}
+.j-res pre {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre;
+}
+.j-tree {
+  padding: 6px 0;
+  font: 13px/1.6 var(--mono);
+  outline: none;
+}
+.j-tree-empty {
+  padding: 14px;
+  font-family: var(--sans);
+}
+.jt-row {
+  display: flex;
+  align-items: baseline;
+  padding: 0 10px 0 calc(8px + var(--d) * 16px);
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+}
+.jt-row:hover {
+  background: var(--hover);
+}
+.jt-node.sel > .jt-row {
+  background: var(--accent-weak);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.jt-tog {
+  flex: 0 0 14px;
+  margin-right: 3px;
+  color: var(--faint);
+  cursor: pointer;
+  text-align: center;
+}
+.jt-tog.has::before {
+  content: '▸';
+  display: inline-block;
+  transition: transform 0.12s;
+}
+.jt-node.open > .jt-row .jt-tog.has::before {
+  transform: rotate(90deg);
+}
+.jt-k {
+  color: var(--j-k);
+}
+.jt-i {
+  color: var(--faint);
+}
+.jt-sep {
+  color: var(--faint);
+  margin-right: 6px;
+}
+.jt-row .j-s,
+.jt-row .j-n,
+.jt-row .j-l {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jt-more {
+  margin: 4px 0 4px calc(24px + var(--d) * 16px);
+}
+.j-path {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.j-path code {
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 8px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  .j-main {
+    flex-direction: column;
+  }
+}

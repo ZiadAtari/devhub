@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.0
+
+Daily-work tools, safer sync, and a proper test setup.
+
+- New **Git helpers** (Work): pick a ticket (the one you're working on is chosen for you) and get a branch name (`fix/T-12-login-redirect-loop`) and a Conventional Commit message with scope, wrapped body, breaking change and `Refs:` footer. Copy either, or the `git checkout -b` / `git commit -m` command. A linter checks any commit message: subject length, imperative mood ("Add", not "Added"), trailing period, blank line after the subject, body width, WIP/fixup commits and, optionally, Conventional Commits. Ctrl+K offers it for the ticket you're working on.
+- New **Markdown preview** (Transform): write or paste Markdown (or Slack/Jira syntax) and see it rendered side by side, with an outline, word count and copy as HTML, Markdown, Slack, Jira or plain text. Pasting a formatted web page turns it into Markdown. The draft is kept in this browser.
+- New **World clock** (Reference): the time in each zone you add (name them after teammates or offices), and a meeting planner that lines up everyone's hours for a day, marks the hours inside everyone's working hours, and copies a chosen time for every zone or as UTC. Handles DST days and half-hour zones.
+- Home: **Notes**, one note per day with the same formatting as tickets (checklists, `#` ticket links, code). Step back through earlier days with ‹ ›. Notes are saved with your data and in the data file. Ctrl+K → "Today's notes".
+- Home: a **Standup**, written from your tickets: what you finished and worked on since the last working day (with your latest note on each), what's in progress or due today, and what's blocked and on what. Copy it for Slack, Jira or Markdown, optionally with today's notes. Pick your work week (Mon–Fri, Sun–Thu, Mon–Sat, every day); the default follows the browser's locale. Ctrl+K → "Copy standup for Slack".
+- JSON: a **Tree** view (Text/Tree switch) with collapsible objects and arrays, keyboard navigation, Expand/Collapse all, and big documents drawn 200 items at a time. Click a value to see its path and copy it as JSONPath, jq or JavaScript, or copy the value.
+- JSON: a **filter** box. JSONPath and jq-style paths (`$.items[*].name`, `.items[].name`, `$..id`, slices, `[?(@.age > 30)]`, `=~ /regex/`, `| length`, `| keys`) show the matches beside the text, or as the tree. Matches keep big numbers exactly; "Use as input" replaces the text with the result.
+- JSON: line numbers, with the line of a syntax error marked in red.
+- Tasks: deleting, archiving, archiving all done tickets and dragging a card to another column can be undone for a few seconds, with the Undo button on the message or Ctrl+Z. Delete no longer asks for confirmation.
+- Data file on two PCs: when the file changed on another machine and this browser changed too, the two are merged instead of the newer one replacing the other. Tickets and snippets merge one by one, notes and context from both sides are kept, and a ticket created with the same ID on both machines is renumbered rather than lost. DevHub also checks the file before each save, so it no longer writes over changes that arrived from another PC.
+- Developer: the code is formatted with Prettier and checked with ESLint. 91 unit tests (Vitest) cover paste detection, semver, the markup renderer, JSON/JSONC, Convert, Diff, Cron, lockfiles and the Tasks data. CI runs lint, the format check and the unit tests before building.
+
 ## 0.8.0
 
 Fixes from a full audit of 0.6.0.

@@ -6,7 +6,7 @@
 import DevHub from '../../core/hub.js';
 import { FORMATS } from '../convert/formats.js';
 
-const { $, $$, esc, icon, store } = DevHub;
+const { $, esc, icon, store } = DevHub;
 const FIRST =
   'Ava Liam Noah Emma Olivia Mia Lucas Omar Layla Yusuf Sofia Mateo Hana Arjun Zara Leo Nora Ivan Chloe Amir Elena Kai Maya Felix Aisha Diego Ines Tariq Lena Hugo Sara Rami Julia Sami Freya Malik'.split(
     ' ',

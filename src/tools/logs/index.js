@@ -5,7 +5,7 @@
 import DevHub from '../../core/hub.js';
 import './logs.css';
 
-const { $, $$, esc, icon, store } = DevHub;
+const { $, esc, icon, store } = DevHub;
 let last = '';
 
 const LEVELS = ['FATAL', 'ERROR', 'WARN', 'INFO', 'DEBUG', 'TRACE'];

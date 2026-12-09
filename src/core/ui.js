@@ -2,19 +2,35 @@
 import { $ } from './util.js';
 
 /* ---- toast ---- */
-export function toast(msg, type) {
-  const t = document.createElement('div');
+// toast(msg, type?, { action: { label, run } }?): an action (e.g. Undo) adds a button and keeps the toast up longer.
+export function toast(msg, type, opts) {
+  const t = document.createElement('div'),
+    action = opts && opts.action;
   t.className = 'toast' + (type === 'error' ? ' error' : '');
-  t.textContent = msg;
+  t.setAttribute('role', 'status');
+  const text = document.createElement('span');
+  text.textContent = msg;
+  t.appendChild(text);
+  const close = () => t.remove();
+  const hide = () => {
+    if (!t.isConnected) return;
+    t.style.transition = 'opacity .25s';
+    t.style.opacity = '0';
+    setTimeout(close, 260);
+  };
+  if (action) {
+    const b = document.createElement('button');
+    b.className = 'toast-btn';
+    b.textContent = action.label;
+    b.addEventListener('click', () => {
+      close();
+      action.run();
+    });
+    t.appendChild(b);
+  }
   $('#toasts').appendChild(t);
-  setTimeout(
-    () => {
-      t.style.transition = 'opacity .25s';
-      t.style.opacity = '0';
-      setTimeout(() => t.remove(), 260);
-    },
-    type === 'error' ? 3800 : 1800,
-  );
+  setTimeout(hide, action ? 8000 : type === 'error' ? 3800 : 1800);
+  return { el: t, close };
 }
 
 /* ---- clipboard ---- */
