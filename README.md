@@ -120,12 +120,13 @@ Keep tools offline. The built page blocks network requests, so `fetch` calls to 
 
 ## Releasing
 
-The release tag must match `version` in `package.json` on the tagged commit, or the `Build` workflow stops at "Check tag matches package.json".
+Releases are automatic. When a push to `main` has a `package.json` version with no matching `vX.Y.Z` tag yet, the `Build` workflow builds and tests it, creates the tag, and publishes a GitHub Release with `DevHub.html` (and a versioned copy) attached. The release notes are that version's section of `CHANGELOG.md`.
 
-1. In a PR, set `version` in `package.json` (and `package-lock.json`) to the new number and rename `## Unreleased` in `CHANGELOG.md` to that number. Merge it.
-2. Pull or refresh main so the release is made from the merge commit.
-3. On github.com: Releases > Draft a new release > new tag `vX.Y.Z` on `main` > Publish. Or locally: `git pull && git tag vX.Y.Z && git push origin vX.Y.Z`.
+To release, merge a PR that:
 
-The workflow builds and tests every push. For `v*` tags it also attaches `DevHub.html` (and a versioned copy) to the release. PR builds warn when `package.json` still holds a version that is already tagged.
+1. sets `version` in `package.json` and `package-lock.json` to the new number (`npm version minor --no-git-tag-version` does both), and
+2. renames `## Unreleased` in `CHANGELOG.md` to `## X.Y.Z`.
 
-If a tag was made on the wrong commit, delete the release and the tag (Releases > the release > Delete, then Tags > the tag > Delete), and make the release again on the latest main.
+Don't make tags or releases by hand. If you do push a `vX.Y.Z` tag, it must sit on a commit whose `package.json` says `X.Y.Z`, or the build fails at "Decide whether to release". PR builds warn when the version is already tagged, which means merging won't release.
+
+To redo a release: delete the release and its tag on github.com, then run Actions > Build > Run workflow on `main`.

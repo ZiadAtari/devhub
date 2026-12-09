@@ -5,6 +5,7 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch: # Actions > Build > Run workflow: releases main again if its version has no tag yet
 
 permissions:
   contents: write
@@ -30,31 +31,48 @@ jobs:
         run: |
           v="$(node -p "require('./package.json').version")"
           git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null 2>&1 \
-            && echo "::warning::package.json is $v, which is already tagged. Bump the version before the next release." || true
+            && echo "::warning::package.json is $v, which is already tagged. Merging this PR won't make a release. Bump the version to release it." || true
       - uses: actions/upload-artifact@v4
         with:
           name: DevHub
           path: dist/DevHub.html
 
-      # Tag pushes (v1.2.3) publish a GitHub Release with the built file attached.
-      - name: Check tag matches package.json
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Releases. A push to main whose package.json version has no vX.Y.Z tag yet creates
+      # the tag and the release here (a tag made with GITHUB_TOKEN starts no other workflow).
+      # A vX.Y.Z tag pushed by hand also releases, after checking it matches package.json.
+      - name: Decide whether to release
+        id: rel
+        if: github.event_name != 'pull_request'
         run: |
           v="$(node -p "require('./package.json').version")"
-          if [ "${GITHUB_REF_NAME#v}" != "$v" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME is on a commit whose package.json says $v. Merge a PR that sets the version to ${GITHUB_REF_NAME#v} first, then delete the tag and release and make them again on the latest main."
-            exit 1
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [ "$GITHUB_REF_NAME" != "v$v" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME is on a commit whose package.json says $v. Delete the tag and release, and release from a commit whose package.json says ${GITHUB_REF_NAME#v}."
+              exit 1
+            fi
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+            if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null 2>&1; then
+              echo "v$v is already tagged, nothing to release."
+            else
+              echo "release=true" >> "$GITHUB_OUTPUT"
+            fi
           fi
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.rel.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.rel.outputs.tag }}
         run: |
-          cp dist/DevHub.html "dist/DevHub-${GITHUB_REF_NAME}.html"
-          # A release made on github.com (Releases > Draft a new release) already exists: attach the files to it.
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/DevHub.html "dist/DevHub-${GITHUB_REF_NAME}.html" --clobber
+          cp dist/DevHub.html "dist/DevHub-$TAG.html"
+          # Notes: the CHANGELOG section for this version, or GitHub's generated notes if there is none.
+          awk -v h="## ${TAG#v}" '$0==h{f=1;next} f&&/^## /{exit} f' CHANGELOG.md > notes.md
+          if [ -s notes.md ]; then notes=(--notes-file notes.md); else notes=(--generate-notes); fi
+          # A release made on github.com already exists: attach the files to it.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/DevHub.html "dist/DevHub-$TAG.html" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/DevHub.html "dist/DevHub-${GITHUB_REF_NAME}.html" \
-              --title "DevHub $GITHUB_REF_NAME" --generate-notes
+            gh release create "$TAG" dist/DevHub.html "dist/DevHub-$TAG.html" \
+              --target "$GITHUB_SHA" --title "DevHub $TAG" "${notes[@]}"
           fi
