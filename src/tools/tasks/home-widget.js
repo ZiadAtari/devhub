@@ -132,8 +132,8 @@ export const tasksHomeWidget = {
       const r = buildStandup(DB.all(), {
         now,
         since,
-        active: (DB.active() || {}).id,
-        blockers: t => DB.blockers(t),
+        active: (DB.active()?.t || {}).id,
+        blockers: t => DB.openBlockers(t),
         dayName: () => label,
       });
       su = r.markup;

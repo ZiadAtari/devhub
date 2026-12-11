@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { buildStandup, previousWorkday } from '../src/tools/tasks/standup.js';
+import { tasksHomeWidget } from '../src/tools/tasks/home-widget.js';
+import { DB } from '../src/tools/tasks/db.js';
+import DevHub from '../src/core/hub.js';
 
 const at = s => new Date(s).getTime();
 const now = new Date('2026-12-09T09:00:00'); // a Wednesday
@@ -55,5 +58,36 @@ describe('buildStandup', () => {
   });
   it('says so when there is nothing', () => {
     expect(buildStandup([], { now }).markup).toContain('Nothing recorded on tickets');
+  });
+});
+
+describe('tasksHomeWidget', () => {
+  it('renders notes editor, standup, and up next with active and blocked tickets', () => {
+    localStorage.clear();
+    document.body.innerHTML = '<div id="toasts"></div><div id="host"></div>';
+    DB.load();
+    const a = DB.create({ title: 'Blocked API task', status: 'doing' });
+    const b = DB.create({ title: 'Unblock dep', status: 'todo' });
+    DB.link(a.id, 'blocked-by', b.id);
+    DB.startWork(b.id);
+
+    const box = document.querySelector('#host');
+    const prevExec = document.execCommand;
+    document.execCommand = () => false;
+    let cleanup;
+    try {
+      cleanup = tasksHomeWidget.render(box, { arg: '', go() {}, esc: DevHub.esc, icon: DevHub.icon });
+      expect(box.querySelector('#hn-ed .rx-ed')).toBeTruthy();
+      const suText = box.querySelector('#su-out').textContent;
+      expect(suText).toContain('Today');
+      expect(suText).toContain('Blocked');
+      expect(suText).toContain(a.id);
+      expect(suText).toContain(b.id);
+      expect(box.querySelectorAll('.next-item').length).toBeGreaterThanOrEqual(1);
+    } finally {
+      document.execCommand = prevExec;
+      if (typeof cleanup === 'function') cleanup();
+      localStorage.clear();
+    }
   });
 });
