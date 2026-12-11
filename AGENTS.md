@@ -8,6 +8,7 @@ description: DevHub architecture, security, UX, Windows formatting, and verifica
 
 - Before starting any multi-file feature or revamp, run `git fetch origin --tags` and compare local `HEAD` against `origin/main` so work never starts from a stale local checkout.
 - Do not bump `package.json` or `package-lock.json` versions during normal feature work; pushing an untagged version to `main` triggers `.github/workflows/build.yml` to tag and publish a GitHub Release automatically.
+- Never run `git add -A` or `git add .` blindly in this workspace: untracked local agent directories (`.agents/`, `.codex/`, `.github/agents/`, `.github/hooks/`, `.github/skills/`, `.impeccable/`) contain third-party scripts that fail CI ESLint and Prettier. Stage DevHub files explicitly and verify `git diff --cached --name-only` before committing.
 
 ## Security, Privacy & CSP Invariants
 
@@ -19,10 +20,13 @@ description: DevHub architecture, security, UX, Windows formatting, and verifica
 
 - Keep interactive UI workflows zero-CLI for end users; tuck technical diagnostics or niche sync adapters (e.g., Custom HTTP/WebDAV) under a collapsible **Advanced** section.
 - Make implicit runtime behavior explicit in the UI (e.g., show which Light/Dark theme pair a toggle targets, keep `Follow system` unlabeled with unrelated active theme names, and separate runtime View Presets from compiled build presets).
+- Never ship misleading or no-op appearance controls: every option exposed in Customize or Style Studio (e.g., `Surface` modes, Layer Mixer dropdowns) must visibly apply across both standard themes and Style Pack v2 packs, persist its selected state across re-renders/reloads, and offer a clear path back to the active pack's defaults.
+- Respect hidden tools (`!isHidden(toolId)`) across all dynamic copy and search surfaces — including Home Smart Input placeholders, status pills (e.g., open tasks), and Command Palette prompts or tool-registered search providers.
 
 ## Code & Test Verification
 
 - When refactoring or extracting modules (such as moving widgets between tools), verify exact exported method names and return shapes against the source files rather than assuming facade wrappers match.
 - On Windows (`core.autocrlf=true`), NEVER run repo-wide `npm run format` (`prettier --write .`) over untouched files. Instead, run `npx prettier --write` / `--check` only on files modified or created in the task (excluding `.prettierignore` paths).
-- Run `npm run lint`, `npm run test:unit`, `npm run verify`, and `npm run build` before finishing code changes. When adding DOM widget tests in Vitest (`happy-dom`), stub browser APIs absent from `happy-dom` (such as `document.execCommand`) inside `try/finally`.
+- Run ESLint (`npm run lint`, or `npx eslint src test scripts vite.config.js eslint.config.js` locally when untracked `.agents/` or `.github/skills/` tooling scripts exist), `npm run test:unit`, `npm run verify`, and `npm run build` before finishing code changes.
+- When writing DOM UI code and Vitest (`happy-dom`) tests: stub absent browser APIs (such as `document.execCommand`) inside `try/finally`, assign `selectEl.value` explicitly after `innerHTML` re-renders (since `happy-dom` does not reliably sync `selected` attributes alone), and avoid cross-test pollution from module-level registries (e.g., custom skins/packs in `src/core/appearance.js`).
 - Preserve existing smoke-test selectors (`scripts/smoke-test.mjs`) unless intentionally updating both UI and smoke test together. Note clearly in reports when Playwright `npm run smoke` cannot run locally.
