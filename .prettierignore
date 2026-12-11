@@ -1,5 +1,6 @@
 dist/
 node_modules/
+custom-tools/
 package-lock.json
 CHANGELOG.md
 README.md

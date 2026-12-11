@@ -179,10 +179,32 @@ vite.config.js             virtual bundle composer + dynamic CSP + vite-plugin-s
 
 ## Authoring Guide (Platform API v1)
 
-### Adding a Tool
+### Option A: Zero-CLI Custom Tools (in `DevHub.html`)
+
+Click **Customize → Tools → New tool** (or press `Ctrl/Cmd+K` → **Create custom tool**) to build and preview custom tools right inside DevHub with zero CLI:
+
+- **Template Form:** Typed inputs (`text`, `textarea`, `select`, `number`, `checkbox`) rendered through `{{field}}` placeholders and filters (`lower`, `upper`, `kebab`, `camel`, `snake`, `url`, `base64`, `json`).
+- **Cheat Sheet / Lookup:** Searchable tables of internal commands or runbooks with `<placeholder>` fill-ins, indexed in `Ctrl/Cmd+K`.
+- **Text Pipeline:** Chained pure text transforms (`trim`, `replace`, `filter-lines`, `extract`, `sort`, `dedupe`, `base64`, `url`, `json-pretty/minify`, `split-join`).
+- **Sandboxed JS Script (Advanced):** Pure `(input, params, helpers) => result` transforms executed in an isolated `blob:` Web Worker with no DOM, storage, or network access, gated by local SHA-256 trust confirmation on import/sync.
+
+Custom tools are stored in `DevHub.data` (so they sync and merge via `devhub-data.json` or remote adapters) and can be exported/imported as Tool Pack v1 JSON files.
+
+### Option B: Build-Time Tools (`customTools` or Built-in)
+
+For full-DOM custom tools kept private in your local checkout (gitignored, no merge conflicts on upstream pulls):
 
 ```sh
-npm run new-tool -- my-tool "My tool" --kit transform
+npm run new-tool -- my-tool "My tool" --custom
+# Add "./custom-tools/my-tool/index.js" to devhub.config.json under "customTools": [...]
+npm run devhub -- build --custom-tools ./custom-tools/my-tool/index.js
+```
+
+For built-in contributor tools, scaffold into `src/tools/` and register in `src/kits/catalog.js` automatically:
+
+```sh
+npm run new-tool -- my-tool "My tool" --kit transform --register
+npm run devhub -- icons   # list built-in icon keys
 npm run dev
 ```
 
@@ -217,7 +239,7 @@ DevHub.register({
 });
 ```
 
-Then add the tool's entry to `src/kits/catalog.js` under `KITS.<kit>.tools` and `TOOLS`.
+Then add or verify the tool's entry in `src/kits/catalog.js` under `KITS.<kit>.tools` and `TOOLS` (or pass `--register` to `new-tool`). Always scope DOM queries to `el` (`$('#my-id', el)`) so split-pane mode works cleanly, and use `{ items: [{ id, updated }] }` with `DevHub.data.set()` for automatic item-level three-way sync merges.
 
 Cross-tool handoff: check `if (DevHub.has('json'))` or call `DevHub.send('json', text)`—if `'json'` isn't included in the user's build, `DevHub.send` shows a clear toast instead of breaking.
 

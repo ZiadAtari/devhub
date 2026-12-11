@@ -1,9 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { KITS, TOOLS, THEMES, ADAPTERS } from '../src/kits/catalog.js';
 import { validateTheme } from '../src/core/theme-schema.js';
-import { loadConfig, validateAndResolveConfig, buildCsp, listPresets } from '../scripts/config.mjs';
+import {
+  loadConfig,
+  validateAndResolveConfig,
+  buildCsp,
+  listPresets,
+  generateVirtualEntry,
+} from '../scripts/config.mjs';
 
 const ROOT = process.cwd();
 
@@ -54,11 +61,15 @@ describe('modular platform catalog & config', () => {
 
   it('builds dynamic CSPs with worker-src blob: and rejects invalid configs', () => {
     const minimal = validateAndResolveConfig(loadConfig({ preset: 'minimal' }).raw, { presetName: 'minimal' });
+    expect(minimal.runtimeCustomTools).toBe(false);
+    expect(generateVirtualEntry(minimal)).not.toContain('tool-builder-ui.js');
     const minimalCsp = buildCsp(minimal);
     expect(minimalCsp).toContain("connect-src 'none'");
     expect(minimalCsp).toContain('worker-src blob:');
 
     const full = validateAndResolveConfig(loadConfig({ preset: 'full' }).raw, { presetName: 'full' });
+    expect(full.runtimeCustomTools).toBe(true);
+    expect(generateVirtualEntry(full)).toContain('tool-builder-ui.js');
     expect(full.tools.length).toBe(Object.keys(TOOLS).length);
     expect(full.connection.mode).toBe('online');
     expect(full.connection.adapters).toEqual(['file', 'gist', 'rest']);
@@ -135,5 +146,90 @@ describe('modular platform catalog & config', () => {
         tokens: { '--unknown-var': '#000' },
       }).ok,
     ).toBe(false);
+  });
+
+  it('keeps catalog.js metadata in sync with DevHub.register(...) across all built-in tools', () => {
+    for (const kit of Object.values(KITS)) {
+      expect(typeof kit.defaultGroup).toBe('string');
+      expect(kit.defaultGroup.length).toBeGreaterThan(0);
+    }
+
+    for (const [tid, meta] of Object.entries(TOOLS)) {
+      const src = readFileSync(resolve(ROOT, meta.entry.slice(1)), 'utf8');
+      const regIdx = src.indexOf('DevHub.register(');
+      expect(regIdx).toBeGreaterThanOrEqual(0);
+      const head = src.slice(regIdx, regIdx + 600);
+      const idMatch = /\bid:\s*['"]([^'"]+)['"]/.exec(head);
+      const kitMatch = /\bkit:\s*['"]([^'"]+)['"]/.exec(head);
+      const groupMatch = /\bgroup:\s*['"]([^'"]+)['"]/.exec(head);
+
+      expect(idMatch?.[1]).toBe(tid);
+      expect(kitMatch?.[1]).toBe(meta.kit);
+      expect(groupMatch?.[1]).toBe(meta.group);
+    }
+  });
+
+  it('validates customTools build-time entries and rejects unsafe paths', () => {
+    const tmp = mkdtempSync(resolve(tmpdir(), 'devhub-custom-tools-'));
+    try {
+      mkdirSync(resolve(tmp, 'custom-tools/hello'), { recursive: true });
+      writeFileSync(resolve(tmp, 'custom-tools/hello/index.js'), 'export default 1;\n');
+
+      const resolved = validateAndResolveConfig(
+        {
+          schemaVersion: 1,
+          kits: [],
+          tools: ['json'],
+          customTools: ['./custom-tools/hello/index.js', 'custom-tools/hello/index.js'],
+          themes: ['dark'],
+          defaultTheme: 'dark',
+          connection: { mode: 'offline', adapters: ['file'], allowedHosts: [] },
+        },
+        { rootDir: tmp },
+      );
+      expect(resolved.customTools).toEqual(['/custom-tools/hello/index.js']);
+      expect(generateVirtualEntry(resolved)).toContain("import '/custom-tools/hello/index.js';");
+
+      expect(() =>
+        validateAndResolveConfig(
+          {
+            schemaVersion: 1,
+            kits: [],
+            tools: ['json'],
+            customTools: ['../outside.js'],
+            themes: ['dark'],
+          },
+          { rootDir: tmp },
+        ),
+      ).toThrow(/stay inside the workspace root/);
+
+      expect(() =>
+        validateAndResolveConfig(
+          {
+            schemaVersion: 1,
+            kits: [],
+            tools: ['json'],
+            customTools: ['custom-tools/missing.js'],
+            themes: ['dark'],
+          },
+          { rootDir: tmp },
+        ),
+      ).toThrow(/not found/);
+
+      expect(() =>
+        validateAndResolveConfig(
+          {
+            schemaVersion: 1,
+            kits: [],
+            tools: ['json'],
+            customTools: ['custom-tools/hello/index.txt'],
+            themes: ['dark'],
+          },
+          { rootDir: tmp },
+        ),
+      ).toThrow(/\.js or \.mjs/);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

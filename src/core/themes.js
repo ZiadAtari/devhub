@@ -20,6 +20,7 @@ import {
 export { THEME_SCHEMA_VERSION, ALLOWED_TOKENS, validatePack, validateTheme };
 
 const CUSTOM_KEY = 'custom-themes';
+const REMOVED_BUILTIN_KEY = 'removed-builtin-themes';
 const SCHEME_KEY = 'theme-scheme';
 const builtins = new Map();
 const listeners = new Set();
@@ -42,14 +43,24 @@ function readCustom() {
 function writeCustom(list) {
   store.set(CUSTOM_KEY, list);
 }
+function readRemovedBuiltins() {
+  const arr = store.get(REMOVED_BUILTIN_KEY, []);
+  return Array.isArray(arr) ? [...new Set(arr.filter(id => typeof id === 'string' && id))] : [];
+}
+function writeRemovedBuiltins(ids) {
+  store.set(REMOVED_BUILTIN_KEY, [...new Set((ids || []).filter(id => typeof id === 'string' && id))]);
+}
 function systemScheme() {
   return typeof window !== 'undefined' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches
     ? 'light'
     : 'dark';
 }
 function allThemes() {
+  const removed = new Set(readRemovedBuiltins());
   const map = new Map();
-  for (const t of builtins.values()) map.set(t.id, { ...t, builtin: true });
+  for (const t of builtins.values()) {
+    if (!removed.has(t.id)) map.set(t.id, { ...t, builtin: true });
+  }
   for (const t of readCustom()) map.set(t.id, { ...t, builtin: false });
   return [...map.values()];
 }
@@ -109,6 +120,9 @@ function resolveEffectiveScheme(t, pref) {
 function lookupTheme(id) {
   return allThemes().find(t => t.id === id) || null;
 }
+function lookupPackChainTheme(id) {
+  return lookupTheme(id) || (builtins.has(id) ? { ...builtins.get(id), builtin: true } : null);
+}
 function updateThemeButton(t, scheme) {
   const btn = $('#theme');
   if (!btn) return;
@@ -130,7 +144,7 @@ function paintTheme(t, wantScheme) {
   const packWithHydratedFonts =
     (!t.fonts || !t.fonts.length) && hydratedFonts.has(t.id) ? { ...t, fonts: hydratedFonts.get(t.id) } : t;
   const compiled = compilePack(packWithHydratedFonts, scheme, {
-    lookup: lookupTheme,
+    lookup: lookupPackChainTheme,
     overrides: ext.overrides,
     liveTokens: ext.liveTokens,
     accentOverride: ext.accentOverride,
@@ -193,6 +207,9 @@ export const themes = {
   },
   get(id) {
     return lookupTheme(id);
+  },
+  lookupPack(id) {
+    return lookupPackChainTheme(id);
   },
   activePref() {
     return activePref;
@@ -265,7 +282,18 @@ export const themes = {
     const r = validatePack(jsonText);
     if (!r.ok) throw new Error(r.error);
     if (builtins.has(r.pack.id)) {
-      throw new Error(`Theme id "${r.pack.id}" is reserved by a built-in theme; rename its id to import`);
+      // Re-importing a deleted default pack's JSON brings that default back.
+      const removed = readRemovedBuiltins();
+      if (!removed.includes(r.pack.id)) {
+        throw new Error(`Theme id "${r.pack.id}" is reserved by a built-in theme; rename its id to import`);
+      }
+      writeRemovedBuiltins(removed.filter(x => x !== r.pack.id));
+      if (applyAfter) this.apply(r.pack.id, true, opts.scheme || '');
+      else {
+        paintTheme(resolveThemeObj(activePref));
+        emit();
+      }
+      return { ...builtins.get(r.pack.id), builtin: true };
     }
     const pack = { ...r.pack };
     if (pack.fonts && pack.fonts.length) {
@@ -285,7 +313,10 @@ export const themes = {
     return pack;
   },
   removeCustom(id) {
-    const list = readCustom().filter(t => t.id !== id);
+    if (!id || builtins.has(id)) return false;
+    const prev = readCustom();
+    const list = prev.filter(t => t.id !== id);
+    if (list.length === prev.length) return false;
     writeCustom(list);
     hydratedFonts.delete(id);
     deletePackFonts(id);
@@ -297,6 +328,53 @@ export const themes = {
       paintTheme(resolveThemeObj(activePref));
       emit();
     }
+    return true;
+  },
+  removedBuiltinIds() {
+    return readRemovedBuiltins().filter(id => builtins.has(id));
+  },
+  // Why a pack can't be deleted, or '' when it can. At least one dark-capable
+  // and one light-capable pack must always remain (dual packs count for both).
+  deleteBlockedReason(id) {
+    const list = allThemes();
+    const t = list.find(x => x.id === id);
+    if (!t) return '';
+    const rest = list.filter(x => x.id !== id);
+    for (const want of ['dark', 'light']) {
+      if (supportsScheme(t, want) && !rest.some(x => supportsScheme(x, want))) {
+        return `${t.name || id} is your last ${want} theme. DevHub needs at least one dark and one light theme, so import or create another ${want} theme before deleting it.`;
+      }
+    }
+    return '';
+  },
+  removeTheme(id) {
+    if (!id || this.deleteBlockedReason(id)) return false;
+    if (!builtins.has(id)) return this.removeCustom(id);
+    const removed = readRemovedBuiltins();
+    if (removed.includes(id)) return false;
+    writeRemovedBuiltins([...removed, id]);
+    if (store.get('theme-last-dark', '') === id) store.set('theme-last-dark', '');
+    if (store.get('theme-last-light', '') === id) store.set('theme-last-light', '');
+    if (activePref === id || appliedThemeId === id) this.apply('system', true);
+    else {
+      paintTheme(resolveThemeObj(activePref));
+      emit();
+    }
+    return true;
+  },
+  setRemovedBuiltins(ids) {
+    const want = new Set((ids || []).filter(id => typeof id === 'string' && builtins.has(id)));
+    // Never let a profile import leave the app without a dark or a light theme.
+    const custom = readCustom();
+    for (const scheme of ['dark', 'light']) {
+      const kept = [...builtins.values()].filter(t => !want.has(t.id));
+      if ([...kept, ...custom].some(t => supportsScheme(t, scheme))) continue;
+      const keep = [...builtins.values()].find(t => supportsScheme(t, scheme));
+      if (keep) want.delete(keep.id);
+    }
+    writeRemovedBuiltins([...want]);
+    paintTheme(resolveThemeObj(activePref));
+    emit();
   },
   exportTheme(id) {
     return this.exportPack(id);
@@ -311,7 +389,7 @@ export const themes = {
       !('paired' in appearanceStateOrOpts);
 
     const opts = isPlainAppearance ? { appearanceState: appearanceStateOrOpts } : appearanceStateOrOpts || {};
-    const compiled = compilePack(t, this.activeScheme(), { lookup: lookupTheme });
+    const compiled = compilePack(t, this.activeScheme(), { lookup: lookupPackChainTheme });
 
     if (t.schemaVersion === 1 && !opts.v2 && !opts.paired) {
       const out = {

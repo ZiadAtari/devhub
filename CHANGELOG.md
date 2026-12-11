@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+Zero-CLI Custom Tools & visual Tool Builder, permanent deletes for theme packs and tools, conflict-free build-time `customTools` authoring, and rail/chip material polish. This is the first release since 0.9.2, so it also ships everything listed under 1.0.1 and 1.0.0 below.
+
+- **Zero-CLI Custom Tools & Visual Tool Builder:** Create, edit, live-preview, export, and import Tool Pack v1 tools directly inside `DevHub.html` (**Customize → Tools → New tool** or `Ctrl/Cmd+K` → **Create custom tool**) across four modes: **Template Form** (`{{field}}` placeholders + filters), **Cheat Sheet / Lookup** (`Ctrl+K`-indexed), **Text Pipeline** (24 chainable transforms), and **Sandboxed JS Script** (ephemeral `blob:` Web Worker with no DOM/storage/network access, 2 s timeout, and local-only SHA-256 trust confirmation on import/sync). Stored in `DevHub.data` for backup and three-way sync, and tree-shaken out of the `minimal` preset via `runtimeCustomTools: false`.
+- **Dynamic Tool Registry (`Hub.register` / `Hub.unregister`):** Post-boot tool registration with live sorting and sidebar refresh, clean unregistration of custom tools (detectors, palette sources, home widgets, workbench tabs/split pane), and exclusion of runtime custom tools from exported `devhub.config.json`.
+- **Conflict-Free Build-Time Authoring (`customTools` & CLI):** Added `customTools` support in `devhub.config.json` and `--custom-tools` in `npm run devhub` for private gitignored tools (`custom-tools/`), updated `npm run new-tool` with kit-matched sidebar groups plus `--custom` and `--register` flags, added `npm run devhub -- icons`, and added catalog-to-tool metadata parity tests.
+- **Material, Chip & Rail Status Polish:** Unified chip, segmented control, Tasks board/card radii, and sidebar rail status badge borders/materials (`crisp`, `bold`, `none`, `keycap`, `outlined`, `pill`, `hard-press`, `mono-stencil`) across themes (`src/styles/app.css`, `src/styles/base.css`, `src/styles/materials.css`, `src/tools/tasks/tasks.css`).
+- **CI Smoke Test Fix:** The smoke test now looks for the current first-run storage banner text, which was renamed in 1.0.0 and kept the 1.0.0 and 1.0.1 builds from releasing.
+- **Permanent Deletes for Theme Packs & Tools:** Deleting a theme pack or a tool (built-in or custom) now asks for confirmation and then removes it for good, with no Removed list, Restore chips or Undo. To get one back, re-import its pack or tool JSON (built-in tools export a small reference JSON that re-adds them). DevHub always keeps at least one dark and one light theme and explains why when you try to delete the last one.
+
 ## 1.0.1
 
 Surface override unification, Layer Mixer persistence, hidden-tool-aware search, and Workbench tab closing improvements.

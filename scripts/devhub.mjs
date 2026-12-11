@@ -8,6 +8,7 @@ import { resolve, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadConfig, validateAndResolveConfig, buildCsp, listPresets, buildCatalogJson } from './config.mjs';
 import { KITS, TOOLS, THEMES, ADAPTERS } from '../src/kits/catalog.js';
+import { ICONS } from '../src/core/icons.js';
 
 function parseArgs(argv) {
   const pos = [];
@@ -43,12 +44,14 @@ Commands:
   validate [path]            Validate a config file and print its resolved build + CSP
   build [options]            Build a single-file HTML bundle
   catalog [--out path]       Emit catalog.json for external / Web Builder tools
+  icons                      List built-in icon keys available to tools
 
 Build options:
   --preset <name>            Start from a preset (full, minimal, web, node, connected-gist)
   --config <path>            Load a devhub.config.json file
   --kits <a,b|none>          Comma-separated kit IDs (or "none")
   --tools <a,b|none>         Comma-separated extra tool IDs
+  --custom-tools <paths>     Comma-separated relative paths to custom tool .js/.mjs files
   --exclude <a,b>            Comma-separated tool IDs to exclude
   --themes <a,b>             Comma-separated built-in theme IDs
   --connection <mode>        offline | allowlist | online
@@ -101,6 +104,9 @@ function cmdValidate(pos, flags) {
   console.log(`  Name:       ${resolved.name}`);
   console.log(`  Kits:       ${resolved.kits.join(', ') || '(none)'}`);
   console.log(`  Tools (${resolved.tools.length}): ${resolved.tools.join(', ')}`);
+  if (resolved.customTools && resolved.customTools.length) {
+    console.log(`  Custom (${resolved.customTools.length}): ${resolved.customTools.join(', ')}`);
+  }
   console.log(`  Themes:     ${resolved.themes.join(', ')} (default: ${resolved.defaultTheme})`);
   console.log(`  Connection: ${resolved.connection.mode} | adapters: ${resolved.connection.adapters.join(', ')}`);
   if (resolved.connection.allowedHosts.length) {
@@ -116,6 +122,7 @@ function cmdBuild(flags) {
     preset: flags.preset,
     kits: flags.kits,
     tools: flags.tools,
+    customTools: flags['custom-tools'],
     exclude: flags.exclude,
     themes: flags.themes,
     defaultTheme: flags['default-theme'],
@@ -133,6 +140,8 @@ function cmdBuild(flags) {
   if (flags.preset) env.DEVHUB_PRESET = String(flags.preset);
   if (flags.kits !== undefined) env.DEVHUB_KITS = flags.kits === true ? '' : String(flags.kits);
   if (flags.tools !== undefined) env.DEVHUB_TOOLS = flags.tools === true ? '' : String(flags.tools);
+  if (flags['custom-tools'] !== undefined)
+    env.DEVHUB_CUSTOM_TOOLS = flags['custom-tools'] === true ? '' : String(flags['custom-tools']);
   if (flags.exclude !== undefined) env.DEVHUB_EXCLUDE = flags.exclude === true ? '' : String(flags.exclude);
   if (flags.themes !== undefined) env.DEVHUB_THEMES = String(flags.themes);
   if (flags['default-theme'] !== undefined) env.DEVHUB_DEFAULT_THEME = String(flags['default-theme']);
@@ -166,12 +175,19 @@ function cmdCatalog(flags) {
   }
 }
 
+function cmdIcons() {
+  const keys = Object.keys(ICONS).sort();
+  console.log(`Built-in icon keys (${keys.length}):`);
+  console.log(keys.join(', '));
+}
+
 const { pos, flags } = parseArgs(process.argv.slice(2));
 const cmd = pos.shift();
 
 try {
   if (!cmd || cmd === 'help' || flags.help) printHelp();
   else if (cmd === 'list') cmdList();
+  else if (cmd === 'icons') cmdIcons();
   else if (cmd === 'init') cmdInit(flags);
   else if (cmd === 'validate') cmdValidate(pos, flags);
   else if (cmd === 'build') cmdBuild(flags);

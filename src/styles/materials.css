@@ -34,6 +34,9 @@
 [data-mat-borders='crisp'] .tool-card,
 [data-mat-borders='crisp'] .input,
 [data-mat-borders='crisp'] .btn,
+[data-mat-borders='crisp'] .chip,
+[data-mat-borders='crisp'] .cust-kit,
+[data-mat-borders='crisp'] .cust-bulk,
 [data-mat-borders='crisp'] .out,
 [data-mat-borders='crisp'] pre.code,
 [data-mat-borders='crisp'] .code-out,
@@ -42,11 +45,29 @@
 [data-mat-borders='bold'] .tool-card,
 [data-mat-borders='bold'] .input,
 [data-mat-borders='bold'] .btn,
+[data-mat-borders='bold'] .chip,
+[data-mat-borders='bold'] .cust-kit,
+[data-mat-borders='bold'] .cust-bulk,
 [data-mat-borders='bold'] .out,
 [data-mat-borders='bold'] pre.code,
 [data-mat-borders='bold'] .code-out {
   border-width: var(--border-w);
   border-color: var(--border2);
+}
+[data-mat-borders='crisp'] .cust-kit.on,
+[data-mat-borders='bold'] .cust-kit.on {
+  border-color: var(--accent);
+}
+[data-mat-borders='crisp'] button.offline,
+[data-mat-borders='crisp'] #storage-status .chip,
+[data-mat-borders='bold'] button.offline,
+[data-mat-borders='bold'] #storage-status .chip {
+  border-width: var(--border-w);
+  border-color: color-mix(
+    in srgb,
+    var(--rail-status, var(--rail-text, var(--text))) 55%,
+    var(--rail-border, var(--border))
+  );
 }
 [data-mat-borders='bold'] .modal,
 [data-mat-borders='bold'] .menu,
@@ -59,7 +80,11 @@
 }
 [data-mat-borders='none'] .panel,
 [data-mat-borders='none'] .hm-slot-card,
-[data-mat-borders='none'] .tool-card {
+[data-mat-borders='none'] .tool-card,
+[data-mat-borders='none'] .chip,
+[data-mat-borders='none'] .cust-kit,
+[data-mat-borders='none'] button.offline,
+[data-mat-borders='none'] #storage-status .chip {
   border-color: transparent;
 }
 
@@ -222,6 +247,43 @@
 [data-mat-controls='keycap'] .tool-card:active {
   transform: translateY(1px);
 }
+[data-mat-controls='keycap'] .chip {
+  border-color: var(--border2);
+  box-shadow:
+    inset 0 1px 0 var(--bevel-hi),
+    0 1px 0 var(--bevel-lo);
+}
+[data-mat-controls='keycap'] .cust-kit {
+  border-color: var(--border2);
+  box-shadow:
+    inset 0 1px 0 var(--bevel-hi),
+    inset 0 -1px 0 var(--bevel-lo),
+    0 1px 0 var(--bevel-lo);
+}
+[data-mat-controls='keycap'] .cust-kit.on {
+  border-color: var(--accent);
+}
+[data-mat-controls='keycap'] .cust-kit:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 3px var(--bevel-lo);
+}
+[data-mat-controls='keycap'] button.offline,
+[data-mat-controls='keycap'] #storage-status .chip {
+  border-color: color-mix(
+    in srgb,
+    var(--rail-status, var(--rail-text, var(--text))) 50%,
+    var(--rail-border, var(--border))
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.36),
+    0 1px 0 rgba(0, 0, 0, 0.36);
+}
+[data-mat-controls='keycap'] button.offline:active,
+[data-mat-controls='keycap'] #storage-status .chip.is-link:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.45);
+}
 
 [data-mat-controls='outlined'] .btn {
   background: transparent;
@@ -236,11 +298,29 @@
   background: var(--accent);
   color: var(--on-accent);
 }
+[data-mat-controls='outlined'] .chip,
+[data-mat-controls='outlined'] .cust-kit,
+[data-mat-controls='outlined'] button.offline,
+[data-mat-controls='outlined'] #storage-status .chip {
+  background: transparent;
+}
+[data-mat-controls='outlined'] .cust-kit.on {
+  background: var(--accent-weak);
+  border-color: var(--accent);
+  color: var(--accent);
+}
 
 [data-mat-controls='pill'] .btn,
 [data-mat-controls='pill'] .seg,
 [data-mat-controls='pill'] .seg button,
-[data-mat-controls='pill'] .hm-launch-chip {
+[data-mat-controls='pill'] .hm-launch-chip,
+[data-mat-controls='pill'] .chip,
+[data-mat-controls='pill'] .cust-kit,
+[data-mat-controls='pill'] .cust-pair-tag,
+[data-mat-controls='pill'] .tb-chip,
+[data-mat-controls='pill'] button.offline,
+[data-mat-controls='pill'] #storage-status .chip,
+[data-mat-controls='pill'] .nav-count {
   border-radius: 999px;
 }
 
@@ -259,6 +339,41 @@
 [data-mat-controls='hard-press'] .btn.ghost {
   border-color: transparent;
   box-shadow: none;
+}
+[data-mat-controls='hard-press'] .chip {
+  background: var(--panel);
+  border-color: var(--text);
+  box-shadow: 2px 2px 0 var(--border2);
+}
+[data-mat-controls='hard-press'] .cust-kit {
+  background: var(--panel);
+  border-color: var(--text);
+  box-shadow: 2px 2px 0 var(--border2);
+}
+[data-mat-controls='hard-press'] .cust-kit.on {
+  background: var(--accent-weak);
+  border-color: var(--accent);
+  color: var(--text);
+  box-shadow: 2px 2px 0 var(--accent);
+}
+[data-mat-controls='hard-press'] .cust-kit:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--border2);
+}
+[data-mat-controls='hard-press'] button.offline,
+[data-mat-controls='hard-press'] #storage-status .chip {
+  background: color-mix(in srgb, var(--rail-status, var(--rail-text, var(--text))) 12%, var(--rail-bg, var(--bg2)));
+  border-color: color-mix(
+    in srgb,
+    var(--rail-status, var(--rail-text, var(--text))) 68%,
+    var(--rail-border, var(--border))
+  );
+  box-shadow: 2px 2px 0 var(--rail-border, var(--border2));
+}
+[data-mat-controls='hard-press'] button.offline:active,
+[data-mat-controls='hard-press'] #storage-status .chip.is-link:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--rail-border, var(--border2));
 }
 
 /* ---------- 4. Icon Buttons ---------- */
@@ -406,10 +521,22 @@
 [data-type-label='mono-stencil'] .nav-label,
 [data-type-label='mono-stencil'] .hm-slot-title,
 [data-type-label='mono-stencil'] .settings-sec-head h3,
-[data-type-label='mono-stencil'] .chip {
+[data-type-label='mono-stencil'] .chip,
+[data-type-label='mono-stencil'] button.offline,
+[data-type-label='mono-stencil'] .cust-kit,
+[data-type-label='mono-stencil'] .cust-presets-lbl {
   font-family: var(--mono);
   text-transform: uppercase;
   letter-spacing: var(--label-tracking, 0.12em);
+}
+[data-type-label='mono-stencil'] .cust-kit {
+  font-size: 11px;
+  letter-spacing: 0.05em;
+}
+[data-type-label='mono-stencil'] .sidebar-foot .offline,
+[data-type-label='mono-stencil'] #storage-status .chip {
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
 }
 [data-type-label='mono-stencil'] .nav-label {
   font-size: 10px;
@@ -851,6 +978,41 @@ textarea.mono {
   background: var(--accent-weak);
   border-color: var(--accent);
   color: var(--text);
+}
+.st-chip-grp {
+  display: inline-flex;
+  align-items: stretch;
+  border: var(--border-w, 1px) solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel2);
+  overflow: hidden;
+}
+.st-chip-grp .st-chip {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.st-chip-grp.on {
+  background: var(--accent-weak);
+  border-color: var(--accent);
+}
+.st-chip-grp.on .st-chip {
+  color: var(--text);
+}
+.st-chip-del {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.st-chip-del:hover {
+  background: var(--err-weak);
+  color: var(--err);
 }
 .st-field-row {
   display: flex;

@@ -1,5 +1,6 @@
 /* Runtime UI appearance, Style Pack v2 craft overrides, Undo/Redo, Before/After compare, layer mixins & Home layout. */
 import { store } from './storage.js';
+import { toast, confirmDialog } from './ui.js';
 import { themes } from './themes.js';
 import { ALLOWED_TOKENS, APPEARANCE_OPTIONS, validateAppearance, validatePack } from './theme-schema.js';
 import {
@@ -11,6 +12,7 @@ import {
   compilePack,
   extractPackMaterials,
   loadPackFonts,
+  resolvePackChain,
   savePackFonts,
 } from './pack-engine.js';
 
@@ -164,11 +166,17 @@ function restoreSnapshot(snap) {
   store.set(DRAFT_KEY, draft);
 }
 
+function resolveChain(pack) {
+  if (!pack) return null;
+  if (!pack.extends) return pack;
+  return resolvePackChain(pack, id => (themes.lookupPack ? themes.lookupPack(id) : themes.get(id)));
+}
+
 function buildRenderOverrides() {
   if (comparing) {
     return { overrides: {}, liveTokens: {}, accentOverride: '', sidebarCollapsed: state.sidebar === 'collapsed' };
   }
-  const active = themes.resolvedTheme();
+  const active = resolveChain(themes.resolvedTheme());
   const hasPackMaterials = Boolean(active?.materials);
   const effectiveSkin =
     draft.skinOverride && SKIN_MATERIAL_PRESETS[draft.skinOverride]
@@ -247,7 +255,7 @@ export const appearance = {
     const t = themes.resolvedTheme();
     const scheme = themes.activeScheme();
     return compilePack(t, scheme, {
-      lookup: id => themes.get(id),
+      lookup: id => (themes.lookupPack ? themes.lookupPack(id) : themes.get(id)),
       ...buildRenderOverrides(),
     });
   },
@@ -341,6 +349,68 @@ export const appearance = {
     draft = emptyDraft();
     liveOverrides = {};
     if (persist) store.set(DRAFT_KEY, draft);
+  },
+  pruneDeletedPack(id) {
+    if (!id || !draft.mixins) return false;
+    const scheme = themes.activeScheme();
+    let changed = false;
+    for (const kind of ['palette', 'materials', 'typography', 'chrome']) {
+      if (draft.mixins[kind] !== id) continue;
+      changed = true;
+      draft.mixins = { ...draft.mixins, [kind]: '' };
+      if (kind === 'palette') {
+        if (draft.seeds) delete draft.seeds[scheme];
+        if (draft.tokens) delete draft.tokens[scheme];
+      } else if (kind === 'materials') {
+        draft.skinOverride = null;
+        draft.materials = null;
+        draft.textures = undefined;
+      } else if (kind === 'typography') {
+        draft.typography = null;
+      } else if (kind === 'chrome') {
+        draft.chrome = null;
+        draft.dynamic = null;
+      }
+    }
+    if (!changed) return false;
+    store.set(DRAFT_KEY, draft);
+    this.apply();
+    emit(appListeners, { ...state });
+    return true;
+  },
+  deleteCustomPack(id, opts) {
+    return this.deletePack(id, opts);
+  },
+  // Delete a theme pack for good (no undo). To get it back, re-import its pack JSON.
+  deletePack(id, { onDone } = {}) {
+    const pack = themes.get(id);
+    if (!pack) return false;
+    const blocked = themes.deleteBlockedReason(id);
+    if (blocked) {
+      toast(blocked, 'error');
+      return false;
+    }
+    const wasActive = themes.activePref() === id || themes.activeId() === id;
+    this.pruneDeletedPack(id);
+    if (!themes.removeTheme(id)) return false;
+    if (wasActive) this.clearDraft(true);
+    onDone?.(id);
+    toast(`Deleted ${pack.name || id}`);
+    return true;
+  },
+  // Ask first, then delete. Explains instead when the pack is the last dark or light theme.
+  confirmDeletePack(id, { onDone } = {}) {
+    const pack = themes.get(id);
+    if (!pack) return null;
+    const name = pack.name || id;
+    const blocked = themes.deleteBlockedReason(id);
+    if (blocked) return confirmDialog({ title: `Can't delete ${name}`, message: blocked });
+    return confirmDialog({
+      title: `Delete ${name}?`,
+      message: `${name} will be removed from DevHub for good. To use it again later, import its theme pack JSON.`,
+      confirmLabel: 'Delete pack',
+      onConfirm: () => this.deletePack(id, { onDone }),
+    });
   },
   applyLayerMixin(kind, packId) {
     if (!['palette', 'materials', 'typography', 'chrome'].includes(kind)) return false;
@@ -509,7 +579,7 @@ export const appearance = {
     d.shell = state.shell;
   },
   hasPackSurface() {
-    return Boolean(themes.resolvedTheme()?.materials);
+    return Boolean(resolveChain(themes.resolvedTheme())?.materials);
   },
   activeSurface() {
     if (draft.materials || draft.textures !== undefined || draft.typography) return 'custom';

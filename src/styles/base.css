@@ -312,7 +312,7 @@ textarea {
   background: color-mix(in srgb, var(--rail-text, var(--text)) 8%, transparent);
   border: 1px solid var(--rail-border, var(--border));
   padding: 0 6px;
-  border-radius: 20px;
+  border-radius: var(--radius-sm);
 }
 .sidebar-foot {
   display: flex;
@@ -324,9 +324,10 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  height: 24px;
+  padding: 0 7px;
   font-size: 11.5px;
   color: var(--ok);
-  padding: 3px 7px;
   border-radius: var(--radius-sm);
   background: var(--ok-weak);
   cursor: pointer;
@@ -529,7 +530,7 @@ textarea.mono {
 .seg {
   display: inline-flex;
   padding: 3px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: var(--panel2);
   border: 1px solid var(--border);
   gap: 2px;
@@ -539,7 +540,7 @@ textarea.mono {
   border: 0;
   background: transparent;
   padding: 4px 11px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   color: var(--muted);
   font-weight: 550;
@@ -629,28 +630,31 @@ textarea.mono {
   gap: 6px;
   height: 26px;
   padding: 0 9px;
-  border-radius: 20px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 550;
   color: var(--muted);
   background: var(--panel2);
-  border: 1px solid var(--border);
+  border: var(--border-w, 1px) solid var(--border);
   white-space: nowrap;
+}
+.topbar .chip {
+  height: var(--control-h-sm);
 }
 .chip.ok {
   color: var(--ok);
   background: var(--ok-weak);
-  border-color: transparent;
+  border-color: color-mix(in srgb, var(--ok) 36%, var(--border));
 }
 .chip.warn {
   color: var(--warn);
   background: var(--warn-weak);
-  border-color: transparent;
+  border-color: color-mix(in srgb, var(--warn) 38%, var(--border));
 }
 .chip.err {
   color: var(--err);
   background: var(--err-weak);
-  border-color: transparent;
+  border-color: color-mix(in srgb, var(--err) 38%, var(--border));
 }
 .msg {
   padding: 10px 12px;
