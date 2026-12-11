@@ -1,15 +1,35 @@
 @media (max-width: 900px) {
+  #workbench.is-split {
+    flex-direction: column;
+  }
+  #split-resizer {
+    width: auto;
+    height: 5px;
+    cursor: row-resize;
+  }
   #app {
-    grid-template-columns: 62px minmax(0, 1fr);
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+  .brand {
+    padding: 2px 0 10px;
+    justify-content: center;
   }
   .brand span,
+  .brand .spacer,
+  .sidebar-toggle,
   .nav-label,
   .nav-item span,
   .nav-count,
   .jump span,
   .jump .kbd,
-  .offline span {
+  .offline span,
+  #customize .cust-lbl {
     display: none;
+  }
+  #customize {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
   }
   .nav-item,
   .jump {
@@ -33,12 +53,13 @@
   #version {
     display: none;
   }
-  .sidebar-foot {
+  .sidebar-foot,
+  .sidebar-foot2 {
     flex-wrap: wrap;
     justify-content: center;
   }
-  .sidebar-foot2 {
-    justify-content: center;
+  .sidebar-foot2 .spacer {
+    display: none;
   }
   .nav-group.closed .nav-items {
     display: block;
@@ -50,6 +71,9 @@
 
 /* Phones: nothing may push the page wider than the screen. */
 @media (max-width: 600px) {
+  .hm-track-tabs {
+    margin-left: 0;
+  }
   .field-row {
     flex-wrap: wrap;
     gap: 6px;
@@ -99,5 +123,29 @@
   }
   .chip {
     white-space: normal;
+  }
+}
+@media (max-width: 700px) {
+  .modal.cust-dlg.settings-dlg {
+    height: min(90vh, 680px);
+  }
+  .settings-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .settings-rail {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .settings-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 4px;
+  }
+  .settings-nav button {
+    width: auto;
+    white-space: nowrap;
   }
 }

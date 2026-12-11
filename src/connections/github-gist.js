@@ -111,11 +111,7 @@ export const githubGistAdapter = {
     const c = getCfg();
     const autoOnline = connection.isOffline() && connection.canToggleOnline();
     el.innerHTML = `<div class="cust-gist-tip">
-      <ol>
-        <li>Create a classic GitHub personal access token with only the <b>gist</b> scope (Settings → Developer settings → Personal access tokens).</li>
-        <li>Paste it below. Leave <b>Gist ID</b> blank to automatically create a new secret gist.</li>
-      </ol>
-      ${autoOnline ? '<div class="muted" style="margin-top:6px">Saving will automatically switch Online mode on.</div>' : ''}
+      Needs a classic token with <b>gist</b> scope. Leave Gist ID blank to create one.${autoOnline ? ' Saving turns Online mode on.' : ''}
     </div>
     <div class="kv" style="grid-template-columns:130px 1fr;gap:8px 12px;margin-top:8px">
       <div class="k">GitHub Token</div><input class="input sm mono" id="gs-tok" type="password" placeholder="ghp_… (needs gist scope)" value="${esc(c.token)}">

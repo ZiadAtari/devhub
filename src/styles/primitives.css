@@ -5,7 +5,7 @@
   gap: 12px;
   flex-wrap: wrap;
   padding: 10px 14px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--warn-weak);
   color: var(--text);
   margin-bottom: 14px;
@@ -30,7 +30,7 @@ pre.code {
   font: 13px/1.55 var(--mono);
   background: var(--panel2);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius);
   padding: 12px 14px;
   overflow: auto;
   white-space: pre-wrap;
@@ -118,7 +118,7 @@ pre.code {
   font: 13px/1.55 var(--mono);
   background: var(--panel2);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius);
   padding: 12px 14px;
   overflow: auto;
   white-space: pre;
@@ -153,7 +153,7 @@ pre.code {
 .mini {
   background: var(--panel2);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius);
   padding: 10px 12px;
 }
 .mini .lbl {
@@ -162,6 +162,10 @@ pre.code {
 .mini .v {
   font: 600 14px var(--mono);
   word-break: break-all;
+  font-variant-numeric: tabular-nums;
+}
+.statusbar {
+  font-variant-numeric: tabular-nums;
 }
 .toolbar {
   display: flex;

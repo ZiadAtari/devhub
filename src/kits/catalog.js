@@ -406,11 +406,23 @@ export const THEMES = {
   dark: { id: 'dark', name: 'DevHub Dark', colorScheme: 'dark', entry: '/src/themes/dark.json' },
   light: { id: 'light', name: 'DevHub Light', colorScheme: 'light', entry: '/src/themes/light.json' },
   nord: { id: 'nord', name: 'Nord', colorScheme: 'dark', entry: '/src/themes/nord.json' },
+  'nord-light': {
+    id: 'nord-light',
+    name: 'Polar Daylight',
+    colorScheme: 'light',
+    entry: '/src/themes/nord-light.json',
+  },
   'catppuccin-mocha': {
     id: 'catppuccin-mocha',
     name: 'Catppuccin Mocha',
     colorScheme: 'dark',
     entry: '/src/themes/catppuccin-mocha.json',
+  },
+  'catppuccin-latte': {
+    id: 'catppuccin-latte',
+    name: 'Catppuccin Latte',
+    colorScheme: 'light',
+    entry: '/src/themes/catppuccin-latte.json',
   },
   'solarized-light': {
     id: 'solarized-light',
@@ -423,6 +435,30 @@ export const THEMES = {
     name: 'High Contrast',
     colorScheme: 'dark',
     entry: '/src/themes/high-contrast.json',
+  },
+  'braun-dark': {
+    id: 'braun-dark',
+    name: 'Wild Braun Dark',
+    colorScheme: 'dark',
+    entry: '/src/themes/braun-dark.json',
+  },
+  'braun-light': {
+    id: 'braun-light',
+    name: 'Wild Braun Light',
+    colorScheme: 'light',
+    entry: '/src/themes/braun-light.json',
+  },
+  'crt-phosphor': {
+    id: 'crt-phosphor',
+    name: 'CRT Phosphor',
+    colorScheme: 'dark',
+    entry: '/src/themes/crt-phosphor.json',
+  },
+  'swiss-editorial': {
+    id: 'swiss-editorial',
+    name: 'Swiss Broadsheet',
+    colorScheme: 'light',
+    entry: '/src/themes/swiss-editorial.json',
   },
 };
 

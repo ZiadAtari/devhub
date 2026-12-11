@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 2,
+  "id": "swiss-editorial",
+  "name": "Swiss Broadsheet",
+  "colorScheme": "light",
+  "pairWith": "crt-phosphor",
+  "meta": {
+    "author": "DevHub",
+    "version": "1.0.0",
+    "description": "High-contrast archival newsprint grid with bold borders, vermilion accent, and offset press depth.",
+    "tags": ["swiss", "editorial", "print", "light"]
+  },
+  "schemes": {
+    "light": {
+      "seed": {
+        "canvas": "#f6f3ec",
+        "rail": "#141414",
+        "panel": "#fffdf8",
+        "ink": "#111111",
+        "accent": "#cc2929",
+        "accent2": "#1c4d8c",
+        "accents": ["#cc2929", "#b36b00", "#176e43", "#1c4d8c"]
+      },
+      "tokens": {
+        "--bg": "#f6f3ec",
+        "--bg2": "#ebe6da",
+        "--rail-bg": "#141414",
+        "--rail-border": "#2e2e2e",
+        "--rail-text": "#f6f3ec",
+        "--rail-muted": "#a8a49c",
+        "--panel": "#fffdf8",
+        "--panel2": "#f0ece1",
+        "--slot-bg": "#fffdf8",
+        "--hover": "#e6e0d2",
+        "--border": "#cfc9ba",
+        "--border2": "#111111",
+        "--track-tick": "#8c8679",
+        "--text": "#111111",
+        "--muted": "#45433e",
+        "--faint": "#69655d",
+        "--accent": "#cc2929",
+        "--accent2": "#1c4d8c",
+        "--accent-weak": "rgba(204,41,41,.11)",
+        "--on-accent": "#ffffff",
+        "--ok": "#176e43",
+        "--ok-weak": "rgba(23,110,67,.11)",
+        "--warn": "#9c5c00",
+        "--warn-weak": "rgba(156,92,0,.12)",
+        "--err": "#cc2929",
+        "--err-weak": "rgba(204,41,41,.11)",
+        "--p1": "#cc2929",
+        "--p2": "#9c5c00",
+        "--p3": "#1c4d8c",
+        "--p4": "#69655d",
+        "--j-k": "#1c4d8c",
+        "--j-s": "#176e43",
+        "--j-n": "#9c5c00",
+        "--j-l": "#7a2c7a",
+        "--shadow": "0 14px 36px rgba(17,17,17,.18)"
+      }
+    }
+  },
+  "materials": {
+    "enclosure": "hard-offset",
+    "controls": "hard-press",
+    "iconButtons": "square",
+    "wells": "flat",
+    "tabs": "rocker",
+    "borders": "bold",
+    "indicator": "notch",
+    "motion": "snappy",
+    "radius": { "sm": 0, "md": 1, "lg": 2 },
+    "depth": 0.75
+  },
+  "textures": [{ "zone": "slot-head", "pattern": "dot-paper", "pitch": 7, "opacity": 0.16 }],
+  "typography": {
+    "labelStyle": "uppercase",
+    "labelTracking": 0.1,
+    "brandStyle": "uppercase",
+    "clockStyle": "inline"
+  },
+  "chrome": {
+    "brandMark": "solid",
+    "sidebarPosition": "left",
+    "toolCards": "tile",
+    "showToolDescriptions": true
+  }
+}

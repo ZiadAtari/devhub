@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 2,
+  "id": "crt-phosphor",
+  "name": "CRT Phosphor",
+  "colorScheme": "dark",
+  "pairWith": "swiss-editorial",
+  "meta": {
+    "author": "DevHub",
+    "version": "1.0.0",
+    "description": "High-contrast green/amber phosphor terminal console with wireframe bezels and scanlines.",
+    "tags": ["terminal", "crt", "phosphor", "retro"]
+  },
+  "schemes": {
+    "dark": {
+      "seed": {
+        "canvas": "#080d09",
+        "rail": "#050906",
+        "panel": "#0d150f",
+        "ink": "#d6f7df",
+        "accent": "#3ae68c",
+        "accent2": "#f5b82e",
+        "accents": ["#3ae68c", "#f5b82e", "#58d1f5", "#ff6b6b"]
+      },
+      "tokens": {
+        "--bg": "#080d09",
+        "--bg2": "#050906",
+        "--rail-bg": "#050906",
+        "--rail-border": "#1b3322",
+        "--rail-text": "#d6f7df",
+        "--rail-muted": "#7eb58f",
+        "--panel": "#0d150f",
+        "--panel2": "#121f15",
+        "--slot-bg": "#0c140e",
+        "--hover": "#182b1d",
+        "--border": "#1b3322",
+        "--border2": "#2a5236",
+        "--track-tick": "#366945",
+        "--text": "#d6f7df",
+        "--muted": "#92c9a2",
+        "--faint": "#75ad85",
+        "--accent": "#3ae68c",
+        "--accent2": "#f5b82e",
+        "--accent-weak": "rgba(58,230,140,.14)",
+        "--on-accent": "#050906",
+        "--ok": "#3ae68c",
+        "--ok-weak": "rgba(58,230,140,.14)",
+        "--warn": "#f5b82e",
+        "--warn-weak": "rgba(245,184,46,.15)",
+        "--err": "#ff6b6b",
+        "--err-weak": "rgba(255,107,107,.15)",
+        "--p1": "#ff6b6b",
+        "--p2": "#f5b82e",
+        "--p3": "#58d1f5",
+        "--p4": "#649974",
+        "--j-k": "#58d1f5",
+        "--j-s": "#3ae68c",
+        "--j-n": "#f5b82e",
+        "--j-l": "#d494ff",
+        "--shadow": "0 18px 48px rgba(0,0,0,.72)"
+      }
+    }
+  },
+  "materials": {
+    "enclosure": "wireframe",
+    "controls": "outlined",
+    "iconButtons": "square",
+    "wells": "terminal",
+    "tabs": "underline",
+    "borders": "hairline",
+    "indicator": "bar",
+    "motion": "snappy",
+    "radius": { "sm": 1, "md": 2, "lg": 2 },
+    "depth": 0.3
+  },
+  "textures": [{ "zone": "canvas", "pattern": "scanlines", "pitch": 4, "opacity": 0.08 }],
+  "typography": {
+    "labelStyle": "mono-stencil",
+    "labelTracking": 0.11,
+    "brandStyle": "mono",
+    "clockStyle": "digital-readout"
+  },
+  "chrome": {
+    "brandMark": "outline",
+    "sidebarPosition": "left",
+    "toolCards": "tile",
+    "showToolDescriptions": true
+  }
+}

@@ -1,0 +1,612 @@
+/* Runtime UI appearance, Style Pack v2 craft overrides, Undo/Redo, Before/After compare, layer mixins & Home layout. */
+import { store } from './storage.js';
+import { themes } from './themes.js';
+import { ALLOWED_TOKENS, APPEARANCE_OPTIONS, validateAppearance, validatePack } from './theme-schema.js';
+import {
+  DEFAULT_CHROME,
+  DEFAULT_DYNAMIC,
+  DEFAULT_MATERIALS,
+  DEFAULT_TYPOGRAPHY,
+  SKIN_MATERIAL_PRESETS,
+  compilePack,
+  extractPackMaterials,
+  loadPackFonts,
+  savePackFonts,
+} from './pack-engine.js';
+
+const APP_KEY = 'appearance';
+const DRAFT_KEY = 'style-draft';
+const LAYOUT_KEY = 'home-layout';
+const UNSAFE_VAL = /[;{}<>]|url\s*\(|expression\s*\(|@import/i;
+
+export const DEFAULT_APPEARANCE = {
+  density: 'comfortable',
+  surface: 'clean',
+  radius: 'rounded',
+  sidebar: 'expanded',
+  fontScale: 'md',
+  accent: '',
+  skin: 'minimal',
+  shell: 'workbench',
+};
+
+const emptyDraft = () => ({
+  seeds: {},
+  tokens: {},
+  materials: null,
+  textures: undefined,
+  typography: null,
+  chrome: null,
+  dynamic: null,
+  fonts: undefined,
+  customCss: undefined,
+});
+
+export const SKINS = [
+  { id: 'minimal', name: 'Track', desc: 'Anodized hairlines & mounting ticks' },
+  { id: 'bento', name: 'Modules', desc: 'Recessed modular trays' },
+  { id: 'glass', name: 'Frosted', desc: 'Neutral matte acrylic' },
+  { id: 'braun', name: 'Braun Retro', desc: 'Tactile Dieter Rams hardware console' },
+];
+
+export const SHELLS = [
+  { id: 'workbench', name: 'Workbench', desc: 'Side dock + multi-tab bar' },
+  { id: 'sidebar', name: 'Side Dock', desc: 'Clean side rail, no tabs' },
+];
+
+export const ACCENT_SWATCHES = [
+  ['', 'Theme default'],
+  ['#c44114', 'Signal (Light)'],
+  ['#f0693a', 'Signal (Dark)'],
+  ['#2563eb', 'Cobalt'],
+  ['#16794f', 'Forest'],
+  ['#c98419', 'Ochre'],
+  ['#475569', 'Slate'],
+  ['#7c3aed', 'Violet'],
+  ['#0d9488', 'Teal'],
+  ['#c53030', 'Crimson'],
+].map(([hex, label]) => ({ id: hex, label, hex }));
+
+const builtinStylePresets = [
+  {
+    id: 'default',
+    name: 'Minimal',
+    patch: { skin: 'minimal', density: 'comfortable', surface: 'clean', radius: 'rounded', fontScale: 'md' },
+  },
+  {
+    id: 'glass',
+    name: 'Frosted Glass',
+    patch: { skin: 'glass', density: 'comfortable', surface: 'clean', radius: 'soft', fontScale: 'md' },
+  },
+  {
+    id: 'bento',
+    name: 'Bento Islands',
+    patch: { skin: 'bento', density: 'comfortable', surface: 'elevated', radius: 'soft', fontScale: 'md' },
+  },
+  {
+    id: 'studio',
+    name: 'Crisp Studio',
+    patch: { skin: 'minimal', density: 'compact', surface: 'bordered', radius: 'sharp', fontScale: 'sm' },
+  },
+  {
+    id: 'braun',
+    name: 'Wild Braun',
+    patch: { skin: 'braun', density: 'comfortable', surface: 'clean', radius: 'sharp', fontScale: 'md' },
+  },
+];
+
+const customStylePresets = [];
+const customSkins = [];
+const customShells = [];
+const appListeners = new Set();
+const layoutListeners = new Set();
+
+let state = { ...DEFAULT_APPEARANCE };
+let draft = emptyDraft();
+let liveOverrides = {};
+let undoStack = [];
+let redoStack = [];
+let comparing = false;
+let initialized = false;
+let providerBound = false;
+
+const clone = v => (v == null ? v : JSON.parse(JSON.stringify(v)));
+
+const sanitizeApp = raw => {
+  const src = raw && typeof raw === 'object' ? { ...raw } : {};
+  if (src.skin === 'linear' || src.skin === 'terminal') src.skin = 'minimal';
+  if (src.shell === 'dock' || src.shell === 'zen') src.shell = 'workbench';
+  const r = validateAppearance(src);
+  return { ...DEFAULT_APPEARANCE, ...(r.ok ? r.appearance : {}) };
+};
+
+const sanitizeDraft = raw => {
+  const d = emptyDraft();
+  if (!raw || typeof raw !== 'object') return d;
+  if (raw.seeds && typeof raw.seeds === 'object') d.seeds = clone(raw.seeds);
+  if (raw.tokens && typeof raw.tokens === 'object') d.tokens = clone(raw.tokens);
+  if (raw.materials && typeof raw.materials === 'object') d.materials = clone(raw.materials);
+  if (Array.isArray(raw.textures)) d.textures = clone(raw.textures);
+  if (raw.typography && typeof raw.typography === 'object') d.typography = clone(raw.typography);
+  if (raw.chrome && typeof raw.chrome === 'object') d.chrome = clone(raw.chrome);
+  if (raw.dynamic && typeof raw.dynamic === 'object') d.dynamic = clone(raw.dynamic);
+  if (Array.isArray(raw.fonts)) d.fonts = clone(raw.fonts);
+  if (typeof raw.customCss === 'string') d.customCss = raw.customCss;
+  return d;
+};
+
+const emit = (set, val) =>
+  set.forEach(fn => {
+    try {
+      fn(val);
+    } catch (e) {
+      console.error(e);
+    }
+  });
+
+function snapshotState() {
+  return clone({ state, draft, liveOverrides });
+}
+
+function pushUndo() {
+  undoStack.push(snapshotState());
+  if (undoStack.length > 30) undoStack.shift();
+  redoStack = [];
+}
+
+function restoreSnapshot(snap) {
+  state = sanitizeApp(snap.state);
+  draft = sanitizeDraft(snap.draft);
+  liveOverrides = { ...(snap.liveOverrides || {}) };
+  store.set(APP_KEY, state);
+  store.set(DRAFT_KEY, draft);
+}
+
+function buildRenderOverrides() {
+  if (comparing) {
+    return { overrides: {}, liveTokens: {}, accentOverride: '', sidebarCollapsed: state.sidebar === 'collapsed' };
+  }
+  const active = themes.resolvedTheme();
+  const hasPackMaterials = Boolean(active?.materials || active?.appearance?.skin);
+  const skinPreset =
+    !hasPackMaterials && state.skin && SKIN_MATERIAL_PRESETS[state.skin] ? SKIN_MATERIAL_PRESETS[state.skin] : null;
+
+  const materials = {
+    ...(skinPreset?.materials || {}),
+    ...(draft.materials || {}),
+  };
+  const textures = draft.textures !== undefined ? draft.textures : skinPreset?.textures;
+  const typography = {
+    ...(skinPreset?.typography || {}),
+    ...(draft.typography || {}),
+  };
+  const overrides = {
+    seeds: draft.seeds,
+    tokens: draft.tokens,
+    ...(Object.keys(materials).length ? { materials } : {}),
+    ...(textures !== undefined ? { textures } : {}),
+    ...(Object.keys(typography).length ? { typography } : {}),
+    ...(draft.chrome ? { chrome: draft.chrome } : {}),
+    ...(draft.dynamic ? { dynamic: draft.dynamic } : {}),
+    ...(draft.fonts !== undefined ? { fonts: draft.fonts } : {}),
+    ...(draft.customCss !== undefined ? { customCss: draft.customCss } : {}),
+  };
+  return {
+    overrides,
+    liveTokens: liveOverrides,
+    accentOverride: state.accent,
+    allowDraftCustomCss: draft.customCss !== undefined,
+    sidebarCollapsed: state.sidebar === 'collapsed',
+  };
+}
+
+function ensureProvider() {
+  if (!providerBound) {
+    providerBound = true;
+    themes.setOverrideProvider(buildRenderOverrides);
+  }
+}
+
+export const appearance = {
+  options: APPEARANCE_OPTIONS,
+  get: () => ({ ...state }),
+  getDraft: () => clone(draft),
+  liveTokens: () => ({ ...liveOverrides }),
+  isComparing: () => comparing,
+  canUndo: () => undoStack.length > 0,
+  canRedo: () => redoStack.length > 0,
+  setComparing(on) {
+    comparing = Boolean(on);
+    this.apply();
+    emit(appListeners, { ...state });
+  },
+  undo() {
+    if (!undoStack.length) return false;
+    redoStack.push(snapshotState());
+    restoreSnapshot(undoStack.pop());
+    this.apply();
+    emit(appListeners, { ...state });
+    return true;
+  },
+  redo() {
+    if (!redoStack.length) return false;
+    undoStack.push(snapshotState());
+    restoreSnapshot(redoStack.pop());
+    this.apply();
+    emit(appListeners, { ...state });
+    return true;
+  },
+  compiled() {
+    ensureProvider();
+    const t = themes.resolvedTheme();
+    const scheme = themes.activeScheme();
+    return compilePack(t, scheme, {
+      lookup: id => themes.get(id),
+      ...buildRenderOverrides(),
+    });
+  },
+  applyAccent() {
+    this.apply();
+  },
+  applyLiveTokens() {
+    const root = document.documentElement;
+    for (const [k, v] of Object.entries(liveOverrides)) {
+      if (ALLOWED_TOKENS.includes(k)) root.style.setProperty(k, v);
+    }
+  },
+  setLiveToken(key, value) {
+    if (!ALLOWED_TOKENS.includes(key)) return false;
+    const v = String(value || '').trim();
+    if (!v || v.length > 300 || UNSAFE_VAL.test(v)) return false;
+    pushUndo();
+    liveOverrides[key] = v;
+    document.documentElement.style.setProperty(key, v);
+    emit(appListeners, { ...state });
+    return true;
+  },
+  clearLiveTokens() {
+    pushUndo();
+    liveOverrides = {};
+    draft.tokens = {};
+    draft.seeds = {};
+    store.set(DRAFT_KEY, draft);
+    this.apply();
+    emit(appListeners, { ...state });
+  },
+  updateDraft(section, value, { persist = true, recordUndo = true } = {}) {
+    if (recordUndo) pushUndo();
+    if (section === 'reset') {
+      draft = emptyDraft();
+      liveOverrides = {};
+    } else if (section === 'seed') {
+      const { scheme, seed } = value;
+      draft.seeds = { ...(draft.seeds || {}), [scheme]: { ...(draft.seeds?.[scheme] || {}), ...seed } };
+    } else if (section === 'schemeToken') {
+      const { scheme, key, val } = value;
+      if (!ALLOWED_TOKENS.includes(key)) return false;
+      draft.tokens = { ...(draft.tokens || {}) };
+      const nextMap = { ...(draft.tokens[scheme] || {}) };
+      if (val == null || val === '') delete nextMap[key];
+      else nextMap[key] = String(val).trim();
+      draft.tokens[scheme] = nextMap;
+    } else if (section === 'materials') {
+      draft.materials = { ...(draft.materials || {}), ...value };
+    } else if (section === 'textures') {
+      draft.textures = clone(value);
+    } else if (section === 'typography') {
+      draft.typography = { ...(draft.typography || {}), ...value };
+    } else if (section === 'chrome') {
+      draft.chrome = { ...(draft.chrome || {}), ...value };
+      if (value.density && APPEARANCE_OPTIONS.density.includes(value.density)) {
+        state.density = value.density;
+        if (persist) store.set(APP_KEY, state);
+      }
+    } else if (section === 'dynamic') {
+      draft.dynamic = { ...(draft.dynamic || {}), ...value };
+    } else if (section === 'fonts') {
+      draft.fonts = clone(value);
+    } else if (section === 'customCss') {
+      draft.customCss = String(value || '');
+    }
+    if (persist) store.set(DRAFT_KEY, draft);
+    this.apply();
+    emit(appListeners, { ...state });
+    return true;
+  },
+  clearDraft(persist = true) {
+    draft = emptyDraft();
+    liveOverrides = {};
+    if (persist) store.set(DRAFT_KEY, draft);
+  },
+  applyLayerMixin(kind, packId) {
+    const src = themes.get(packId);
+    if (!src) return false;
+    pushUndo();
+    const scheme = themes.activeScheme();
+    const compiledSrc = compilePack(src, scheme, { lookup: id => themes.get(id) });
+    const traits = extractPackMaterials(src);
+    if (kind === 'palette') {
+      const sc = src.schemes?.[scheme] || src.schemes?.[src.colorScheme];
+      if (sc?.seed) {
+        draft.seeds = { ...(draft.seeds || {}), [scheme]: clone(sc.seed) };
+      } else {
+        draft.tokens = { ...(draft.tokens || {}), [scheme]: clone(compiledSrc.tokens) };
+      }
+    } else if (kind === 'materials') {
+      draft.materials = clone(traits.materials);
+      draft.textures = clone(traits.textures);
+    } else if (kind === 'typography') {
+      draft.typography = clone(traits.typography);
+    } else if (kind === 'chrome') {
+      draft.chrome = clone(traits.chrome);
+      draft.dynamic = clone(traits.dynamic);
+    }
+    store.set(DRAFT_KEY, draft);
+    this.apply();
+    emit(appListeners, { ...state });
+    return true;
+  },
+  bakeCurrentPack(opts = {}) {
+    const cleanName = String(opts.name || '').trim();
+    if (!cleanName) throw new Error('Enter a pack name');
+    const base = themes.resolvedTheme() || {};
+    const slug =
+      cleanName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'pack';
+    const id = themes.get(slug)?.builtin ? `${slug}-custom` : slug;
+    const curScheme = themes.activeScheme();
+    const otherScheme = curScheme === 'dark' ? 'light' : 'dark';
+
+    const buildSchemeBlock = s => {
+      const comp = compilePack(base, s, {
+        lookup: tid => themes.get(tid),
+        ...buildRenderOverrides(),
+      });
+      const seed = draft.seeds?.[s] || base.schemes?.[s]?.seed;
+      const overrides = { ...(draft.tokens?.[s] || {}), ...(s === curScheme ? liveOverrides : {}) };
+      return seed ? { seed, tokens: comp.tokens, overrides } : { tokens: comp.tokens };
+    };
+
+    const schemes = { [curScheme]: buildSchemeBlock(curScheme) };
+    if (opts.includePair !== false) {
+      const mate = base.pairWith ? themes.get(base.pairWith) : null;
+      if (draft.seeds?.[otherScheme] || base.schemes?.[otherScheme]) {
+        schemes[otherScheme] = buildSchemeBlock(otherScheme);
+      } else if (mate) {
+        const compMate = compilePack(mate, otherScheme, { lookup: tid => themes.get(tid) });
+        const mateSeed = mate.schemes?.[otherScheme]?.seed;
+        schemes[otherScheme] = mateSeed ? { seed: mateSeed, tokens: compMate.tokens } : { tokens: compMate.tokens };
+      }
+    }
+
+    const compNow = this.compiled();
+    const pack = {
+      schemaVersion: 2,
+      id,
+      name: cleanName,
+      colorScheme: schemes.dark && schemes.light ? 'dual' : curScheme,
+      meta: {
+        author: 'Custom',
+        version: '1.0.0',
+        ...(opts.description ? { description: String(opts.description).trim() } : {}),
+      },
+      schemes,
+      materials: compNow.materials || DEFAULT_MATERIALS,
+      textures: compNow.textures || [],
+      typography: compNow.typography || DEFAULT_TYPOGRAPHY,
+      chrome: compNow.chrome || DEFAULT_CHROME,
+      dynamic: compNow.dynamic || DEFAULT_DYNAMIC,
+      appearance: {
+        density: state.density,
+        surface: state.surface,
+        radius: state.radius,
+        fontScale: state.fontScale,
+        accent: state.accent,
+        skin: state.skin,
+        shell: state.shell,
+      },
+    };
+    if (opts.includeLayout) {
+      const hl = homeLayout.get();
+      const homeSlots = {};
+      for (const [sid, sp] of Object.entries(hl.spans || {})) homeSlots[sid] = { span: sp };
+      for (const sid of hl.hidden || []) homeSlots[sid] = { ...(homeSlots[sid] || {}), hidden: true };
+      pack.workspace = { shell: state.shell, sidebar: state.sidebar, homeSlots };
+    }
+    if (opts.includeFonts !== false && compNow.fonts && compNow.fonts.length) {
+      pack.fonts = compNow.fonts;
+    }
+    if (opts.includeCustomCss !== false && compNow.customCss) {
+      pack.customCss = compNow.customCss;
+    }
+    const validated = validatePack(pack);
+    if (!validated.ok) throw new Error(validated.error);
+    return validated.pack;
+  },
+  saveLivePack(name, opts = {}) {
+    const cleanName = String(name || '').trim();
+    if (!cleanName) throw new Error('Enter a pack name');
+    const pack = this.bakeCurrentPack({ ...opts, name: cleanName });
+    const saved = themes.importTheme(JSON.stringify(pack), true, {
+      scheme: themes.activeScheme(),
+      trustCustomCss: Boolean(pack.customCss),
+    });
+    if (pack.fonts && pack.fonts.length) savePackFonts(saved.id, pack.fonts);
+    draft = emptyDraft();
+    liveOverrides = {};
+    store.set(DRAFT_KEY, draft);
+    this.apply();
+    emit(appListeners, { ...state });
+    return saved;
+  },
+  apply() {
+    ensureProvider();
+    const compiled = themes.repaint();
+    const d = document.documentElement.dataset;
+    d.density = state.density;
+    d.surface = state.surface;
+    if (!compiled?.materials?.radius || typeof compiled.materials.radius !== 'object') {
+      d.radius = state.radius;
+    } else {
+      d.radius = state.radius;
+    }
+    d.sidebar = state.sidebar;
+    d.fontScale = state.fontScale;
+    d.skin = state.skin;
+    d.shell = state.shell;
+  },
+  set(patch, persist = true) {
+    state = sanitizeApp({ ...state, ...(patch || {}) });
+    if (persist) store.set(APP_KEY, state);
+    this.apply();
+    emit(appListeners, { ...state });
+    return { ...state };
+  },
+  setSkin(id) {
+    pushUndo();
+    draft.materials = null;
+    draft.textures = undefined;
+    draft.typography = null;
+    store.set(DRAFT_KEY, draft);
+    return this.set({ skin: id }, true);
+  },
+  setShell(id) {
+    return this.set({ shell: id }, true);
+  },
+  cycleShell() {
+    return this.set({ shell: state.shell === 'workbench' ? 'sidebar' : 'workbench' }, true);
+  },
+  reset(persist = true) {
+    liveOverrides = {};
+    draft = emptyDraft();
+    comparing = false;
+    undoStack = [];
+    redoStack = [];
+    if (persist) store.set(DRAFT_KEY, draft);
+    return this.set(DEFAULT_APPEARANCE, persist);
+  },
+  toggleSidebar() {
+    return this.set({ sidebar: state.sidebar === 'collapsed' ? 'expanded' : 'collapsed' }, true);
+  },
+  registerStylePreset(p) {
+    if (!p || !p.id || !p.name || !p.patch) return;
+    const i = customStylePresets.findIndex(x => x.id === p.id);
+    if (i >= 0) customStylePresets[i] = p;
+    else customStylePresets.push(p);
+  },
+  listStylePresets: () => [...builtinStylePresets, ...customStylePresets],
+  applyStylePreset(id) {
+    const p = this.listStylePresets().find(x => x.id === id);
+    return p ? this.set(p.patch, true) : null;
+  },
+  registerSkin(s) {
+    if (!s || !s.id || !s.name) return;
+    const i = customSkins.findIndex(x => x.id === s.id);
+    if (i >= 0) customSkins[i] = s;
+    else customSkins.push(s);
+  },
+  listSkins: () => [...SKINS, ...customSkins],
+  registerShell(s) {
+    if (!s || !s.id || !s.name) return;
+    const i = customShells.findIndex(x => x.id === s.id);
+    if (i >= 0) customShells[i] = s;
+    else customShells.push(s);
+  },
+  listShells: () => [...SHELLS, ...customShells],
+  onChange: fn => {
+    appListeners.add(fn);
+    return () => appListeners.delete(fn);
+  },
+  init() {
+    ensureProvider();
+    state = sanitizeApp(store.get(APP_KEY, DEFAULT_APPEARANCE));
+    draft = sanitizeDraft(store.get(DRAFT_KEY, null));
+    this.apply();
+    if (!initialized) {
+      initialized = true;
+      themes.onChange(() => {
+        const d = document.documentElement.dataset;
+        d.density = state.density;
+        d.surface = state.surface;
+        d.radius = state.radius;
+        d.sidebar = state.sidebar;
+        d.fontScale = state.fontScale;
+        d.skin = state.skin;
+        d.shell = state.shell;
+      });
+      const cur = themes.resolvedTheme();
+      if (cur && !cur.builtin && !draft.fonts) {
+        loadPackFonts(cur.id).then(f => {
+          if (f.length) this.apply();
+        });
+      }
+    }
+  },
+};
+
+const ALLOWED_SPANS = ['auto', 'full', 'wide', 'half', 'mid', 'third', 'narrow'];
+const sanitizeLayout = raw => {
+  const o = raw && typeof raw === 'object' ? raw : {};
+  const spans = {};
+  if (o.spans && typeof o.spans === 'object' && !Array.isArray(o.spans)) {
+    for (const [k, v] of Object.entries(o.spans)) {
+      if (typeof k === 'string' && ALLOWED_SPANS.includes(v) && v !== 'auto') spans[k] = v;
+    }
+  }
+  return {
+    order: Array.isArray(o.order) ? o.order.filter(x => typeof x === 'string') : [],
+    hidden: Array.isArray(o.hidden) ? o.hidden.filter(x => typeof x === 'string') : [],
+    spans,
+  };
+};
+
+export const homeLayout = {
+  get: () => sanitizeLayout(store.get(LAYOUT_KEY, { order: [], hidden: [], spans: {} })),
+  set(next) {
+    const clean = sanitizeLayout(next);
+    store.set(LAYOUT_KEY, clean);
+    emit(layoutListeners, clean);
+    return clean;
+  },
+  isHidden: id => homeLayout.get().hidden.includes(id),
+  setHidden(id, hide) {
+    const cur = this.get();
+    return this.set({ ...cur, hidden: hide ? [...new Set(cur.hidden.concat(id))] : cur.hidden.filter(x => x !== id) });
+  },
+  spanOf(id, fallback = 'auto') {
+    const s = this.get().spans[id];
+    return s || fallback;
+  },
+  setSpan(id, span) {
+    if (!id || !ALLOWED_SPANS.includes(span)) return this.get();
+    const cur = this.get();
+    const spans = { ...cur.spans };
+    if (span === 'auto') delete spans[id];
+    else spans[id] = span;
+    return this.set({ ...cur, spans });
+  },
+  move(id, dir, allIds) {
+    const cur = this.get();
+    const base = [...new Set([...cur.order.filter(x => allIds.includes(x)), ...allIds])];
+    const idx = base.indexOf(id);
+    const t = idx + dir;
+    if (idx < 0 || t < 0 || t >= base.length) return cur;
+    base.splice(t, 0, base.splice(idx, 1)[0]);
+    return this.set({ ...cur, order: base });
+  },
+  sort(mods) {
+    const pos = new Map(this.get().order.map((id, i) => [id, i]));
+    return mods.slice().sort((a, b) => {
+      const pa = pos.has(a.id) ? pos.get(a.id) : 1e4 + (a.order ?? 50);
+      const pb = pos.has(b.id) ? pos.get(b.id) : 1e4 + (b.order ?? 50);
+      return pa - pb || String(a.id).localeCompare(String(b.id));
+    });
+  },
+  reset: () => homeLayout.set({ order: [], hidden: [], spans: {} }),
+  onChange: fn => {
+    layoutListeners.add(fn);
+    return () => layoutListeners.delete(fn);
+  },
+};

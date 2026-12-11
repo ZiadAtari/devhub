@@ -1,0 +1,544 @@
+/* =============================================================================
+   PACK ENGINE: Style Pack v2 compiler, inheritance, layer remixing, procedural
+   CSS textures, WOFF2 IndexedDB font store, scoped custom CSS, and Safe Mode.
+   ============================================================================= */
+import { store, idb } from './storage.js';
+import { ALLOWED_TOKENS, sanitizeCustomCss, validateFontEntry } from './theme-schema.js';
+import { deriveTokensFromSeed, hexToRgb, parseHex, pickOnColor, rgbaString } from './color-engine.js';
+
+const CONSENT_KEY = 'custom-css-consent';
+const SAFE_KEY = 'safe-style-mode';
+const ALLOWED_TOKEN_SET = new Set(ALLOWED_TOKENS);
+
+export const DEFAULT_MATERIALS = {
+  enclosure: 'hairline',
+  controls: 'flat',
+  iconButtons: 'match',
+  wells: 'flat',
+  tabs: 'folder',
+  borders: 'hairline',
+  indicator: 'notch',
+  motion: 'snappy',
+  radius: 'rounded',
+  depth: 0.45,
+};
+
+export const DEFAULT_TYPOGRAPHY = {
+  sans: "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
+  mono: "ui-monospace, 'SF Mono', SFMono-Regular, 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace",
+  display: 'inherit',
+  baseSize: 14,
+  codeSize: 13,
+  labelStyle: 'uppercase',
+  labelTracking: 0.07,
+  brandStyle: 'normal',
+  clockStyle: 'inline',
+};
+
+export const DEFAULT_CHROME = {
+  brandMark: 'bar-bottom',
+  brandLogo: '',
+  sidebarPosition: 'left',
+  sidebarWidth: 232,
+  density: 'comfortable',
+  toolCards: 'tile',
+  showToolDescriptions: true,
+  compactHomeHeader: false,
+};
+
+export const DEFAULT_DYNAMIC = {
+  kitAccents: false,
+  focusDimming: 'none',
+};
+
+export const SKIN_MATERIAL_PRESETS = {
+  minimal: {
+    materials: { ...DEFAULT_MATERIALS },
+    textures: [],
+    typography: { labelStyle: 'uppercase', labelTracking: 0.07, brandStyle: 'normal', clockStyle: 'inline' },
+  },
+  bento: {
+    materials: {
+      ...DEFAULT_MATERIALS,
+      enclosure: 'inset-tray',
+      controls: 'flat',
+      iconButtons: 'rounded',
+      wells: 'flat',
+      tabs: 'pill',
+      borders: 'hairline',
+      indicator: 'notch',
+      radius: 'soft',
+      depth: 0.35,
+    },
+    textures: [],
+    typography: { labelStyle: 'uppercase', labelTracking: 0.07, brandStyle: 'normal', clockStyle: 'inline' },
+  },
+  glass: {
+    materials: {
+      ...DEFAULT_MATERIALS,
+      enclosure: 'frosted',
+      controls: 'flat',
+      iconButtons: 'rounded',
+      wells: 'flat',
+      tabs: 'pill',
+      borders: 'hairline',
+      indicator: 'led',
+      motion: 'smooth',
+      radius: 'soft',
+      depth: 0.6,
+    },
+    textures: [],
+    typography: { labelStyle: 'uppercase', labelTracking: 0.07, brandStyle: 'normal', clockStyle: 'inline' },
+  },
+  braun: {
+    materials: {
+      enclosure: 'beveled',
+      controls: 'keycap',
+      iconButtons: 'circle',
+      wells: 'recessed',
+      tabs: 'rocker',
+      borders: 'crisp',
+      indicator: 'tri-led',
+      motion: 'tactile',
+      radius: { sm: 2, md: 3, lg: 4 },
+      depth: 0.85,
+    },
+    textures: [{ zone: 'rail-top', pattern: 'speaker-grille', pitch: 6, opacity: 0.22, height: 12 }],
+    typography: {
+      labelStyle: 'mono-stencil',
+      labelTracking: 0.12,
+      brandStyle: 'uppercase',
+      clockStyle: 'digital-readout',
+    },
+  },
+};
+
+export function isSafeStyleMode() {
+  try {
+    if (typeof location !== 'undefined' && /[?&]safe-style=1(?:&|$)/.test(location.search || '')) return true;
+  } catch (e) {}
+  return Boolean(store.get(SAFE_KEY, false));
+}
+
+export function setSafeStyleMode(on) {
+  store.set(SAFE_KEY, Boolean(on));
+}
+
+export function isCustomCssConsented(packId) {
+  if (!packId) return false;
+  const map = store.get(CONSENT_KEY, {});
+  return Boolean(map && typeof map === 'object' && map[packId]);
+}
+
+export function setCustomCssConsent(packId, allow) {
+  if (!packId) return;
+  const map = store.get(CONSENT_KEY, {});
+  const next = map && typeof map === 'object' && !Array.isArray(map) ? { ...map } : {};
+  if (allow) next[packId] = true;
+  else delete next[packId];
+  store.set(CONSENT_KEY, next);
+}
+
+/* ---- Inheritance resolution ---- */
+
+export function resolvePackChain(pack, lookup, visited = new Set()) {
+  if (!pack || typeof pack !== 'object') return null;
+  if (!pack.extends || typeof lookup !== 'function' || visited.has(pack.id) || visited.size >= 4) {
+    return pack;
+  }
+  const nextVisited = new Set(visited);
+  if (pack.id) nextVisited.add(pack.id);
+  const parentRaw = lookup(pack.extends);
+  if (!parentRaw) return pack;
+  const parent = resolvePackChain(parentRaw, lookup, nextVisited);
+  const mergeScheme = name => {
+    const a = parent.schemes?.[name];
+    const b = pack.schemes?.[name];
+    if (!a && !b) return undefined;
+    return {
+      seed: a?.seed || b?.seed ? { ...(a?.seed || {}), ...(b?.seed || {}) } : undefined,
+      tokens: { ...(a?.tokens || {}), ...(b?.tokens || {}) },
+      overrides: { ...(a?.overrides || {}), ...(b?.overrides || {}) },
+    };
+  };
+  const mergedSchemes = {};
+  for (const sName of ['dark', 'light']) {
+    const m = mergeScheme(sName);
+    if (m) mergedSchemes[sName] = m;
+  }
+  return {
+    ...parent,
+    ...pack,
+    schemes: Object.keys(mergedSchemes).length ? mergedSchemes : pack.schemes || parent.schemes,
+    materials: { ...(parent.materials || {}), ...(pack.materials || {}) },
+    textures: pack.textures !== undefined ? pack.textures : parent.textures,
+    typography: { ...(parent.typography || {}), ...(pack.typography || {}) },
+    chrome: { ...(parent.chrome || {}), ...(pack.chrome || {}) },
+    workspace: { ...(parent.workspace || {}), ...(pack.workspace || {}) },
+    dynamic: { ...(parent.dynamic || {}), ...(pack.dynamic || {}) },
+    fonts: pack.fonts !== undefined ? pack.fonts : parent.fonts,
+    customCss: pack.customCss !== undefined ? pack.customCss : parent.customCss,
+  };
+}
+
+function resolveSchemeData(pack, wantScheme) {
+  if (!pack) return { scheme: wantScheme === 'light' ? 'light' : 'dark', tokens: {} };
+  const s = wantScheme === 'light' ? 'light' : 'dark';
+  const sc = pack.schemes?.[s] || pack.schemes?.[s === 'light' ? 'dark' : 'light'];
+  const actualScheme = pack.schemes?.[s] ? s : pack.colorScheme === 'light' ? 'light' : 'dark';
+  if (!sc) {
+    return {
+      scheme: actualScheme,
+      tokens: { ...(pack.tokens || {}) },
+    };
+  }
+  const derived = sc.seed ? deriveTokensFromSeed(sc.seed, actualScheme) : {};
+  const tokens = {
+    ...derived,
+    ...(sc.tokens || {}),
+    ...(sc.overrides || {}),
+  };
+  return { scheme: actualScheme, seed: sc.seed, tokens };
+}
+
+export function extractPackMaterials(pack) {
+  const skinPreset = pack?.appearance?.skin ? SKIN_MATERIAL_PRESETS[pack.appearance.skin] : null;
+  const baseMats = {
+    ...DEFAULT_MATERIALS,
+    ...(skinPreset?.materials || {}),
+    ...(pack?.materials || {}),
+  };
+  if (pack?.appearance?.radius && !pack?.materials?.radius) baseMats.radius = pack.appearance.radius;
+  const textures = pack?.textures !== undefined ? pack.textures : skinPreset?.textures ? skinPreset.textures : [];
+  const typography = {
+    ...DEFAULT_TYPOGRAPHY,
+    ...(skinPreset?.typography || {}),
+    ...(pack?.typography || {}),
+  };
+  const chrome = {
+    ...DEFAULT_CHROME,
+    ...(pack?.appearance?.density ? { density: pack.appearance.density } : {}),
+    ...(pack?.chrome || {}),
+  };
+  const dynamic = {
+    ...DEFAULT_DYNAMIC,
+    ...(pack?.dynamic || {}),
+  };
+  return { materials: baseMats, textures, typography, chrome, dynamic };
+}
+
+export function compilePack(pack, wantScheme = 'dark', opts = {}) {
+  const { lookup, overrides = {}, liveTokens = {}, accentOverride = '' } = opts;
+  const resolved = resolvePackChain(pack, lookup) || pack || { id: 'default', name: 'Default', colorScheme: 'dark' };
+  const baseScheme = resolveSchemeData(resolved, wantScheme);
+  const traits = extractPackMaterials(resolved);
+
+  // Merge user draft/studio overrides cleanly
+  const draftSeed = overrides.seeds?.[baseScheme.scheme];
+  const seedTokens = draftSeed ? deriveTokensFromSeed(draftSeed, baseScheme.scheme) : {};
+  const tokens = {
+    ...baseScheme.tokens,
+    ...seedTokens,
+    ...(overrides.tokens?.[baseScheme.scheme] || {}),
+    ...(liveTokens || {}),
+  };
+
+  if (accentOverride && parseHex(accentOverride)) {
+    const rgb = hexToRgb(accentOverride);
+    tokens['--accent'] = accentOverride;
+    tokens['--accent-weak'] = rgbaString(accentOverride, baseScheme.scheme === 'light' ? 0.12 : 0.16);
+    tokens['--on-accent'] = pickOnColor(accentOverride, '#0b0e14', '#ffffff');
+    tokens['--focus-ring'] = `0 0 0 2px rgba(${rgb.join(',')},0.26)`;
+  }
+
+  const materials = {
+    ...traits.materials,
+    ...(overrides.materials || {}),
+  };
+  const textures = overrides.textures !== undefined ? overrides.textures : traits.textures;
+  const typography = {
+    ...traits.typography,
+    ...(overrides.typography || {}),
+  };
+  const chrome = {
+    ...traits.chrome,
+    ...(overrides.chrome || {}),
+  };
+  const dynamic = {
+    ...traits.dynamic,
+    ...(overrides.dynamic || {}),
+  };
+  const fonts = overrides.fonts !== undefined ? overrides.fonts : resolved.fonts || [];
+  const customCss = overrides.customCss !== undefined ? overrides.customCss : resolved.customCss || '';
+
+  return {
+    packId: resolved.id || 'custom',
+    packName: resolved.name || 'Custom',
+    scheme: baseScheme.scheme,
+    seed: draftSeed || baseScheme.seed || null,
+    tokens,
+    materials,
+    textures,
+    typography,
+    chrome,
+    dynamic,
+    fonts,
+    customCss,
+  };
+}
+
+/* ---- Procedural Pure-CSS Texture Compiler (Zero url()) ---- */
+
+const ZONE_SELECTOR = {
+  'rail-top': '#sidebar::before',
+  'rail-bg': '#sidebar',
+  tabbar: '#tabbar',
+  canvas: '#view',
+  'slot-head': '.hm-slot-head',
+};
+
+function patternGradient(pattern, pitch, colorCss) {
+  const p = Math.max(3, Math.min(48, Number(pitch) || 6));
+  const half = Math.max(1, Number((p * 0.5).toFixed(2)));
+  switch (pattern) {
+    case 'speaker-grille':
+      return {
+        image: `radial-gradient(circle, ${colorCss} 1.15px, transparent 1.25px)`,
+        size: `${p}px ${Math.max(4, p - 1)}px`,
+        pos: '1px 1px',
+      };
+    case 'micro-grid':
+      return {
+        image: `linear-gradient(to right, ${colorCss} 1px, transparent 1px), linear-gradient(to bottom, ${colorCss} 1px, transparent 1px)`,
+        size: `${p}px ${p}px`,
+        pos: '0 0',
+      };
+    case 'dot-paper':
+      return {
+        image: `radial-gradient(circle, ${colorCss} 1px, transparent 1.1px)`,
+        size: `${p}px ${p}px`,
+        pos: `${half}px ${half}px`,
+      };
+    case 'brushed':
+      return {
+        image: `repeating-linear-gradient(90deg, ${colorCss} 0px, ${colorCss} 1px, transparent 1px, transparent ${Math.max(3, Math.round(p / 2))}px)`,
+        size: 'auto',
+        pos: '0 0',
+      };
+    case 'scanlines':
+      return {
+        image: `repeating-linear-gradient(0deg, ${colorCss} 0px, ${colorCss} 1px, transparent 1px, transparent ${p}px)`,
+        size: 'auto',
+        pos: '0 0',
+      };
+    case 'diagonal-hatch':
+      return {
+        image: `repeating-linear-gradient(-45deg, ${colorCss} 0px, ${colorCss} 1px, transparent 1px, transparent ${p}px)`,
+        size: 'auto',
+        pos: '0 0',
+      };
+    default:
+      return null;
+  }
+}
+
+export function buildTextureCss(textures = []) {
+  if (!Array.isArray(textures) || !textures.length) return '';
+  const rules = [];
+  for (const t of textures) {
+    if (!t || t.pattern === 'none') continue;
+    const sel = ZONE_SELECTOR[t.zone];
+    if (!sel) continue;
+    const op = Math.max(0, Math.min(0.45, Number(t.opacity ?? 0.16)));
+    if (op <= 0) continue;
+    const baseVar = t.zone.startsWith('rail') ? 'var(--rail-text, #f1f0ec)' : 'var(--track-tick, var(--border2))';
+    const col =
+      t.color && parseHex(t.color)
+        ? rgbaString(t.color, op)
+        : `color-mix(in srgb, ${baseVar} ${Math.round(op * 100)}%, transparent)`;
+    const grad = patternGradient(t.pattern, t.pitch, col);
+    if (!grad) continue;
+    if (t.zone === 'rail-top') {
+      const h = Math.max(4, Math.min(32, Number(t.height || 12)));
+      rules.push(
+        `${sel}{content:'';display:block;width:100%;height:${h}px;margin:-2px 0 8px;flex:none;background-image:${grad.image};background-size:${grad.size};background-position:${grad.pos};border-bottom:1px solid var(--rail-border,var(--border));padding-bottom:4px;background-clip:content-box;}` +
+          `[data-sidebar='collapsed'] ${sel}{height:8px;}@media(max-width:900px){${sel}{height:8px;}}`,
+      );
+    } else {
+      rules.push(
+        `${sel}{background-image:${grad.image};background-size:${grad.size};background-position:${grad.pos};}`,
+      );
+    }
+  }
+  return rules.join('\n');
+}
+
+export function buildFontCss(fonts = []) {
+  if (!Array.isArray(fonts) || !fonts.length) return { css: '', familyByRole: {} };
+  const rules = [];
+  const familyByRole = {};
+  for (const raw of fonts.slice(0, 2)) {
+    const res = validateFontEntry(raw);
+    if (!res.ok) continue;
+    const f = res.font;
+    rules.push(
+      `@font-face{font-family:'${f.family.replace(/'/g, '')}';src:url(${f.dataUri}) format('woff2');font-display:swap;}`,
+    );
+    familyByRole[f.role] = `'${f.family.replace(/'/g, '')}'`;
+  }
+  return { css: rules.join('\n'), familyByRole };
+}
+
+export function buildScopedCustomCss(rawCss) {
+  const res = sanitizeCustomCss(rawCss);
+  if (!res.ok || !res.css) return { css: '', warnings: res.warnings || [] };
+  // Protect toast/safe-mode UI from accidental or adversarial hiding
+  return {
+    css: `@scope (#app, .overlay:not(.dh-safe-overlay)) {\n${res.css}\n}`,
+    warnings: res.warnings,
+  };
+}
+
+/* ---- IndexedDB Font Blob Store ---- */
+
+export async function savePackFonts(packId, fonts = []) {
+  if (!packId || typeof indexedDB === 'undefined') return;
+  try {
+    if (!fonts || !fonts.length) await idb.del('pack-fonts:' + packId);
+    else await idb.set('pack-fonts:' + packId, fonts);
+  } catch (e) {}
+}
+
+export async function loadPackFonts(packId) {
+  if (!packId || typeof indexedDB === 'undefined') return [];
+  try {
+    const res = await idb.get('pack-fonts:' + packId);
+    return Array.isArray(res) ? res : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+export async function deletePackFonts(packId) {
+  if (!packId || typeof indexedDB === 'undefined') return;
+  try {
+    await idb.del('pack-fonts:' + packId);
+  } catch (e) {}
+}
+
+/* ---- Style Tag Helper & DOM Painter ---- */
+
+function setStyleTag(id, cssText) {
+  if (typeof document === 'undefined') return;
+  let el = document.getElementById(id);
+  if (!cssText) {
+    if (el) el.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement('style');
+    el.id = id;
+    (document.head || document.documentElement).appendChild(el);
+  }
+  el.textContent = cssText;
+}
+
+export function paintCompiled(compiled, opts = {}) {
+  if (typeof document === 'undefined' || !compiled) return;
+  const root = document.documentElement;
+  const d = root.dataset;
+  const { allowCustomCss = false, safeMode = isSafeStyleMode(), sidebarCollapsed = false } = opts;
+
+  for (const k of ALLOWED_TOKEN_SET) root.style.removeProperty(k);
+
+  d.theme = compiled.scheme;
+  d.themeId = compiled.packId;
+  root.style.colorScheme = compiled.scheme;
+
+  for (const [k, v] of Object.entries(compiled.tokens || {})) {
+    if (ALLOWED_TOKEN_SET.has(k) && v != null && v !== '') root.style.setProperty(k, String(v));
+  }
+
+  const m = compiled.materials || DEFAULT_MATERIALS;
+  d.matEnclosure = m.enclosure || 'hairline';
+  d.matControls = m.controls || 'flat';
+  d.matIconBtn = m.iconButtons || 'match';
+  d.matWells = m.wells || 'flat';
+  d.matTabs = m.tabs || 'folder';
+  d.matBorders = m.borders || 'hairline';
+  d.matIndicator = m.indicator || 'notch';
+  d.matMotion = m.motion || 'snappy';
+
+  if (m.depth !== undefined) root.style.setProperty('--depth', String(m.depth));
+
+  // Numeric or preset corner radius
+  if (m.radius && typeof m.radius === 'object') {
+    delete d.radius;
+    root.style.setProperty('--radius-sm', `${m.radius.sm}px`);
+    root.style.setProperty('--radius', `${m.radius.md}px`);
+    root.style.setProperty('--radius-lg', `${m.radius.lg}px`);
+  } else {
+    d.radius = m.radius || 'rounded';
+  }
+
+  // Border thickness
+  const borderWidthMap = { none: '0px', hairline: '1px', crisp: '1.5px', bold: '2px' };
+  root.style.setProperty('--border-w', borderWidthMap[m.borders || 'hairline'] || '1px');
+
+  // Typography
+  const ty = compiled.typography || DEFAULT_TYPOGRAPHY;
+  const fontRes = safeMode ? { css: '', familyByRole: {} } : buildFontCss(compiled.fonts);
+  const sansStack = fontRes.familyByRole.sans
+    ? `${fontRes.familyByRole.sans}, ${ty.sans || DEFAULT_TYPOGRAPHY.sans}`
+    : ty.sans;
+  const monoStack = fontRes.familyByRole.mono
+    ? `${fontRes.familyByRole.mono}, ${ty.mono || DEFAULT_TYPOGRAPHY.mono}`
+    : ty.mono;
+  const dispStack = fontRes.familyByRole.display
+    ? `${fontRes.familyByRole.display}, ${sansStack || DEFAULT_TYPOGRAPHY.sans}`
+    : ty.display && ty.display !== 'inherit'
+      ? ty.display
+      : '';
+
+  if (sansStack && sansStack !== DEFAULT_TYPOGRAPHY.sans) root.style.setProperty('--sans', sansStack);
+  if (monoStack && monoStack !== DEFAULT_TYPOGRAPHY.mono) root.style.setProperty('--mono', monoStack);
+  if (dispStack) root.style.setProperty('--display-font', dispStack);
+  if (ty.baseSize && ty.baseSize !== 14) root.style.setProperty('--font-size', `${ty.baseSize}px`);
+  if (ty.codeSize && ty.codeSize !== 13) root.style.setProperty('--code-font-size', `${ty.codeSize}px`);
+  if (ty.labelTracking !== undefined) root.style.setProperty('--label-tracking', `${ty.labelTracking}em`);
+
+  d.typeLabel = ty.labelStyle || 'uppercase';
+  d.typeBrand = ty.brandStyle || 'normal';
+  d.typeClock = ty.clockStyle || 'inline';
+
+  // Chrome
+  const ch = compiled.chrome || DEFAULT_CHROME;
+  d.chromeMark = ch.brandMark || 'bar-bottom';
+  d.sidebarPos = ch.sidebarPosition || 'left';
+  d.toolCards = ch.toolCards || 'tile';
+  d.hideToolDesc = ch.showToolDescriptions === false ? 'true' : 'false';
+  d.compactHome = ch.compactHomeHeader ? 'true' : 'false';
+  if (!sidebarCollapsed && ch.sidebarPosition !== 'top' && ch.sidebarWidth && ch.sidebarWidth !== 232) {
+    root.style.setProperty('--sidebar-w', `${ch.sidebarWidth}px`);
+  }
+
+  // Brand monogram
+  const logoEl = document.querySelector('.brand .logo');
+  if (logoEl) {
+    if (!logoEl.dataset.defaultLogo) logoEl.dataset.defaultLogo = logoEl.textContent || '</>';
+    logoEl.textContent = ch.brandLogo ? ch.brandLogo : logoEl.dataset.defaultLogo;
+  }
+
+  // Dynamic behaviors
+  const dyn = compiled.dynamic || DEFAULT_DYNAMIC;
+  d.kitAccents = dyn.kitAccents ? 'true' : 'false';
+  d.focusDim = dyn.focusDimming || 'none';
+  d.safeStyle = safeMode ? 'true' : 'false';
+
+  // Inject dynamic style layers
+  setStyleTag('dh-pack-fonts', fontRes.css);
+  setStyleTag('dh-pack-textures', safeMode ? '' : buildTextureCss(compiled.textures));
+  const customRes =
+    !safeMode && allowCustomCss && compiled.customCss ? buildScopedCustomCss(compiled.customCss) : { css: '' };
+  setStyleTag('dh-pack-custom-css', customRes.css);
+}

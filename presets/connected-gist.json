@@ -5,7 +5,20 @@
   "kits": ["work", "debug", "transform"],
   "tools": [],
   "exclude": [],
-  "themes": ["dark", "light", "nord", "catppuccin-mocha", "solarized-light", "high-contrast"],
+  "themes": [
+    "dark",
+    "light",
+    "nord",
+    "nord-light",
+    "catppuccin-mocha",
+    "catppuccin-latte",
+    "solarized-light",
+    "high-contrast",
+    "braun-dark",
+    "braun-light",
+    "crt-phosphor",
+    "swiss-editorial"
+  ],
   "defaultTheme": "system",
   "connection": {
     "mode": "allowlist",

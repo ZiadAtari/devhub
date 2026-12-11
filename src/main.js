@@ -2,6 +2,8 @@
 import './styles/base.css';
 import './styles/primitives.css';
 import './styles/app.css';
+import './styles/skins.css';
+import './styles/materials.css';
 import Hub from './core/hub.js';
 import { initStorageUI } from './core/storage-ui.js';
 import { initCustomizeUI } from './core/customize-ui.js';

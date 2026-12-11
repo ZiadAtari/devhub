@@ -9,7 +9,10 @@ import { store, idb, data, dataFile } from './storage.js';
 import { VERSION, API_VERSION, BUILD } from './version.js';
 import { detect, registerDetector } from './detect.js';
 import { themes, validateTheme } from './themes.js';
+import { setSafeStyleMode } from './pack-engine.js';
 import { connection } from './connection.js';
+import { appearance, homeLayout } from './appearance.js';
+import { workbench } from './workbench.js';
 
 const { $, $$, esc, isMac, isTyping } = util;
 
@@ -33,7 +36,21 @@ const Hub = {
   version: VERSION,
   themes,
   connection,
+  appearance,
+  homeLayout,
+  workbench,
   homeWidgets,
+  settingsSections: [],
+  registerSettingsSection(sec) {
+    if (!sec || !sec.id || !sec.label || typeof sec.render !== 'function') {
+      throw new Error('Settings section needs { id, label, render(el, ctx) }');
+    }
+    const idx = this.settingsSections.findIndex(x => x.id === sec.id);
+    const entry = { order: 50, icon: 'sliders', ...sec };
+    if (idx >= 0) this.settingsSections[idx] = entry;
+    else this.settingsSections.push(entry);
+    this.settingsSections.sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+  },
   has(id) {
     return !!this.byId[id];
   },
@@ -63,7 +80,10 @@ const Hub = {
       );
     }
     if (typeof t.palette === 'function') this.paletteSources.push(t.palette);
-    if (t.homeWidget) registerHomeWidget({ id: t.id, ...t.homeWidget });
+    if (t.homeWidget) registerHomeWidget({ id: t.id, toolId: t.id, ...t.homeWidget });
+    if (Array.isArray(t.homeWidgets)) {
+      t.homeWidgets.forEach(w => registerHomeWidget({ toolId: t.id, ...w }));
+    }
   },
   go,
   send,
@@ -116,7 +136,12 @@ function openTool(id, arg) {
     cleanup = null;
   }
   Hub.keyHandler = null;
+  const prev = current;
+  workbench.ensureNoCollision(t.id, prev, Hub);
   current = t.id;
+  document.documentElement.dataset.activeTool = t.id;
+  document.documentElement.dataset.activeKit = t.kit || '';
+  workbench.openTab(t.id, Hub);
   $('#tb-title').textContent = t.name;
   $('#tb-sub').textContent = t.desc || '';
   const actions = $('#tb-actions');
@@ -162,6 +187,8 @@ function openTool(id, arg) {
   });
   document.title = (t.id === 'home' ? '' : t.name + ' · ') + brandName();
   store.set('last', t.id);
+  workbench.renderTabBar(t.id, Hub);
+  if (workbench.splitId(Hub)) workbench.mountSplit(t.id, Hub);
 }
 function parseHash() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
@@ -256,6 +283,8 @@ Hub.exportProfile = () =>
       exportedAt: new Date().toISOString(),
       theme: themes.activePref(),
       themePair: { dark: themes.preferredFor('dark').id, light: themes.preferredFor('light').id },
+      appearance: appearance.get(),
+      homeLayout: homeLayout.get(),
       customThemes: store.get('custom-themes', []),
       customPresets: store.get('custom-presets', []),
       pins: pins(),
@@ -308,6 +337,8 @@ Hub.importProfile = raw => {
       obj.navCollapsed.filter(g => typeof g === 'string'),
     );
   if (typeof obj.theme === 'string') themes.apply(obj.theme, true);
+  if (obj.appearance && typeof obj.appearance === 'object') appearance.set(obj.appearance, true);
+  if (obj.homeLayout && typeof obj.homeLayout === 'object') homeLayout.set(obj.homeLayout);
   refreshNav();
   if (current === 'home') Hub.reload();
 };
@@ -462,6 +493,50 @@ function openPalette() {
       : []),
     {
       section: 'Actions',
+      label: appearance.get().sidebar === 'collapsed' ? 'Expand sidebar' : 'Collapse sidebar',
+      icon: 'panel-left',
+      kw: 'sidebar rail collapse expand nav',
+      run: () => appearance.toggleSidebar(),
+    },
+    {
+      section: 'Actions',
+      label: workbench.splitId(Hub) ? 'Close split pane' : 'Open split pane',
+      icon: 'columns',
+      kw: 'split pane side by side workbench dual',
+      run: () => {
+        if (workbench.splitId(Hub)) workbench.closeSplit(current, Hub);
+        else workbench.openSplit(null, current, Hub);
+      },
+    },
+    ...(workbench.splitId(Hub)
+      ? [
+          {
+            section: 'Actions',
+            label: 'Swap split panes',
+            icon: 'swap',
+            kw: 'swap split panes left right',
+            run: () => workbench.swapPanes(current, Hub),
+          },
+        ]
+      : []),
+    ...appearance.listShells().map(s => ({
+      section: 'Layout & Skins',
+      label: `Shell: ${s.name}`,
+      hint: s.desc,
+      icon: 'layout',
+      kw: `shell layout ${s.id} ${s.name}`,
+      run: () => appearance.setShell(s.id),
+    })),
+    ...appearance.listSkins().map(s => ({
+      section: 'Layout & Skins',
+      label: `Skin: ${s.name}`,
+      hint: s.desc,
+      icon: 'palette',
+      kw: `skin theme ${s.id} ${s.name}`,
+      run: () => appearance.setSkin(s.id),
+    })),
+    {
+      section: 'Actions',
       label: 'Keyboard shortcuts',
       icon: 'keyboard',
       kw: 'help keys shortcuts hotkeys',
@@ -609,17 +684,16 @@ function showKeys() {
   const m = modal({ cls: 'keys-dlg data-dlg', label: 'Keyboard shortcuts' }),
     mod = isMac ? '⌘' : 'Ctrl';
   const rows = [
-    [mod + ' K', 'Jump to a tool, action or ticket. Paste text into it to find the tool that reads it.'],
-    [
-      mod + ' V',
-      'Paste anywhere outside a text box: DevHub works out what it is (JWT, stack trace, curl, cron, UUID…) and offers the right tool',
-    ],
+    [mod + ' K', 'Command palette (jump, run action, or paste data)'],
+    [mod + ' V', 'Paste anywhere to auto-detect and open the right tool'],
+    ['[', 'Collapse or expand sidebar'],
+    ['Alt S', 'Toggle split pane'],
     ['G  H', 'Go home'],
-    ['P', 'Pin or unpin the current tool'],
-    ['?', 'This help'],
-    ['Esc', 'Close a dialog'],
-    [mod + ' Enter', 'Run / format in most tools'],
-    ['N', 'New ticket (Tasks) or new snippet (Snippets)'],
+    ['P', 'Pin or unpin current tool'],
+    ['?', 'Keyboard shortcuts'],
+    ['Esc', 'Close dialog'],
+    [mod + ' Enter', 'Run or format in tools'],
+    ['N', 'New ticket (Tasks) or snippet (Snippets)'],
   ];
   m.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>Keyboard shortcuts</b><div class="spacer"></div><button class="btn ghost sm icon" data-close title="Close" aria-label="Close">${icon('x')}</button></div>
     <div class="kv" style="grid-template-columns:90px 1fr;gap:10px 14px">${rows.map(([k, v]) => `<div><span class="kbd">${esc(k)}</span></div><div>${esc(v)}</div>`).join('')}</div></div>`;
@@ -628,6 +702,14 @@ Hub.showKeys = showKeys;
 
 /* ---- global keys ---- */
 document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.altKey && e.key.toLowerCase() === 'r') {
+    e.preventDefault();
+    setSafeStyleMode(true);
+    appearance.updateDraft('customCss', '', { recordUndo: false });
+    appearance.apply();
+    toast('Safe style mode restored');
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     openPalette();
@@ -638,12 +720,30 @@ document.addEventListener('keydown', e => {
     modalStack[modalStack.length - 1].close();
     return;
   }
-  if (modalStack.length || isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (modalStack.length || isTyping(e.target)) return;
+  if (e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      if (workbench.splitId(Hub)) workbench.closeSplit(current, Hub);
+      else workbench.openSplit(null, current, Hub);
+      return;
+    }
+    if (e.key.toLowerCase() === 'w' && current && current !== 'home') {
+      e.preventDefault();
+      const next = workbench.closeTab(current, current, Hub);
+      go(next);
+      return;
+    }
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (Hub.keyHandler) {
     Hub.keyHandler(e);
     if (e.defaultPrevented) return;
   }
-  if (e.key === '?') {
+  if (e.key === '[') {
+    e.preventDefault();
+    appearance.toggleSidebar();
+  } else if (e.key === '?') {
     e.preventDefault();
     showKeys();
   } else if (e.key === 'p' || e.key === 'P') {
@@ -686,6 +786,28 @@ Hub.boot = function () {
   const brand = $('.brand span');
   if (brand) brand.textContent = brandName();
   themes.init((BUILD && BUILD.defaultTheme) || 'system');
+  appearance.init();
+  const syncSidebarBtn = app => {
+    const curApp = app || appearance.get();
+    const sbBtn = $('#sidebar-toggle');
+    if (sbBtn) {
+      const isCol = curApp.sidebar === 'collapsed';
+      sbBtn.setAttribute('aria-pressed', String(isCol));
+      sbBtn.title = isCol ? 'Expand sidebar ([)' : 'Collapse sidebar ([)';
+      sbBtn.setAttribute('aria-label', sbBtn.title);
+    }
+    if (current) workbench.renderTabBar(current, Hub);
+  };
+  syncSidebarBtn();
+  appearance.onChange(syncSidebarBtn);
+  const sbBtn = $('#sidebar-toggle');
+  if (sbBtn) sbBtn.addEventListener('click', () => appearance.toggleSidebar());
+  workbench.initResizer();
+  $('#tb-split-btn')?.addEventListener('click', () => {
+    if (workbench.splitId(Hub)) workbench.closeSplit(current, Hub);
+    else workbench.openSplit(null, current, Hub);
+  });
+  $('#tb-shell-btn')?.addEventListener('click', () => appearance.cycleShell());
   connection.init();
   paintConnectionBadge();
   connection.onChange(paintConnectionBadge);

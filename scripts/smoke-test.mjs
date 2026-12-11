@@ -645,10 +645,11 @@ await page.click('#cu-sel-hide');
 (await page.locator('.nav-item[data-id="regex"]').count()) === 0
   ? ok('bulk hides selected tools')
   : fail('bulk hide left tool in sidebar');
-await page.click('#cu-tl-all');
+await page.click('#cu-sel-all');
+await page.click('#cu-sel-show');
 (await page.locator('.nav-item[data-id="regex"]').count()) === 1
-  ? ok('show all restores bulk-hidden tools')
-  : fail('show all did not restore tool');
+  ? ok('select all + show restores bulk-hidden tools')
+  : fail('select all + show did not restore tool');
 await page.fill('#cu-tl-q', '');
 const [pfDl] = await Promise.all([page.waitForEvent('download'), page.click('#cu-pf-exp')]);
 const [cfgDl] = await Promise.all([page.waitForEvent('download'), page.click('#cu-cfg-exp')]);

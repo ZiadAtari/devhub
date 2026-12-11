@@ -172,7 +172,7 @@ export const connection = {
     }
     emit();
     if (announce) {
-      toast(nowOffline ? 'Offline mode on — outbound network calls blocked' : 'Online mode on — cloud sync enabled');
+      toast(nowOffline ? 'Offline mode on — outbound network calls blocked' : 'Online mode on — cloud sync allowed');
     }
     return true;
   },

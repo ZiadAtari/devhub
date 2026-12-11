@@ -1,5 +1,5 @@
 /* =============================================================================
-   TASKS HOME DASHBOARD: stats, daily notes, standup generator, and Up Next.
+   TASKS HOME SLOTS: independent, composable Daily Notes, Standup, and Up Next.
    Loaded only when `tasks` is included in the build.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
@@ -11,6 +11,7 @@ import { buildStandup, previousWorkday } from './standup.js';
 import { notes, dayStr, shiftDay, dayDate } from './notes.js';
 
 const fmtDue = due => new Date(due + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const NOTES_EVENT = 'devhub:notes-updated';
 
 const WEEKS = {
   'mon-fri': { label: 'Mon–Fri', days: [1, 2, 3, 4, 5] },
@@ -29,74 +30,53 @@ function defaultWeek() {
   return 'mon-fri';
 }
 
-export const tasksHomeWidget = {
+export const tasksNotesWidget = {
+  id: 'tasks-notes',
   order: 10,
+  title: 'Daily Notes',
+  desc: 'Per-day scratchpad & ticket links',
+  defaultSpan: 'wide',
   onArg(arg) {
     if (arg === 'notes') document.querySelector('#hn-ed .rx-ed')?.focus();
   },
-  render(box, { arg, go, esc, icon }) {
+  render(box, { arg, go }) {
     const { $ } = DevHub;
-    const s = DB.stats();
-    const today = DevHub.todayStr();
-    const next = DB.all()
-      .filter(t => !t.archived && t.status !== 'done' && t.status !== 'backlog')
-      .sort((a, b) => DB.urgency(a) - DB.urgency(b))
-      .slice(0, 7);
-
-    box.innerHTML = `<div class="stats">
-        <div class="stat acc" data-go="tasks"><div class="k">In progress</div><div class="n">${s.doing}</div></div>
-        <div class="stat warn" data-go="tasks"><div class="k">Due today</div><div class="n">${s.today}</div></div>
-        <div class="stat ${s.overdue ? 'err' : ''}" data-go="tasks"><div class="k">Overdue</div><div class="n">${s.overdue}</div></div>
-        <div class="stat" data-go="tasks"><div class="k">Open tickets</div><div class="n">${s.open}</div></div>
+    box.innerHTML = `<div class="hn" id="hn">
+      <div class="hm-slot-head">
+        <i class="hm-slot-notch" aria-hidden="true"></i>
+        <span class="hm-slot-title">Notes</span>
+        <span class="hm-slot-meta" id="hn-day"></span>
+        <div class="spacer"></div>
+        <button type="button" class="btn sm icon ghost" id="hn-prev" title="Previous day" aria-label="Previous day">‹</button>
+        <button type="button" class="btn sm ghost" id="hn-today">Today</button>
+        <button type="button" class="btn sm icon ghost" id="hn-next" title="Next day" aria-label="Next day">›</button>
       </div>
-      <div class="today">
-        <section class="panel hn" id="hn">
-          <div class="hn-h"><b>Notes</b><span class="muted" id="hn-day"></span><div class="spacer"></div>
-            <button class="btn sm icon" id="hn-prev" title="Previous day">‹</button><button class="btn sm" id="hn-today">Today</button><button class="btn sm icon" id="hn-next" title="Next day">›</button></div>
-          <div id="hn-ed"></div>
-        </section>
-        <section class="panel su" id="su">
-          <div class="hn-h"><b>Standup</b><span class="muted" id="su-since"></span><div class="spacer"></div>
-            <select class="input sm" id="su-week" title="Your work week, for &quot;since the last working day&quot;">${Object.entries(
-              WEEKS,
-            )
-              .map(([k, w]) => `<option value="${k}">${esc(w.label)}</option>`)
-              .join('')}</select></div>
-          <div class="su-out md" id="su-out"></div>
-          <div class="su-foot"><label class="check"><input type="checkbox" id="su-notes"> Add today's notes</label><div class="spacer"></div>
-            <button class="btn sm primary" data-su="slack">${icon('copy', 13)} Slack</button><button class="btn sm" data-su="jira">Jira</button><button class="btn sm" data-su="md">Markdown</button></div>
-        </section>
+      <div class="hm-slot-body">
+        <div id="hn-ed"></div>
       </div>
-      <div class="h2">Up next</div>
-      <div class="next">${
-        next.length
-          ? next
-              .map(
-                t =>
-                  `<div class="next-item pr-${t.priority}" data-t="${esc(t.id)}"><span class="pdot"></span><span class="tid">${esc(t.id)}</span><span class="t">${esc(t.title || 'Untitled')}</span>${t.due ? `<span class="due ${t.due < today ? 'over' : t.due === today ? 'today' : ''}">${icon('cal', 12)} ${esc(fmtDue(t.due))}</span>` : ''}<span class="chip">${esc(statusName(t.status))}</span></div>`,
-              )
-              .join('')
-          : `<div class="next-item" data-go="tasks"><span class="muted">Nothing queued. Open Tasks and press <span class="kbd">N</span> to add a ticket.</span></div>`
-      }</div>`;
+    </div>`;
 
-    /* ---- daily notes ---- */
     let day = dayStr(new Date());
     const ed = createEditor(
       $('#hn-ed', box),
       editorOpts({
         value: notes.get(day),
-        placeholder: 'Notes for today: what you are doing, links, commands, a checklist…  Type # to link a ticket.',
-        minHeight: 150,
+        placeholder: 'Notes, links, checklists… (# to link a ticket)',
+        minHeight: 156,
         onChange: v => {
           notes.set(day, v);
-          standup();
+          window.dispatchEvent(new CustomEvent(NOTES_EVENT));
         },
         onRef: id => go('tasks', id),
       }),
     );
+
     const showDay = d => {
       const v = ed.value;
-      if (v !== notes.get(day)) notes.set(day, v);
+      if (v !== notes.get(day)) {
+        notes.set(day, v);
+        window.dispatchEvent(new CustomEvent(NOTES_EVENT));
+      }
       day = d;
       ed.set(notes.get(day));
       const t = dayStr(new Date());
@@ -112,19 +92,63 @@ export const tasksHomeWidget = {
       $('#hn-today', box).disabled = day === t;
       $('#hn-next', box).disabled = day >= t;
     };
+
     $('#hn-prev', box).onclick = () => showDay(shiftDay(day, -1));
     $('#hn-next', box).onclick = () => showDay(shiftDay(day, 1));
     $('#hn-today', box).onclick = () => showDay(dayStr(new Date()));
     showDay(day);
+
     const offNotes = notes.on(({ external }) => {
       if (external && !ed.input.contains(document.activeElement)) ed.set(notes.get(day));
     });
 
-    /* ---- standup ---- */
+    if (arg === 'notes') setTimeout(() => ed.focus(), 0);
+
+    return () => {
+      const v = ed.value;
+      if (v !== notes.get(day)) notes.set(day, v);
+      offNotes();
+    };
+  },
+};
+
+export const tasksStandupWidget = {
+  id: 'tasks-standup',
+  order: 14,
+  title: 'Standup',
+  desc: 'Auto-built status for Slack, Jira & MD',
+  defaultSpan: 'narrow',
+  render(box, { esc, icon }) {
+    const { $ } = DevHub;
+    box.innerHTML = `<div class="su" id="su">
+      <div class="hm-slot-head">
+        <i class="hm-slot-notch" aria-hidden="true"></i>
+        <span class="hm-slot-title">Standup</span>
+        <span class="hm-slot-meta" id="su-since"></span>
+        <div class="spacer"></div>
+        <select class="input sm hm-slot-sel" id="su-week" aria-label="Work week" title="Work week for standup range">${Object.entries(
+          WEEKS,
+        )
+          .map(([k, w]) => `<option value="${k}">${esc(w.label)}</option>`)
+          .join('')}</select>
+      </div>
+      <div class="hm-slot-body su-body">
+        <div class="su-out md" id="su-out"></div>
+        <div class="su-foot">
+          <label class="check"><input type="checkbox" id="su-notes"><span>Include notes</span></label>
+          <div class="spacer"></div>
+          <button type="button" class="btn sm primary" data-su="slack">${icon('copy', 13)} Slack</button>
+          <button type="button" class="btn sm" data-su="jira">Jira</button>
+          <button type="button" class="btn sm" data-su="md">MD</button>
+        </div>
+      </div>
+    </div>`;
+
     let week = DevHub.store.get('standup-week', defaultWeek());
     $('#su-week', box).value = week;
     $('#su-notes', box).checked = !!DevHub.store.get('standup-notes', false);
     let su = '';
+
     function standup() {
       const now = new Date(),
         since = previousWorkday(now, WEEKS[week].days);
@@ -142,6 +166,7 @@ export const tasksHomeWidget = {
       $('#su-since', box).textContent = 'since ' + label;
       $('#su-out', box).innerHTML = renderMarkup(su, { refs: id => DB.ref(id) });
     }
+
     standup();
     $('#su-week', box).onchange = e => {
       week = e.target.value;
@@ -158,13 +183,87 @@ export const tasksHomeWidget = {
       const f = b.dataset.su;
       DevHub.copy(f === 'slack' ? toSlack(su) : f === 'jira' ? toJira(su) : toMarkdown(su), 'Standup');
     });
-    if (arg === 'notes') setTimeout(() => ed.focus(), 0);
+
+    const onNotesEvt = () => standup();
+    window.addEventListener(NOTES_EVENT, onNotesEvt);
+    const offNotes = notes.on(() => standup());
+    const onDb = () => standup();
+    DB.listeners.add(onDb);
 
     return () => {
-      const v = ed.value;
-      if (v !== notes.get(day)) notes.set(day, v);
+      window.removeEventListener(NOTES_EVENT, onNotesEvt);
       offNotes();
+      DB.listeners.delete(onDb);
     };
+  },
+};
+
+export const tasksQueueWidget = {
+  id: 'tasks-queue',
+  order: 12,
+  title: 'Up Next',
+  desc: 'Active ticket queue & counters',
+  defaultSpan: 'mid',
+  render(box, { esc, icon }) {
+    const paint = () => {
+      const s = DB.stats();
+      const today = DevHub.todayStr();
+      const next = DB.all()
+        .filter(t => !t.archived && t.status !== 'done' && t.status !== 'backlog')
+        .sort((a, b) => DB.urgency(a) - DB.urgency(b))
+        .slice(0, 7);
+
+      box.innerHTML = `<div class="upnext">
+        <div class="hm-slot-head">
+          <i class="hm-slot-notch" aria-hidden="true"></i>
+          <span class="hm-slot-title">Up Next</span>
+          <span class="hm-slot-meta">${next.length}</span>
+          <div class="spacer"></div>
+          <button type="button" class="btn sm ghost" data-go="tasks">Board</button>
+        </div>
+        <div class="stats" data-go="tasks">
+          <div class="stat acc"><span class="k"><i class="sdot"></i>Doing</span><span class="n">${s.doing}</span></div>
+          <div class="stat warn"><span class="k"><i class="sdot"></i>Today</span><span class="n">${s.today}</span></div>
+          <div class="stat ${s.overdue ? 'err' : ''}"><span class="k"><i class="sdot"></i>Late</span><span class="n">${s.overdue}</span></div>
+          <div class="stat"><span class="k"><i class="sdot"></i>Open</span><span class="n">${s.open}</span></div>
+        </div>
+        <div class="next">${
+          next.length
+            ? next
+                .map(
+                  t =>
+                    `<div class="next-item pr-${t.priority}" data-t="${esc(t.id)}"><span class="pdot"></span><span class="tid">${esc(t.id)}</span><span class="t">${esc(t.title || 'Untitled')}</span>${t.due ? `<span class="due ${t.due < today ? 'over' : t.due === today ? 'today' : ''}">${icon('cal', 12)} ${esc(fmtDue(t.due))}</span>` : ''}<span class="chip">${esc(statusName(t.status))}</span></div>`,
+                )
+                .join('')
+            : `<div class="next-item" data-go="tasks"><span class="muted">No active tickets. Open Board and press <span class="kbd">N</span>.</span></div>`
+        }</div>
+      </div>`;
+    };
+
+    paint();
+    DB.listeners.add(paint);
+    return () => DB.listeners.delete(paint);
+  },
+};
+
+export const tasksHomeWidgets = [tasksNotesWidget, tasksStandupWidget, tasksQueueWidget];
+
+export const tasksHomeWidget = {
+  id: 'tasks',
+  order: 10,
+  title: 'Workspace & Tasks',
+  desc: 'Daily notes, standup & up next',
+  onArg(arg) {
+    tasksNotesWidget.onArg(arg);
+  },
+  render(box, ctx) {
+    box.innerHTML = '';
+    const cleanups = tasksHomeWidgets.map(w => {
+      const slot = document.createElement('div');
+      box.appendChild(slot);
+      return w.render(slot, ctx);
+    });
+    return () => cleanups.forEach(fn => typeof fn === 'function' && fn());
   },
 };
 

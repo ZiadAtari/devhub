@@ -21,6 +21,30 @@
         <div class="brand">
           <div class="logo">&lt;/&gt;</div>
           <span>DevHub</span>
+          <div class="spacer"></div>
+          <button
+            type="button"
+            class="btn ghost sm icon sidebar-toggle"
+            id="sidebar-toggle"
+            title="Collapse sidebar ([)"
+            aria-label="Collapse sidebar"
+            aria-pressed="false"
+          >
+            <svg
+              class="ic"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M9 4v16" />
+            </svg>
+          </button>
         </div>
         <button class="jump" id="jump" title="Jump to a tool (Ctrl K)" aria-label="Jump to a tool">
           <svg
@@ -35,72 +59,126 @@
           >
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.5-3.5" /></svg
-          ><span>Jump to…</span><span class="kbd" id="jump-kbd">Ctrl K</span>
+          ><span>Search or paste…</span><span class="kbd" id="jump-kbd">Ctrl K</span>
         </button>
         <nav id="nav"></nav>
-        <div class="sidebar-foot">
-          <button
-            type="button"
-            class="offline"
-            id="conn-badge"
-            aria-pressed="false"
-            title="Offline mode is ON — outbound network calls are blocked. Click to switch Online."
-          >
-            <svg
-              class="ic"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
+        <div class="sidebar-dock">
+          <div class="sidebar-foot">
+            <button
+              type="button"
+              class="offline"
+              id="conn-badge"
+              aria-pressed="false"
+              title="Offline mode is ON — outbound network calls are blocked. Click to switch Online."
             >
-              <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" />
-              <path d="m9 12 2 2 4-4" /></svg
-            ><span>Offline · private</span>
-          </button>
-          <div class="spacer"></div>
-          <button
-            class="btn ghost sm icon"
-            id="customize"
-            title="Customize themes, tools &amp; sync"
-            aria-label="Customize DevHub"
-          >
-            <svg
-              class="ic"
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
+              <svg
+                class="ic"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" />
+                <path d="m9 12 2 2 4-4" /></svg
+              ><span>Offline · private</span>
+            </button>
+            <div id="storage-status"></div>
+          </div>
+          <div class="sidebar-foot2">
+            <button
+              class="btn ghost sm"
+              id="customize"
+              title="Customize appearance, tools &amp; sync"
+              aria-label="Customize DevHub"
             >
-              <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
-              <circle cx="16" cy="6" r="2" />
-              <circle cx="10" cy="12" r="2" />
-              <circle cx="18" cy="18" r="2" />
-            </svg>
-          </button>
-          <button class="btn ghost sm icon" id="theme" title="Toggle light/dark"></button>
-        </div>
-        <div class="sidebar-foot2">
-          <div id="storage-status"></div>
-          <div class="spacer"></div>
-          <button id="version" data-storage="about" title="Data &amp; about"></button>
+              <svg
+                class="ic"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+                <circle cx="16" cy="6" r="2" />
+                <circle cx="10" cy="12" r="2" />
+                <circle cx="18" cy="18" r="2" /></svg
+              ><span class="cust-lbl">Customize</span>
+            </button>
+            <div class="spacer"></div>
+            <button class="btn ghost sm icon" id="theme" title="Toggle light/dark"></button>
+            <button id="version" data-storage="about" title="Data &amp; about"></button>
+          </div>
         </div>
       </aside>
       <main>
+        <div id="tabbar" role="tablist" aria-label="Open tools"></div>
         <header class="topbar">
           <h1 id="tb-title"></h1>
           <button class="btn ghost sm icon tb-pin" id="tb-pin" hidden></button>
           <div class="sub" id="tb-sub"></div>
           <div class="actions" id="tb-actions"></div>
+          <div class="tb-shell-tools">
+            <button type="button" class="btn ghost sm icon" id="tb-split-btn" title="Toggle split pane (Alt+S)">
+              <svg
+                class="ic"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M12 4v16" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="btn ghost sm icon"
+              id="tb-shell-btn"
+              title="Switch between Workbench &amp; Side Dock"
+            >
+              <svg
+                class="ic"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M3 10h18M10 10v10" />
+              </svg>
+            </button>
+          </div>
         </header>
-        <section id="view"></section>
+        <div id="workbench">
+          <section id="view"></section>
+          <div
+            id="split-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize split panes"
+            hidden
+          ></div>
+          <div id="split-pane" hidden>
+            <div class="split-head" id="split-head"></div>
+            <section id="view-split"></section>
+          </div>
+        </div>
       </main>
     </div>
     <div id="toasts" role="status" aria-live="polite"></div>

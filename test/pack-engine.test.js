@@ -1,0 +1,247 @@
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  auditPaletteContrast,
+  contrastRatio,
+  deriveTokensFromSeed,
+  ensureContrast,
+  extractSeedsFromRgbSamples,
+  hexToOklch,
+  oklchToHex,
+} from '../src/core/color-engine.js';
+import { sanitizeCustomCss, validateFontEntry, validatePack } from '../src/core/theme-schema.js';
+import {
+  buildTextureCss,
+  isCustomCssConsented,
+  resolvePackChain,
+  setCustomCssConsent,
+  setSafeStyleMode,
+} from '../src/core/pack-engine.js';
+import { themes } from '../src/core/themes.js';
+import { appearance } from '../src/core/appearance.js';
+import { closeStyleStudio, isStyleStudioOpen, openStyleStudio } from '../src/core/style-studio.js';
+
+const loadThemeJson = name => JSON.parse(readFileSync(resolve(process.cwd(), 'src/themes', name + '.json'), 'utf8'));
+
+describe('Style Packs v2, OKLCH color engine & Live Style Studio', () => {
+  beforeAll(() => {
+    for (const id of ['dark', 'light', 'nord', 'braun-dark', 'braun-light', 'crt-phosphor', 'swiss-editorial']) {
+      themes.register(loadThemeJson(id));
+    }
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+    closeStyleStudio();
+    setSafeStyleMode(false);
+    document.body.innerHTML =
+      '<div id="app"><aside id="sidebar"><div class="brand"><div class="logo">&lt;/&gt;</div></div></aside><nav id="nav"></nav><button id="theme"></button><div id="view"></div></div><div id="toasts"></div>';
+    document.documentElement.removeAttribute('style');
+    themes.init('dark');
+    appearance.reset(false);
+  });
+
+  it('converts hex <-> OKLCH accurately and lifts contrast to WCAG AA', () => {
+    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 1);
+
+    for (const hex of ['#c6370b', '#3ae68c', '#2b608c', '#e9e3d5']) {
+      const ok = hexToOklch(hex);
+      const back = oklchToHex(ok.L, ok.C, ok.H);
+      expect(back).toBe(hex);
+    }
+
+    const lifted = ensureContrast('#777777', '#555555', 4.5);
+    expect(contrastRatio(lifted, '#555555')).toBeGreaterThanOrEqual(4.5);
+
+    const lightDerived = deriveTokensFromSeed(
+      { canvas: '#ece6d8', rail: '#e2dcd0', panel: '#faf7f0', accent: '#1d7a46' },
+      'light',
+    );
+    const auditLight = auditPaletteContrast(lightDerived);
+    expect(auditLight.every(x => x.ok)).toBe(true);
+
+    const darkDerived = deriveTokensFromSeed({ canvas: '#14171c', accent: '#ff7043' }, 'dark');
+    const auditDark = auditPaletteContrast(darkDerived);
+    expect(auditDark.every(x => x.ok)).toBe(true);
+
+    const photo = extractSeedsFromRgbSamples([
+      [230, 224, 210],
+      [28, 27, 24],
+      [204, 48, 22],
+      [35, 95, 145],
+    ]);
+    expect(photo.light.canvas).toMatch(/^#[0-9a-f]{6}$/);
+    expect(photo.dark.accent).toMatch(/^#[0-9a-f]{6}$/);
+    expect(photo.swatches.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('validates Schema v2 packs, sanitizes custom CSS, and verifies WOFF2 font headers', () => {
+    const cssRes = sanitizeCustomCss(
+      `@import url("https://evil.com"); .panel { color: red; background: url(https://x); } <script>alert(1)</script>`,
+    );
+    expect(cssRes.ok).toBe(true);
+    expect(cssRes.css).not.toContain('@import');
+    expect(cssRes.css).not.toContain('url(');
+    expect(cssRes.css).not.toContain('<script>');
+    expect(cssRes.warnings.length).toBeGreaterThanOrEqual(3);
+
+    const validWoff2 = 'data:font/woff2;base64,d09GMgABAAAAAA==';
+    expect(validateFontEntry({ role: 'mono', family: 'Test Mono', dataUri: validWoff2 }).ok).toBe(true);
+    expect(validateFontEntry({ role: 'mono', family: 'Bad', dataUri: 'data:font/woff2;base64,AAAA' }).ok).toBe(false);
+    expect(validateFontEntry({ role: 'invalid', family: 'Test', dataUri: validWoff2 }).ok).toBe(false);
+
+    const v2 = validatePack({
+      schemaVersion: 2,
+      id: 'dual-sample',
+      name: 'Dual Sample',
+      schemes: {
+        light: { seed: { canvas: '#f4f1ea', accent: '#c44114' } },
+        dark: { seed: { canvas: '#141517', accent: '#ff6b35' } },
+      },
+      materials: { enclosure: 'beveled', controls: 'keycap', depth: 2 },
+      textures: [{ zone: 'rail-top', pattern: 'speaker-grille', pitch: 6, opacity: 0.9 }],
+      typography: { labelStyle: 'mono-stencil', baseSize: 24 },
+      chrome: { sidebarPosition: 'right', sidebarWidth: 999 },
+    });
+    expect(v2.ok).toBe(true);
+    expect(v2.pack.colorScheme).toBe('dual');
+    expect(v2.pack.materials.depth).toBe(1);
+    expect(v2.pack.textures[0].opacity).toBe(0.45);
+    expect(v2.pack.typography.baseSize).toBe(17);
+    expect(v2.pack.chrome.sidebarWidth).toBe(320);
+
+    expect(
+      validatePack({
+        schemaVersion: 2,
+        id: 'bad-mat',
+        name: 'Bad Mat',
+        schemes: { dark: { seed: { canvas: '#111111', accent: '#ffffff' } } },
+        materials: { enclosure: 'invalid-enclosure' },
+      }).ok,
+    ).toBe(false);
+  });
+
+  it('resolves pack inheritance with cycle protection, builds pure-CSS textures, and gates custom CSS', () => {
+    const base = loadThemeJson('braun-light');
+    const child = {
+      schemaVersion: 2,
+      id: 'braun-green',
+      name: 'Braun Green',
+      extends: 'braun-light',
+      schemes: { light: { seed: { canvas: '#e9e3d5', accent: '#1d7a46' } } },
+    };
+    const lookup = id => (id === 'braun-light' ? base : id === 'braun-green' ? child : null);
+    const resolved = resolvePackChain(child, lookup);
+    expect(resolved.materials.enclosure).toBe('beveled');
+    expect(resolved.textures[0].pattern).toBe('speaker-grille');
+
+    // Self/mutual cycle terminates cleanly
+    const cycA = { id: 'cyc-a', extends: 'cyc-b', materials: { enclosure: 'wireframe' } };
+    const cycB = { id: 'cyc-b', extends: 'cyc-a', materials: { controls: 'outlined' } };
+    const cycRes = resolvePackChain(cycA, id => (id === 'cyc-a' ? cycA : cycB));
+    expect(cycRes.materials.enclosure).toBe('wireframe');
+    expect(cycRes.materials.controls).toBe('outlined');
+
+    const texCss = buildTextureCss([
+      { zone: 'rail-top', pattern: 'speaker-grille', pitch: 6, opacity: 0.22, height: 12 },
+      { zone: 'canvas', pattern: 'scanlines', pitch: 4, opacity: 0.08 },
+    ]);
+    expect(texCss).toContain('radial-gradient');
+    expect(texCss).toContain('repeating-linear-gradient');
+    expect(texCss).not.toContain('url(');
+
+    // Custom CSS on imported pack is blocked until consented, and Safe Mode disables it
+    const packJson = JSON.stringify({
+      schemaVersion: 2,
+      id: 'custom-css-pack',
+      name: 'Custom CSS Pack',
+      schemes: { dark: { seed: { canvas: '#121316', accent: '#60a5fa' } } },
+      customCss: '.panel { letter-spacing: 0.02em; }',
+    });
+    themes.importTheme(packJson, true);
+    expect(isCustomCssConsented('custom-css-pack')).toBe(false);
+    expect(document.getElementById('dh-pack-custom-css')).toBeNull();
+
+    setCustomCssConsent('custom-css-pack', true);
+    themes.repaint();
+    expect(document.getElementById('dh-pack-custom-css')?.textContent).toContain('@scope');
+
+    setSafeStyleMode(true);
+    themes.repaint();
+    expect(document.getElementById('dh-pack-custom-css')).toBeNull();
+  });
+
+  it('supports dual-scheme Light/Dark toggle, layer mixins, and paired export round-trip', () => {
+    const dualJson = JSON.stringify({
+      schemaVersion: 2,
+      id: 'dual-studio',
+      name: 'Dual Studio',
+      schemes: {
+        dark: { seed: { canvas: '#131518', accent: '#ff6b35' } },
+        light: { seed: { canvas: '#f2f0ea', accent: '#c84214' } },
+      },
+      materials: { enclosure: 'beveled', controls: 'keycap', iconButtons: 'circle' },
+    });
+    themes.importTheme(dualJson, true, { scheme: 'dark' });
+    expect(themes.activeId()).toBe('dual-studio');
+    expect(themes.activeScheme()).toBe('dark');
+    expect(document.documentElement.dataset.matEnclosure).toBe('beveled');
+
+    themes.toggleLightDark();
+    expect(themes.activeId()).toBe('dual-studio');
+    expect(themes.activeScheme()).toBe('light');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.documentElement.dataset.matControls).toBe('keycap');
+
+    // Mix CRT Phosphor materials + Swiss Broadsheet typography onto current palette
+    appearance.applyLayerMixin('materials', 'crt-phosphor');
+    expect(document.documentElement.dataset.matEnclosure).toBe('wireframe');
+    appearance.applyLayerMixin('typography', 'swiss-editorial');
+    expect(document.documentElement.dataset.typeBrand).toBe('uppercase');
+
+    // Export paired Braun pack merges braun-light + braun-dark into one dual pack
+    const pairedExport = themes.exportPack('braun-light', { paired: true });
+    const parsed = validatePack(pairedExport);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.pack.colorScheme).toBe('dual');
+    expect(parsed.pack.schemes.light).toBeTruthy();
+    expect(parsed.pack.schemes.dark).toBeTruthy();
+  });
+
+  it('drives live docked Style Studio with Undo/Redo, Before/After compare, and saving baked packs', () => {
+    const drawer = openStyleStudio('craft');
+    expect(isStyleStudioOpen()).toBe(true);
+    expect(document.documentElement.dataset.studioOpen).toBe('true');
+
+    // Click enclosure material chip "wireframe"
+    drawer.querySelector('[data-st-mat="enclosure"][data-val="wireframe"]').click();
+    expect(document.documentElement.dataset.matEnclosure).toBe('wireframe');
+    expect(appearance.canUndo()).toBe(true);
+
+    // Before/After compare temporarily shows baseline
+    drawer.querySelector('#st-compare').click();
+    expect(appearance.isComparing()).toBe(true);
+    expect(document.documentElement.dataset.matEnclosure).toBe('hairline');
+    drawer.querySelector('#st-compare').click();
+    expect(document.documentElement.dataset.matEnclosure).toBe('wireframe');
+
+    // Undo restores hairline, Redo brings wireframe back
+    drawer.querySelector('#st-undo').click();
+    expect(document.documentElement.dataset.matEnclosure).toBe('hairline');
+    drawer.querySelector('#st-redo').click();
+    expect(document.documentElement.dataset.matEnclosure).toBe('wireframe');
+
+    // Switch to Lab tab & save baked pack
+    drawer.querySelector('[data-st-tab="lab"]').click();
+    const nameIn = drawer.querySelector('#st-pack-name');
+    nameIn.value = 'Wireframe Studio';
+    drawer.querySelector('#st-save-pack').click();
+    expect(themes.activeId()).toBe('wireframe-studio');
+    expect(document.documentElement.dataset.matEnclosure).toBe('wireframe');
+
+    closeStyleStudio();
+    expect(isStyleStudioOpen()).toBe(false);
+    expect(document.documentElement.dataset.studioOpen).toBeUndefined();
+  });
+});

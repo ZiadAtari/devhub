@@ -10,7 +10,7 @@ import { openTicket, hooks, copyContext, editorOpts } from './ticket.js';
 import { taskCount } from '../../lib/markup.js';
 import { createEditor } from '../../lib/editor.js';
 import { modalStack } from '../../core/ui.js';
-import { tasksHomeWidget, tasksHomePalette } from './home-widget.js';
+import { tasksHomeWidgets, tasksHomePalette } from './home-widget.js';
 
 const { $, $$, esc, icon, store, data, dataFile, toast, modal, download, go, todayStr } = DevHub;
 const fmtDue = due => new Date(due + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -194,7 +194,7 @@ DevHub.register({
   kit: 'work',
   desc: 'Tickets, board and work log',
   keywords: 'tickets kanban todo board issues jira',
-  homeWidget: tasksHomeWidget,
+  homeWidgets: tasksHomeWidgets,
   palette: tasksHomePalette,
   onArg(arg) {
     handleArg(arg);

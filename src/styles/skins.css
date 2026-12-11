@@ -1,0 +1,240 @@
+/* =============================================================================
+   WORKBENCH & ADAPTIVE SHELLS (skins & materials live in materials.css)
+   ============================================================================= */
+
+/* ---------- workbench tab bar & split pane ---------- */
+#tabbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 38px;
+  padding: 4px 12px 0;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+  flex: none;
+}
+.wb-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wb-tabs::-webkit-scrollbar {
+  display: none;
+}
+.wb-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+  transition:
+    background 0.12s,
+    color 0.12s,
+    border-color 0.12s;
+}
+.wb-tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.wb-tab.on {
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 600;
+  border-color: var(--border);
+  border-top: 2px solid var(--accent);
+  margin-bottom: -1px;
+  padding-bottom: 1px;
+}
+.wb-tab.on .ic {
+  color: var(--accent);
+}
+.wb-tab-x {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  padding: 0;
+  margin-right: -3px;
+  opacity: 0;
+  transition:
+    opacity 0.1s,
+    background 0.1s,
+    color 0.1s;
+}
+.wb-tab:hover .wb-tab-x,
+.wb-tab.on .wb-tab-x {
+  opacity: 1;
+}
+.wb-tab-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.wb-add {
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  width: 24px;
+  height: 24px;
+  margin-bottom: 3px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  flex: none;
+}
+.wb-add:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.wb-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding-bottom: 4px;
+}
+.wb-tools .btn.on,
+.tb-shell-tools .btn.on {
+  color: var(--accent);
+  background: var(--accent-weak);
+}
+.wb-shell-btn {
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 8px;
+}
+
+#workbench {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+#workbench.is-split > #view {
+  flex: 0 0 var(--split-ratio, 50%);
+  min-width: 0;
+}
+#split-resizer {
+  width: 5px;
+  flex: none;
+  cursor: col-resize;
+  background: var(--border);
+  transition: background 0.12s;
+}
+#split-resizer:hover,
+#split-resizer.dragging {
+  background: var(--accent);
+}
+#split-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.split-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg2);
+  flex: none;
+}
+.split-ic {
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+}
+.split-pick {
+  height: 26px !important;
+  font-size: 12.5px !important;
+  max-width: 190px;
+}
+#view-split {
+  flex: 1;
+  overflow: auto;
+  padding: var(--view-pad-y) var(--view-pad-x) 40px;
+  min-height: 0;
+}
+
+/* ---------- 2 shell layouts (workbench vs side dock) ---------- */
+.tb-shell-tools {
+  display: none;
+}
+[data-shell='sidebar'] #tabbar {
+  display: none;
+}
+[data-shell='sidebar'] .tb-shell-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* ---------- skin fallback (declarative traits handled by materials.css) ---------- */
+[data-skin='minimal'] .panel,
+[data-skin='minimal'] .hm-slot-card,
+[data-skin='minimal'] .modal {
+  box-shadow: var(--panel-shadow);
+}
+
+/* ---------- live token editor ---------- */
+.tok-editor {
+  margin-top: 8px;
+  padding: 12px;
+  margin-bottom: 0;
+}
+.tok-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.tok-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.tok-row span {
+  color: var(--muted);
+  min-width: 56px;
+}
+.tok-row code {
+  font-size: 11px;
+  color: var(--faint);
+}
+.tok-swatch {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}

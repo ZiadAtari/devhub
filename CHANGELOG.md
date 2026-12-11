@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0
+
+Modular Track workbench, Style Packs v2 engine, and Live Docked Style Studio.
+
+- **Modular Track Workbench & Multi-Tab / Split-Pane Shell:** Redesigned Command Stage Home with 12-column Modular Track slots (`Notes`, `Up Next`, `Standup`), Quick Launch strip, compact Tool Index, Workbench multi-tab bar, and resizable side-by-side split pane (`Alt+S`).
+- **Style Packs v2 Engine & 12 Built-In Packs (6 Dark / 6 Light):** Portable dual-scheme Style Pack v2 schema with orthogonal parametric materials (enclosures, keycaps, icon buttons, recessed wells, tabs, borders, indicators, motion), pure-CSS zone textures, typography voices, chrome/sidebar positioning (`left`/`right`/`top`), per-kit dynamic accents, and pack inheritance (`extends`). Ships 12 built-in packs adding `Wild Braun Dark`, `Wild Braun Light`, `CRT Phosphor`, `Swiss Broadsheet`, `Polar Daylight`, and `Catppuccin Latte`.
+- **Live Docked Style Studio:** Non-blocking right-side Studio drawer with OKLCH seed-to-ramp auto-derivation, live WCAG 2.1 contrast audit & one-click `Auto-fix AA`, Layer Mixer, offline Photo → Pack palette extractor, self-contained WOFF2 font bundling (stored in IndexedDB & portable in exports), Undo/Redo, Before/After compare, Token Inspector, and opt-in sanitized Scoped Custom CSS with `Ctrl+Shift+Alt+R` / `?safe-style=1` Safe Mode recovery.
+- **Unified Customize Hub & Hardening:** Unified 4-section Settings modal (`Appearance`, `Tools`, `Workspace`, `Data & Sync`), preserved offline-first CSP invariants, and 185 Vitest unit tests.
+
 ## 0.9.2
 
 Modular platform revamp, runtime customization, and instant Offline/Online toggle.
