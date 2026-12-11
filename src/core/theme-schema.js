@@ -80,7 +80,7 @@ export const APPEARANCE_OPTIONS = {
   radius: ['sharp', 'rounded', 'soft'],
   sidebar: ['expanded', 'compact', 'collapsed'],
   fontScale: ['sm', 'md', 'lg'],
-  skin: ['minimal', 'glass', 'bento', 'braun'],
+  skin: ['minimal', 'glass', 'bento'],
   shell: ['workbench', 'sidebar'],
 };
 

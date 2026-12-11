@@ -98,6 +98,27 @@ export const workbench = {
     return list[idx] || list[idx - 1] || 'home';
   },
 
+  closeAllTabs(currentId, Hub) {
+    const prev = readTabs(Hub);
+    writeTabs([]);
+    if (readSplit(Hub)) this.closeSplit('home', Hub);
+    return { closed: prev, next: 'home' };
+  },
+
+  restoreTabs(list, Hub) {
+    const clean = [];
+    const seen = new Set();
+    for (const id of Array.isArray(list) ? list : []) {
+      if (typeof id === 'string' && !seen.has(id) && id !== 'home' && (!Hub || validTool(id, Hub))) {
+        seen.add(id);
+        clean.push(id);
+        if (clean.length >= MAX_TABS) break;
+      }
+    }
+    writeTabs(clean);
+    return clean;
+  },
+
   splitId(Hub) {
     return readSplit(Hub);
   },
@@ -256,6 +277,7 @@ export const workbench = {
         <button type="button" class="wb-add" id="wb-new-tab" title="Open tool (Ctrl+K)" aria-label="Open tool">${icon('plus', 14)}</button>
       </div>
       <div class="wb-tools">
+        ${tabs.length >= 2 ? `<button type="button" class="btn ghost sm wb-close-all" id="wb-close-all" title="Close all tabs (${tabs.length})">Close all</button>` : ''}
         <button type="button" class="btn ghost sm icon${splitOn ? ' on' : ''}" id="wb-split-btn" title="${splitOn ? 'Close split pane (Alt+S)' : 'Open split pane (Alt+S)'}" aria-pressed="${splitOn}">${icon('columns', 14)}</button>
         <button type="button" class="btn ghost sm wb-shell-btn" id="wb-shell-btn" title="Switch between Workbench &amp; Side Dock">${icon('layout', 13)}<span>${esc(shellObj.name)}</span></button>
         <button type="button" class="btn ghost sm icon" id="wb-studio-btn" title="Customize Appearance">${icon('palette', 14)}</button>
@@ -273,6 +295,23 @@ export const workbench = {
       const goBtn = e.target.closest('[data-wb-go]');
       if (goBtn) {
         Hub.go(goBtn.dataset.wbGo);
+        return;
+      }
+      if (e.target.closest('#wb-close-all')) {
+        const { closed } = this.closeAllTabs(primaryId, Hub);
+        if (!closed.length) return;
+        this.renderTabBar('home', Hub);
+        if (primaryId !== 'home') Hub.go('home');
+        Hub.toast(`Closed ${closed.length} tabs`, null, {
+          action: {
+            label: 'Undo',
+            run: () => {
+              this.restoreTabs(closed, Hub);
+              this.renderTabBar(primaryId || 'home', Hub);
+              if (primaryId && primaryId !== 'home') Hub.go(primaryId);
+            },
+          },
+        });
         return;
       }
       if (e.target.closest('#wb-new-tab')) return Hub.openPalette();

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.1
+
+Surface override unification, Layer Mixer persistence, hidden-tool-aware search, and Workbench tab closing improvements.
+
+- **Unified Surface Overrides:** Removed the redundant `Braun Retro` button from `Workspace Look → Surface`, added a `Pack` surface button when a Style Pack v2 pack defines custom materials, and made `Track`, `Modules`, and `Frosted` immediately override any active Style Pack v2 pack (with granular Style Studio edits materializing active surface overrides cleanly).
+- **Style Studio Layer Mixer Persistence:** Persisted Layer Mixer selections (`Palette`, `Materials`, `Typography`, `Chrome`) across re-renders and reloads, added an `Active pack (<name>)` reset option per layer, and cleared conflicting seed/token overrides when mixing palettes so the chosen pack takes effect immediately.
+- **Hidden-Tool-Aware Search & Command Palette:** Home Smart Input placeholders and the open-tasks pill now adapt to currently visible tools, and the Command Palette hides `"or find a ticket"` and tool-registered search sources for hidden tools.
+- **Workbench Tab Bar UX:** Standardized open tool tabs to uniform widths (`min-width: 96px`, `max-width: 144px`) so close buttons stay under the pointer during rapid clicking, and added a contextual `Close all` button (when 2+ tool tabs are open) with an `Undo` toast and a `"Close all tabs"` Command Palette action.
+
 ## 1.0.0
 
 Modular Track workbench, Style Packs v2 engine, and Live Docked Style Studio.

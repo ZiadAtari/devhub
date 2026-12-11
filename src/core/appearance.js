@@ -31,6 +31,8 @@ export const DEFAULT_APPEARANCE = {
 };
 
 const emptyDraft = () => ({
+  skinOverride: null,
+  mixins: { palette: '', materials: '', typography: '', chrome: '' },
   seeds: {},
   tokens: {},
   materials: null,
@@ -46,7 +48,6 @@ export const SKINS = [
   { id: 'minimal', name: 'Track', desc: 'Anodized hairlines & mounting ticks' },
   { id: 'bento', name: 'Modules', desc: 'Recessed modular trays' },
   { id: 'glass', name: 'Frosted', desc: 'Neutral matte acrylic' },
-  { id: 'braun', name: 'Braun Retro', desc: 'Tactile Dieter Rams hardware console' },
 ];
 
 export const SHELLS = [
@@ -88,11 +89,6 @@ const builtinStylePresets = [
     name: 'Crisp Studio',
     patch: { skin: 'minimal', density: 'compact', surface: 'bordered', radius: 'sharp', fontScale: 'sm' },
   },
-  {
-    id: 'braun',
-    name: 'Wild Braun',
-    patch: { skin: 'braun', density: 'comfortable', surface: 'clean', radius: 'sharp', fontScale: 'md' },
-  },
 ];
 
 const customStylePresets = [];
@@ -114,7 +110,7 @@ const clone = v => (v == null ? v : JSON.parse(JSON.stringify(v)));
 
 const sanitizeApp = raw => {
   const src = raw && typeof raw === 'object' ? { ...raw } : {};
-  if (src.skin === 'linear' || src.skin === 'terminal') src.skin = 'minimal';
+  if (src.skin === 'linear' || src.skin === 'terminal' || src.skin === 'braun') src.skin = 'minimal';
   if (src.shell === 'dock' || src.shell === 'zen') src.shell = 'workbench';
   const r = validateAppearance(src);
   return { ...DEFAULT_APPEARANCE, ...(r.ok ? r.appearance : {}) };
@@ -123,6 +119,12 @@ const sanitizeApp = raw => {
 const sanitizeDraft = raw => {
   const d = emptyDraft();
   if (!raw || typeof raw !== 'object') return d;
+  if (raw.skinOverride && ['minimal', 'bento', 'glass'].includes(raw.skinOverride)) d.skinOverride = raw.skinOverride;
+  if (raw.mixins && typeof raw.mixins === 'object') {
+    for (const k of ['palette', 'materials', 'typography', 'chrome']) {
+      if (typeof raw.mixins[k] === 'string') d.mixins[k] = raw.mixins[k];
+    }
+  }
   if (raw.seeds && typeof raw.seeds === 'object') d.seeds = clone(raw.seeds);
   if (raw.tokens && typeof raw.tokens === 'object') d.tokens = clone(raw.tokens);
   if (raw.materials && typeof raw.materials === 'object') d.materials = clone(raw.materials);
@@ -167,17 +169,21 @@ function buildRenderOverrides() {
     return { overrides: {}, liveTokens: {}, accentOverride: '', sidebarCollapsed: state.sidebar === 'collapsed' };
   }
   const active = themes.resolvedTheme();
-  const hasPackMaterials = Boolean(active?.materials || active?.appearance?.skin);
-  const skinPreset =
-    !hasPackMaterials && state.skin && SKIN_MATERIAL_PRESETS[state.skin] ? SKIN_MATERIAL_PRESETS[state.skin] : null;
+  const hasPackMaterials = Boolean(active?.materials);
+  const effectiveSkin =
+    draft.skinOverride && SKIN_MATERIAL_PRESETS[draft.skinOverride]
+      ? SKIN_MATERIAL_PRESETS[draft.skinOverride]
+      : !hasPackMaterials && state.skin && SKIN_MATERIAL_PRESETS[state.skin]
+        ? SKIN_MATERIAL_PRESETS[state.skin]
+        : null;
 
   const materials = {
-    ...(skinPreset?.materials || {}),
+    ...(effectiveSkin?.materials || {}),
     ...(draft.materials || {}),
   };
-  const textures = draft.textures !== undefined ? draft.textures : skinPreset?.textures;
+  const textures = draft.textures !== undefined ? draft.textures : effectiveSkin?.textures;
   const typography = {
-    ...(skinPreset?.typography || {}),
+    ...(effectiveSkin?.typography || {}),
     ...(draft.typography || {}),
   };
   const overrides = {
@@ -275,33 +281,51 @@ export const appearance = {
   },
   updateDraft(section, value, { persist = true, recordUndo = true } = {}) {
     if (recordUndo) pushUndo();
+    if (
+      (section === 'materials' || section === 'textures' || section === 'typography') &&
+      draft.skinOverride &&
+      SKIN_MATERIAL_PRESETS[draft.skinOverride]
+    ) {
+      const basePreset = SKIN_MATERIAL_PRESETS[draft.skinOverride];
+      if (!draft.materials) draft.materials = clone(basePreset.materials);
+      if (draft.textures === undefined) draft.textures = clone(basePreset.textures);
+      if (!draft.typography) draft.typography = clone(basePreset.typography);
+      draft.skinOverride = null;
+    }
     if (section === 'reset') {
       draft = emptyDraft();
       liveOverrides = {};
     } else if (section === 'seed') {
       const { scheme, seed } = value;
+      draft.mixins = { ...(draft.mixins || {}), palette: '' };
       draft.seeds = { ...(draft.seeds || {}), [scheme]: { ...(draft.seeds?.[scheme] || {}), ...seed } };
     } else if (section === 'schemeToken') {
       const { scheme, key, val } = value;
       if (!ALLOWED_TOKENS.includes(key)) return false;
+      draft.mixins = { ...(draft.mixins || {}), palette: '' };
       draft.tokens = { ...(draft.tokens || {}) };
       const nextMap = { ...(draft.tokens[scheme] || {}) };
       if (val == null || val === '') delete nextMap[key];
       else nextMap[key] = String(val).trim();
       draft.tokens[scheme] = nextMap;
     } else if (section === 'materials') {
+      draft.mixins = { ...(draft.mixins || {}), materials: '' };
       draft.materials = { ...(draft.materials || {}), ...value };
     } else if (section === 'textures') {
+      draft.mixins = { ...(draft.mixins || {}), materials: '' };
       draft.textures = clone(value);
     } else if (section === 'typography') {
+      draft.mixins = { ...(draft.mixins || {}), typography: '' };
       draft.typography = { ...(draft.typography || {}), ...value };
     } else if (section === 'chrome') {
+      draft.mixins = { ...(draft.mixins || {}), chrome: '' };
       draft.chrome = { ...(draft.chrome || {}), ...value };
       if (value.density && APPEARANCE_OPTIONS.density.includes(value.density)) {
         state.density = value.density;
         if (persist) store.set(APP_KEY, state);
       }
     } else if (section === 'dynamic') {
+      draft.mixins = { ...(draft.mixins || {}), chrome: '' };
       draft.dynamic = { ...(draft.dynamic || {}), ...value };
     } else if (section === 'fonts') {
       draft.fonts = clone(value);
@@ -319,23 +343,50 @@ export const appearance = {
     if (persist) store.set(DRAFT_KEY, draft);
   },
   applyLayerMixin(kind, packId) {
+    if (!['palette', 'materials', 'typography', 'chrome'].includes(kind)) return false;
+    const scheme = themes.activeScheme();
+    if (!packId) {
+      pushUndo();
+      draft.mixins = { ...(draft.mixins || {}), [kind]: '' };
+      if (kind === 'palette') {
+        if (draft.seeds) delete draft.seeds[scheme];
+        if (draft.tokens) delete draft.tokens[scheme];
+      } else if (kind === 'materials') {
+        draft.skinOverride = null;
+        draft.materials = null;
+        draft.textures = undefined;
+      } else if (kind === 'typography') {
+        draft.typography = null;
+      } else if (kind === 'chrome') {
+        draft.chrome = null;
+        draft.dynamic = null;
+      }
+      store.set(DRAFT_KEY, draft);
+      this.apply();
+      emit(appListeners, { ...state });
+      return true;
+    }
     const src = themes.get(packId);
     if (!src) return false;
     pushUndo();
-    const scheme = themes.activeScheme();
     const compiledSrc = compilePack(src, scheme, { lookup: id => themes.get(id) });
     const traits = extractPackMaterials(src);
+    draft.mixins = { ...(draft.mixins || {}), [kind]: packId };
     if (kind === 'palette') {
-      const sc = src.schemes?.[scheme] || src.schemes?.[src.colorScheme];
-      if (sc?.seed) {
+      const sc = src.schemes?.[scheme];
+      if (sc?.seed && !src.schemes?.[scheme]?.tokens) {
         draft.seeds = { ...(draft.seeds || {}), [scheme]: clone(sc.seed) };
+        if (draft.tokens) delete draft.tokens[scheme];
       } else {
+        if (draft.seeds) delete draft.seeds[scheme];
         draft.tokens = { ...(draft.tokens || {}), [scheme]: clone(compiledSrc.tokens) };
       }
     } else if (kind === 'materials') {
+      draft.skinOverride = null;
       draft.materials = clone(traits.materials);
       draft.textures = clone(traits.textures);
     } else if (kind === 'typography') {
+      draft.skinOverride = null;
       draft.typography = clone(traits.typography);
     } else if (kind === 'chrome') {
       draft.chrome = clone(traits.chrome);
@@ -447,8 +498,8 @@ export const appearance = {
     const d = document.documentElement.dataset;
     d.density = state.density;
     d.surface = state.surface;
-    if (!compiled?.materials?.radius || typeof compiled.materials.radius !== 'object') {
-      d.radius = state.radius;
+    if (draft.skinOverride && typeof compiled?.materials?.radius === 'string') {
+      d.radius = compiled.materials.radius;
     } else {
       d.radius = state.radius;
     }
@@ -456,6 +507,27 @@ export const appearance = {
     d.fontScale = state.fontScale;
     d.skin = state.skin;
     d.shell = state.shell;
+  },
+  hasPackSurface() {
+    return Boolean(themes.resolvedTheme()?.materials);
+  },
+  activeSurface() {
+    if (draft.materials || draft.textures !== undefined || draft.typography) return 'custom';
+    if (draft.skinOverride) return draft.skinOverride;
+    if (this.hasPackSurface()) return 'pack';
+    return state.skin;
+  },
+  usePackSurface() {
+    pushUndo();
+    draft.skinOverride = null;
+    draft.materials = null;
+    draft.textures = undefined;
+    draft.typography = null;
+    draft.mixins = { ...(draft.mixins || {}), materials: '', typography: '' };
+    store.set(DRAFT_KEY, draft);
+    this.apply();
+    emit(appListeners, { ...state });
+    return { ...state };
   },
   set(patch, persist = true) {
     state = sanitizeApp({ ...state, ...(patch || {}) });
@@ -469,6 +541,8 @@ export const appearance = {
     draft.materials = null;
     draft.textures = undefined;
     draft.typography = null;
+    draft.mixins = { ...(draft.mixins || {}), materials: '', typography: '' };
+    draft.skinOverride = SKIN_MATERIAL_PRESETS[id] ? id : null;
     store.set(DRAFT_KEY, draft);
     return this.set({ skin: id }, true);
   },

@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { toast, modal, download, pickFile } from './ui.js';
 import { themes } from './themes.js';
 import { validatePack } from './theme-schema.js';
-import { appearance, homeLayout, ACCENT_SWATCHES, DEFAULT_APPEARANCE } from './appearance.js';
+import { appearance, homeLayout, ACCENT_SWATCHES } from './appearance.js';
 import { openStyleStudio } from './style-studio.js';
 import { setSafeStyleMode } from './pack-engine.js';
 import { connection } from './connection.js';
@@ -167,12 +167,19 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
     const acc = tk['--accent'] || '#ff6b35';
     const isDual = Boolean(t.schemes?.dark && t.schemes?.light);
     const altBg = isDual ? t.schemes.light?.tokens?.['--bg'] || '#f2f0ea' : '';
-    const skinName = t.appearance?.skin
-      ? appearance.listSkins().find(s => s.id === t.appearance.skin)?.name || t.appearance.skin
-      : t.materials?.enclosure && t.materials.enclosure !== 'hairline'
-        ? t.materials.enclosure
+    const ENCLOSURE_LABELS = {
+      beveled: 'Beveled',
+      wireframe: 'Wireframe',
+      'hard-offset': 'Editorial',
+      frosted: 'Frosted',
+      'inset-tray': 'Modules',
+    };
+    const traitLbl = t.materials?.enclosure
+      ? ENCLOSURE_LABELS[t.materials.enclosure] || t.materials.enclosure
+      : t.appearance?.skin
+        ? appearance.listSkins().find(s => s.id === t.appearance.skin)?.name || t.appearance.skin
         : '';
-    const subMeta = `${isDual ? 'light + dark' : t.colorScheme}${skinName ? ` · ${skinName}` : ''}${t.builtin ? '' : ' · custom'}`;
+    const subMeta = `${isDual ? 'light + dark' : t.colorScheme}${traitLbl ? ` · ${traitLbl}` : ''}${t.builtin ? '' : ' · custom'}`;
     return `<div class="cust-theme${on ? ' on' : ''}" data-theme-pick="${esc(t.id)}"><div class="cust-preview${isDual ? ' cust-preview-dual' : ''}" style="--pr-rail:${esc(rail)};--pr-bg:${esc(bg)};--pr-panel:${esc(panel)};--pr-acc:${esc(acc)}${altBg ? `;--pr-alt-bg:${esc(altBg)}` : ''}"><span class="cust-preview-rail"></span><span class="cust-preview-main"><i class="cust-preview-bar"></i><i class="cust-preview-panel"></i></span></div><div class="cust-theme-meta"><b>${esc(t.name)}</b><span>${esc(subMeta)}</span></div>${tag}<button class="btn ghost sm icon cust-th-act" data-theme-remix="${esc(t.id)}" title="Remix in Style Studio">${icon('sliders', 12)}</button>${t.builtin ? '' : `<button class="btn ghost sm icon cust-th-del" data-theme-del="${esc(t.id)}" title="Remove">${icon('trash', 13)}</button>`}</div>`;
   };
   const renderGroup = (lbl, items) =>
@@ -180,23 +187,38 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
       ? `<div class="cust-th-group"><div class="cust-th-group-lbl">${lbl} (${items.length})</div><div class="cust-themes">${items.map(renderThemeCard).join('')}</div></div>`
       : '';
 
+  const hasPackSurf = appearance.hasPackSurface();
+  const activeSurf = appearance.activeSurface();
+
   body.innerHTML = `<section class="settings-sec"><div class="settings-sec-head"><h3>Theme Packs</h3><div class="row" style="gap:6px"><button type="button" class="btn sm primary" id="cu-open-studio">${icon('palette', 13)} Open Style Studio</button><button class="btn sm${pref === 'system' ? ' primary' : ''}" id="cu-sys">${icon('sliders', 13)} ${esc(pref === 'system' ? `Following system (${resolved.name})` : 'Follow system')}</button></div></div><div class="cust-pair"><span class="faint" style="font-size:12px;font-weight:600">Toggle pair</span><label class="cust-pair-pick">${icon('moon', 13)} Dark ${selHtml('cu-pair-dark', 'dark', pair.dark)}</label><label class="cust-pair-pick">${icon('sun', 13)} Light ${selHtml('cu-pair-light', 'light', pair.light)}</label></div>${renderGroup('Dark', darkThemes)}${renderGroup('Light', lightThemes)}${renderGroup('Custom', customThemes)}</section><section class="settings-sec"><div class="settings-sec-head"><h3>Workspace Look</h3><button type="button" class="btn ghost sm" id="cu-app-reset">${icon('rotate-ccw', 13)} Reset</button></div><div class="app-opts"><div class="app-opt-row"><span class="app-opt-lbl">Layout</span><div class="seg">${appearance
     .listShells()
     .map(
       s =>
         `<button type="button" data-shell-pick="${esc(s.id)}" class="${app.shell === s.id ? 'on' : ''}">${esc(s.name)}</button>`,
     )
-    .join('')}</div></div><div class="app-opt-row"><span class="app-opt-lbl">Surface</span><div class="seg">${appearance
+    .join(
+      '',
+    )}</div></div><div class="app-opt-row"><span class="app-opt-lbl">Surface</span><div class="row" style="gap:6px"><div class="seg">${
+    hasPackSurf
+      ? `<button type="button" data-skin-pick="pack" class="${activeSurf === 'pack' ? 'on' : ''}">Pack</button>`
+      : ''
+  }${appearance
     .listSkins()
     .map(
       s =>
-        `<button type="button" data-skin-pick="${esc(s.id)}" class="${app.skin === s.id ? 'on' : ''}">${esc(s.name)}</button>`,
+        `<button type="button" data-skin-pick="${esc(s.id)}" class="${activeSurf === s.id ? 'on' : ''}">${esc(s.name)}</button>`,
     )
-    .join('')}</div></div>${seg('Density', 'density', [
-    ['compact', 'Compact'],
-    ['comfortable', 'Default'],
-    ['spacious', 'Spacious'],
-  ])}<div class="app-opt-row"><span class="app-opt-lbl">Accent</span><div class="accent-swatches">${ACCENT_SWATCHES.map(sw => `<button type="button" class="accent-sw${(app.accent || '') === sw.hex ? ' on' : ''}${sw.hex ? '' : ' is-def'}" data-accent-pick="${esc(sw.hex)}" title="${esc(sw.label)}"${sw.hex ? ` style="--sw:${esc(sw.hex)}"` : ''}></button>`).join('')}</div></div></div></section><section class="settings-sec"><button type="button" class="btn ghost sm cust-finetune-btn" id="cu-tok-toggle" aria-expanded="${st.tokOpen}">${icon('palette', 13)} ${st.tokOpen ? 'Hide custom pack studio' : 'Custom pack studio'}</button>${
+    .join(
+      '',
+    )}</div>${activeSurf === 'custom' ? '<span class="cust-pair-tag" title="Customized in Style Studio">Custom</span>' : ''}</div></div>${seg(
+    'Density',
+    'density',
+    [
+      ['compact', 'Compact'],
+      ['comfortable', 'Default'],
+      ['spacious', 'Spacious'],
+    ],
+  )}<div class="app-opt-row"><span class="app-opt-lbl">Accent</span><div class="accent-swatches">${ACCENT_SWATCHES.map(sw => `<button type="button" class="accent-sw${(app.accent || '') === sw.hex ? ' on' : ''}${sw.hex ? '' : ' is-def'}" data-accent-pick="${esc(sw.hex)}" title="${esc(sw.label)}"${sw.hex ? ` style="--sw:${esc(sw.hex)}"` : ''}></button>`).join('')}</div></div></div></section><section class="settings-sec"><button type="button" class="btn ghost sm cust-finetune-btn" id="cu-tok-toggle" aria-expanded="${st.tokOpen}">${icon('palette', 13)} ${st.tokOpen ? 'Hide custom pack studio' : 'Custom pack studio'}</button>${
     st.tokOpen
       ? `<div class="panel tok-editor"><div class="app-opts" style="margin-bottom:10px">${seg('Corners', 'radius', [
           ['sharp', 'Sharp'],
@@ -240,7 +262,8 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
     }
     const sk = t.closest('[data-skin-pick]');
     if (sk) {
-      appearance.setSkin(sk.dataset.skinPick);
+      if (sk.dataset.skinPick === 'pack') appearance.usePackSurface();
+      else appearance.setSkin(sk.dataset.skinPick);
       return rerender();
     }
     if (t.closest('#cu-sys')) {
@@ -256,13 +279,9 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
     }
     const card = t.closest('[data-theme-pick]');
     if (card) {
-      const prev = themes.resolvedTheme();
       appearance.clearDraft(true);
       const p = themes.apply(card.dataset.themePick, true);
       if (p?.appearance) appearance.set(p.appearance, true);
-      else if (prev?.appearance?.skin && appearance.get().skin === prev.appearance.skin) {
-        appearance.set({ skin: DEFAULT_APPEARANCE.skin, radius: DEFAULT_APPEARANCE.radius }, true);
-      }
       return rerender();
     }
     const ao = t.closest('[data-app-set]');

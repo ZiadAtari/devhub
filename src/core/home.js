@@ -103,8 +103,32 @@ DevHub.register({
         .map(id => DevHub.byId[id])
         .filter(Boolean)
         .slice(0, 8);
-      const openTasks = DevHub.tasks && typeof DevHub.tasks.stats === 'function' ? DevHub.tasks.stats().open : null;
+      const openTasks =
+        DevHub.tasks && typeof DevHub.tasks.stats === 'function' && !DevHub.isHidden('tasks')
+          ? DevHub.tasks.stats().open
+          : null;
       const dateStr = d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+      const visIds = new Set(visible.map(t => t.id));
+      const pasteExamples = [
+        ['errors', 'stack trace'],
+        ['json', 'JSON'],
+        ['jwt', 'JWT'],
+        ['curl', 'curl'],
+        ['cron', 'cron'],
+        ['url', 'URL'],
+        ['time', 'timestamp'],
+        ['diff', 'diff'],
+        ['regex', 'regex'],
+        ['encode', 'Base64'],
+        ['sql', 'SQL'],
+        ['color', 'color'],
+      ]
+        .filter(([id]) => visIds.has(id))
+        .slice(0, 4)
+        .map(([, lbl]) => lbl);
+      const smartPlaceholder = pasteExamples.length
+        ? `Paste ${pasteExamples.join(', ')}, or type a tool name…`
+        : 'Paste anything or type a tool name…';
 
       box.innerHTML = `<div class="hm-stage">
         <div class="hm-stage-top">
@@ -121,7 +145,7 @@ DevHub.register({
         <div class="hsmart">
           <div class="hsmart-in">
             ${icon('wand', 16)}
-            <textarea id="hm-smart" rows="1" spellcheck="false" placeholder="Paste any stack trace, JSON, JWT, curl, cron, or type a tool name…"></textarea>
+            <textarea id="hm-smart" rows="1" spellcheck="false" placeholder="${esc(smartPlaceholder)}"></textarea>
             <button type="button" class="kbd hsmart-kbd" id="hm-pal-btn" title="Command Palette">${kbd}</button>
           </div>
           <div class="hsmart-out" id="hm-smart-out"></div>

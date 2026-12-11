@@ -90,27 +90,6 @@ export const SKIN_MATERIAL_PRESETS = {
     textures: [],
     typography: { labelStyle: 'uppercase', labelTracking: 0.07, brandStyle: 'normal', clockStyle: 'inline' },
   },
-  braun: {
-    materials: {
-      enclosure: 'beveled',
-      controls: 'keycap',
-      iconButtons: 'circle',
-      wells: 'recessed',
-      tabs: 'rocker',
-      borders: 'crisp',
-      indicator: 'tri-led',
-      motion: 'tactile',
-      radius: { sm: 2, md: 3, lg: 4 },
-      depth: 0.85,
-    },
-    textures: [{ zone: 'rail-top', pattern: 'speaker-grille', pitch: 6, opacity: 0.22, height: 12 }],
-    typography: {
-      labelStyle: 'mono-stencil',
-      labelTracking: 0.12,
-      brandStyle: 'uppercase',
-      clockStyle: 'digital-readout',
-    },
-  },
 };
 
 export function isSafeStyleMode() {

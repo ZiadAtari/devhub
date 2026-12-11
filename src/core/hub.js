@@ -79,7 +79,7 @@ const Hub = {
         }),
       );
     }
-    if (typeof t.palette === 'function') this.paletteSources.push(t.palette);
+    if (typeof t.palette === 'function') this.paletteSources.push(q => (isHidden(t.id) ? [] : t.palette(q)));
     if (t.homeWidget) registerHomeWidget({ id: t.id, toolId: t.id, ...t.homeWidget });
     if (Array.isArray(t.homeWidgets)) {
       t.homeWidgets.forEach(w => registerHomeWidget({ toolId: t.id, ...w }));
@@ -452,7 +452,9 @@ Hub.paletteSources = []; // tools can push fn(query) => [{label, hint, icon, run
 function openPalette() {
   if ($('.modal.palette')) return;
   const m = modal({ cls: 'palette', label: 'Jump to a tool' });
-  m.box.innerHTML = `<div class="pal-in">${icon('search', 18)}<input placeholder="Jump to a tool, run an action, or find a ticket…" aria-label="Jump to a tool, run an action, or find a ticket" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list"></div><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div><div class="pal-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> move</span><span><span class="kbd">↵</span> open</span><span><span class="kbd">esc</span> close</span></div>`;
+  const hasTasks = Boolean(Hub.byId.tasks && !isHidden('tasks'));
+  const palHint = hasTasks ? 'Jump to a tool, run an action, or find a ticket' : 'Jump to a tool or run an action';
+  m.box.innerHTML = `<div class="pal-in">${icon('search', 18)}<input placeholder="${palHint}…" aria-label="${palHint}" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list"></div><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div><div class="pal-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> move</span><span><span class="kbd">↵</span> open</span><span><span class="kbd">esc</span> close</span></div>`;
   const inp = $('input', m.box),
     list = $('.pal-list', m.box);
   let items = [],
@@ -535,6 +537,24 @@ function openPalette() {
       kw: `skin theme ${s.id} ${s.name}`,
       run: () => appearance.setSkin(s.id),
     })),
+    ...(workbench.tabs(Hub).length >= 2
+      ? [
+          {
+            section: 'Actions',
+            label: 'Close all tabs',
+            icon: 'x',
+            kw: 'close all tabs workbench clear',
+            run: () => {
+              const { closed } = workbench.closeAllTabs(current, Hub);
+              if (closed.length) {
+                workbench.renderTabBar('home', Hub);
+                if (current !== 'home') go('home');
+                toast(`Closed ${closed.length} tabs`);
+              }
+            },
+          },
+        ]
+      : []),
     {
       section: 'Actions',
       label: 'Keyboard shortcuts',

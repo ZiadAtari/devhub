@@ -26,7 +26,16 @@ const loadThemeJson = name => JSON.parse(readFileSync(resolve(process.cwd(), 'sr
 
 describe('Style Packs v2, OKLCH color engine & Live Style Studio', () => {
   beforeAll(() => {
-    for (const id of ['dark', 'light', 'nord', 'braun-dark', 'braun-light', 'crt-phosphor', 'swiss-editorial']) {
+    for (const id of [
+      'dark',
+      'light',
+      'nord',
+      'solarized-light',
+      'braun-dark',
+      'braun-light',
+      'crt-phosphor',
+      'swiss-editorial',
+    ]) {
       themes.register(loadThemeJson(id));
     }
   });
@@ -243,5 +252,71 @@ describe('Style Packs v2, OKLCH color engine & Live Style Studio', () => {
     closeStyleStudio();
     expect(isStyleStudioOpen()).toBe(false);
     expect(document.documentElement.dataset.studioOpen).toBeUndefined();
+  });
+
+  it('materializes Surface override cleanly before granular Studio material tweaks and preserves Undo/Redo', () => {
+    themes.apply('braun-light', true);
+    expect(appearance.activeSurface()).toBe('pack');
+    expect(document.documentElement.dataset.matEnclosure).toBe('beveled');
+
+    appearance.setSkin('glass');
+    expect(appearance.activeSurface()).toBe('glass');
+    expect(document.documentElement.dataset.matEnclosure).toBe('frosted');
+
+    appearance.updateDraft('materials', { borders: 'bold' });
+    expect(appearance.activeSurface()).toBe('custom');
+    expect(document.documentElement.dataset.matEnclosure).toBe('frosted');
+    expect(document.documentElement.dataset.matBorders).toBe('bold');
+
+    expect(appearance.undo()).toBe(true);
+    expect(appearance.activeSurface()).toBe('glass');
+    expect(document.documentElement.dataset.matEnclosure).toBe('frosted');
+
+    expect(appearance.undo()).toBe(true);
+    expect(appearance.activeSurface()).toBe('pack');
+    expect(document.documentElement.dataset.matEnclosure).toBe('beveled');
+
+    expect(appearance.redo()).toBe(true);
+    expect(appearance.activeSurface()).toBe('glass');
+    expect(document.documentElement.dataset.matEnclosure).toBe('frosted');
+  });
+
+  it('persists Layer Mixer selections across Style Studio re-renders/reopens and resets layers cleanly', () => {
+    themes.apply('light', true);
+    const drawer = openStyleStudio('packs');
+
+    const palSel = drawer.querySelector('[data-st-mixin="palette"]');
+    palSel.value = 'solarized-light';
+    palSel.dispatchEvent(new Event('change', { bubbles: true }));
+
+    const matSel = drawer.querySelector('[data-st-mixin="materials"]');
+    matSel.value = 'crt-phosphor';
+    matSel.dispatchEvent(new Event('change', { bubbles: true }));
+
+    expect(appearance.getDraft().mixins.palette).toBe('solarized-light');
+    expect(appearance.getDraft().mixins.materials).toBe('crt-phosphor');
+    expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#f8f4e8');
+    expect(document.documentElement.dataset.matEnclosure).toBe('wireframe');
+
+    // Reopening Style Studio preserves selected dropdown values
+    closeStyleStudio();
+    const reopened = openStyleStudio('packs');
+    expect(reopened.querySelector('[data-st-mixin="palette"]').value).toBe('solarized-light');
+    expect(reopened.querySelector('[data-st-mixin="materials"]').value).toBe('crt-phosphor');
+
+    // Switching palette to a seeded pack cleanly overrides earlier token palette
+    const nextPal = reopened.querySelector('[data-st-mixin="palette"]');
+    nextPal.value = 'braun-light';
+    nextPal.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(appearance.getDraft().mixins.palette).toBe('braun-light');
+    expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#e9e3d5');
+
+    // Selecting Active pack ("") clears that layer cleanly
+    const resetMat = reopened.querySelector('[data-st-mixin="materials"]');
+    resetMat.value = '';
+    resetMat.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(appearance.getDraft().mixins.materials).toBe('');
+    expect(document.documentElement.dataset.matEnclosure).toBe('hairline');
+    closeStyleStudio();
   });
 });

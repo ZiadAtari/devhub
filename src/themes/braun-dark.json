@@ -88,13 +88,5 @@
     "sidebarPosition": "left",
     "toolCards": "tile",
     "showToolDescriptions": true
-  },
-  "appearance": {
-    "skin": "braun",
-    "density": "comfortable",
-    "surface": "clean",
-    "radius": "sharp",
-    "fontScale": "md",
-    "accent": ""
   }
 }

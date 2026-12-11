@@ -89,7 +89,7 @@ The visual system rejects generic SaaS card walls, gradient brand badges, and tr
 
 - **Command Stage & Asymmetric Track Grid:** Home opens straight into a bold date/clock stage, tactile Quick Paste deck, and single-row Quick Launch strip above an asymmetric 5 / 4 / 3 slot row (`Notes`, `Up Next`, `Standup`) and compact Tool Index.
 - **Equal 6 Dark / 6 Light Style Packs:** `DevHub Dark`, `Nord`, `Catppuccin Mocha`, `High Contrast`, `Wild Braun Dark`, `CRT Phosphor` paired with `DevHub Light`, `Polar Daylight`, `Catppuccin Latte`, `Solarized Light`, `Wild Braun Light`, and `Swiss Broadsheet`.
-- **Parametric Materials & Live Style Studio:** Orthogonal `data-mat-*`, `data-type-*`, and `data-chrome-*` axes (enclosures, keycaps, wells, tabs, borders, indicators, pure-CSS zone textures, WOFF2 font bundling, OKLCH seed-to-ramp derivation, offline photo palette extraction, and live docked Style Studio drawer) replace rigid hardcoded skins while preserving zero-CLI portability.
+- **Parametric Materials & Live Style Studio:** Orthogonal `data-mat-*`, `data-type-*`, and `data-chrome-*` axes (enclosures, keycaps, wells, tabs, borders, indicators, pure-CSS zone textures, WOFF2 font bundling, OKLCH seed-to-ramp derivation, offline photo palette extraction, and live docked Style Studio drawer) replace rigid hardcoded skins while preserving zero-CLI portability. Workspace Look offers 3 base Surfaces (`Track`, `Modules`, `Frosted`) plus a `Pack` surface option whenever a Style Pack v2 defines its own materials.
 
 ## Colors
 

@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { validateTheme, validateAppearance } from '../src/core/theme-schema.js';
 import { THEMES } from '../src/kits/catalog.js';
 import { themes } from '../src/core/themes.js';
-import { appearance, homeLayout, DEFAULT_APPEARANCE } from '../src/core/appearance.js';
+import { appearance, homeLayout, DEFAULT_APPEARANCE, SKINS } from '../src/core/appearance.js';
 import { workbench } from '../src/core/workbench.js';
 import Hub from '../src/core/hub.js';
 import { initCustomizeUI, openCustomizeDialog } from '../src/core/customize-ui.js';
@@ -183,6 +183,8 @@ describe('appearance engine, theme packs & unified settings', () => {
     appearance.set({ skin: 'terminal', shell: 'zen' }, true);
     expect(appearance.get().skin).toBe('minimal');
     expect(appearance.get().shell).toBe('workbench');
+    appearance.set({ skin: 'braun' }, true);
+    expect(appearance.get().skin).toBe('minimal');
 
     // Live token editing + Save as Pack
     appearance.setSkin('bento');
@@ -229,6 +231,23 @@ describe('appearance engine, theme packs & unified settings', () => {
     // Closing active tab selects neighbor or home
     expect(workbench.closeTab('regex', 'regex', Hub)).toBe('json');
     expect(workbench.closeTab('json', 'json', Hub)).toBe('home');
+
+    // Close all button renders only when >= 2 tabs are open and supports restoreTabs
+    workbench.openTab('json', Hub);
+    workbench.renderTabBar('json', Hub);
+    expect(document.querySelector('#wb-close-all')).toBeNull();
+
+    workbench.openTab('regex', Hub);
+    workbench.renderTabBar('regex', Hub);
+    expect(document.querySelector('#wb-close-all')).toBeTruthy();
+
+    const { closed } = workbench.closeAllTabs('regex', Hub);
+    expect(closed).toEqual(['json', 'regex']);
+    expect(workbench.tabs(Hub)).toEqual([]);
+    workbench.renderTabBar('home', Hub);
+    expect(document.querySelector('#wb-close-all')).toBeNull();
+
+    expect(workbench.restoreTabs(closed, Hub)).toEqual(['json', 'regex']);
   });
 
   it('supports extensible skins/shells, slot span persistence, and architectural theme tokens', () => {
@@ -281,57 +300,93 @@ describe('appearance engine, theme packs & unified settings', () => {
     }
   });
 
-  it('activates Wild Braun Retro Light/Dark style packs cleanly and restores defaults on standard themes', () => {
+  it('keeps Surface limited to 3 base modes and lets Pack/Surface override both standard and v2 packs', () => {
     appearance.init();
+    expect(SKINS.map(s => s.id)).toEqual(['minimal', 'bento', 'glass']);
+
     const braunLight = loadThemeJson('braun-light');
     const braunDark = loadThemeJson('braun-dark');
     expect(validateTheme(braunLight).ok).toBe(true);
     expect(validateTheme(braunDark).ok).toBe(true);
-    expect(braunLight.appearance.skin).toBe('braun');
-    expect(braunDark.appearance.skin).toBe('braun');
+    expect(braunLight.materials.enclosure).toBe('beveled');
+    expect(braunDark.materials.enclosure).toBe('beveled');
 
     const m = openCustomizeDialog('themes');
     const lightCard = document.querySelector('[data-theme-pick="braun-light"]');
-    expect(lightCard.textContent).toContain('Braun Retro');
+    expect(lightCard.textContent).toContain('Beveled');
     lightCard.click();
 
     const root = document.documentElement;
     expect(root.dataset.themeId).toBe('braun-light');
     expect(root.dataset.theme).toBe('light');
-    expect(root.dataset.skin).toBe('braun');
-    expect(root.dataset.radius).toBe('sharp');
+    expect(root.dataset.matEnclosure).toBe('beveled');
+    expect(root.dataset.matControls).toBe('keycap');
+    expect(appearance.activeSurface()).toBe('pack');
+    expect(document.querySelector('[data-skin-pick="pack"]')?.classList.contains('on')).toBe(true);
+    expect(document.querySelector('[data-skin-pick="braun"]')).toBeNull();
+    expect(document.getElementById('dh-pack-textures')?.textContent).toContain('radial-gradient');
 
+    // Overriding Surface on a v2 pack (Wild Braun Light -> Frosted / Modules / Track) immediately takes effect
+    document.querySelector('[data-skin-pick="glass"]').click();
+    expect(appearance.activeSurface()).toBe('glass');
+    expect(root.dataset.matEnclosure).toBe('frosted');
+    expect(root.dataset.matControls).toBe('flat');
+    expect(document.getElementById('dh-pack-textures')).toBeNull();
+    expect(document.querySelector('[data-skin-pick="glass"]')?.classList.contains('on')).toBe(true);
+    expect(document.querySelector('[data-skin-pick="pack"]')?.classList.contains('on')).toBe(false);
+
+    document.querySelector('[data-skin-pick="bento"]').click();
+    expect(root.dataset.matEnclosure).toBe('inset-tray');
+    document.querySelector('[data-skin-pick="minimal"]').click();
+    expect(root.dataset.matEnclosure).toBe('hairline');
+
+    // Clicking Pack restores Wild Braun's native declarative materials & textures
+    document.querySelector('[data-skin-pick="pack"]').click();
+    expect(appearance.activeSurface()).toBe('pack');
+    expect(root.dataset.matEnclosure).toBe('beveled');
+    expect(root.dataset.matControls).toBe('keycap');
+    expect(document.getElementById('dh-pack-textures')?.textContent).toContain('radial-gradient');
+
+    // Switching to Wild Braun Dark keeps Pack surface active
     document.querySelector('[data-theme-pick="braun-dark"]').click();
     expect(root.dataset.themeId).toBe('braun-dark');
     expect(root.dataset.theme).toBe('dark');
-    expect(root.dataset.skin).toBe('braun');
+    expect(root.dataset.matEnclosure).toBe('beveled');
 
-    // Leaving Wild Braun for a standard theme restores Track (minimal) & rounded defaults
+    // Leaving Wild Braun for a standard theme has no Pack button and respects base Surface
     document.querySelector('[data-theme-pick="dark"]').click();
     expect(root.dataset.themeId).toBe('dark');
-    expect(root.dataset.skin).toBe('minimal');
-    expect(root.dataset.radius).toBe('rounded');
+    expect(document.querySelector('[data-skin-pick="pack"]')).toBeNull();
 
-    // Manually choosing Braun Retro on a standard theme preserves skin when switching to another standard theme
+    // Manually choosing Frosted on a standard theme preserves skin when switching to another standard theme
     document.querySelector('[data-theme-pick="nord"]').click();
-    document.querySelector('[data-skin-pick="braun"]').click();
-    expect(root.dataset.skin).toBe('braun');
+    document.querySelector('[data-skin-pick="glass"]').click();
+    expect(root.dataset.skin).toBe('glass');
+    expect(root.dataset.matEnclosure).toBe('frosted');
     document.querySelector('[data-theme-pick="dark"]').click();
     expect(root.dataset.themeId).toBe('dark');
-    expect(root.dataset.skin).toBe('braun');
+    expect(root.dataset.skin).toBe('glass');
+    expect(root.dataset.matEnclosure).toBe('frosted');
 
     // Export pack round-trips cleanly
-    const exported = themes.exportPack('braun-light', { ...appearance.get(), skin: 'braun', radius: 'sharp' });
+    const exported = themes.exportPack('braun-light', { ...appearance.get(), radius: 'sharp' });
     const parsed = validateTheme(exported);
     expect(parsed.ok).toBe(true);
     expect(parsed.theme.id).toBe('braun-light');
-    expect(parsed.theme.appearance.skin).toBe('braun');
+    expect(parsed.theme.materials.enclosure).toBe('beveled');
 
-    // Showcase v2 packs apply declarative material & texture traits cleanly
+    // Showcase v2 packs apply declarative material & texture traits cleanly and can be overridden too
     document.querySelector('[data-theme-pick="crt-phosphor"]').click();
     expect(root.dataset.themeId).toBe('crt-phosphor');
     expect(root.dataset.matEnclosure).toBe('wireframe');
     expect(root.dataset.matWells).toBe('terminal');
+    expect(document.getElementById('dh-pack-textures')?.textContent).toContain('repeating-linear-gradient');
+
+    document.querySelector('[data-skin-pick="glass"]').click();
+    expect(root.dataset.matEnclosure).toBe('frosted');
+    expect(document.getElementById('dh-pack-textures')).toBeNull();
+    document.querySelector('[data-skin-pick="pack"]').click();
+    expect(root.dataset.matEnclosure).toBe('wireframe');
     expect(document.getElementById('dh-pack-textures')?.textContent).toContain('repeating-linear-gradient');
 
     document.querySelector('[data-theme-pick="swiss-editorial"]').click();
@@ -340,5 +395,26 @@ describe('appearance engine, theme packs & unified settings', () => {
     expect(root.dataset.matBorders).toBe('bold');
 
     m.close();
+  });
+
+  it('omits hidden tools from the Home Smart Input placeholder', () => {
+    if (!Hub.has('errors'))
+      Hub.register({ id: 'errors', name: 'Error lens', group: 'Debug', icon: 'bug', render() {} });
+    if (!Hub.has('jwt')) Hub.register({ id: 'jwt', name: 'JWT', group: 'Inspect', icon: 'key', render() {} });
+    if (!Hub.has('curl')) Hub.register({ id: 'curl', name: 'curl', group: 'Web', icon: 'send', render() {} });
+    if (!Hub.has('cron')) Hub.register({ id: 'cron', name: 'Cron', group: 'Reference', icon: 'clock', render() {} });
+    if (!Hub.has('home')) {
+      // home tool is already registered via import '../src/core/home.js'
+    }
+    Hub.setManyHidden(['errors', 'jwt', 'curl', 'cron'], true);
+    const host = document.getElementById('view');
+    Hub.byId.home.render(host, {});
+    const ph = host.querySelector('#hm-smart')?.getAttribute('placeholder') || '';
+    expect(ph).not.toContain('stack trace');
+    expect(ph).not.toContain('JWT');
+    expect(ph).not.toContain('curl');
+    expect(ph).not.toContain('cron');
+    expect(ph).toContain('JSON');
+    Hub.setManyHidden(['errors', 'jwt', 'curl', 'cron'], false);
   });
 });

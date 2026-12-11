@@ -98,14 +98,21 @@ function contrastHtml(tokens) {
 }
 
 function renderPacksTab(compiled, list) {
-  const packOpts = list.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+  const mixins = appearance.getDraft().mixins || {};
+  const optsFor = kind => {
+    const cur = mixins[kind] || '';
+    return (
+      `<option value="">Active pack (${esc(compiled.packName)})</option>` +
+      list.map(t => `<option value="${esc(t.id)}"${cur === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')
+    );
+  };
   return `
     <div class="st-sec">
       <div class="st-sec-title"><span>Layer Mixer (Mix &amp; Match)</span></div>
-      <div class="st-field-row"><span>Palette</span><select class="input sm" data-st-mixin="palette"><option value="">Pick pack…</option>${packOpts}</select></div>
-      <div class="st-field-row"><span>Materials</span><select class="input sm" data-st-mixin="materials"><option value="">Pick pack…</option>${packOpts}</select></div>
-      <div class="st-field-row"><span>Typography</span><select class="input sm" data-st-mixin="typography"><option value="">Pick pack…</option>${packOpts}</select></div>
-      <div class="st-field-row"><span>Chrome</span><select class="input sm" data-st-mixin="chrome"><option value="">Pick pack…</option>${packOpts}</select></div>
+      <div class="st-field-row"><span>Palette</span><select class="input sm" data-st-mixin="palette">${optsFor('palette')}</select></div>
+      <div class="st-field-row"><span>Materials</span><select class="input sm" data-st-mixin="materials">${optsFor('materials')}</select></div>
+      <div class="st-field-row"><span>Typography</span><select class="input sm" data-st-mixin="typography">${optsFor('typography')}</select></div>
+      <div class="st-field-row"><span>Chrome</span><select class="input sm" data-st-mixin="chrome">${optsFor('chrome')}</select></div>
     </div>
     <div class="st-sec">
       <div class="st-sec-title"><span>Photo → Pack Palette (Offline)</span></div>
@@ -368,6 +375,10 @@ function renderStudio() {
 
   const nextBody = $('.st-body', studioEl);
   if (nextBody && scrollTop) nextBody.scrollTop = scrollTop;
+  const mixins = appearance.getDraft().mixins || {};
+  studioEl.querySelectorAll('[data-st-mixin]').forEach(sel => {
+    sel.value = mixins[sel.dataset.stMixin] || '';
+  });
   bindStudioEvents();
 }
 
@@ -470,11 +481,9 @@ function bindStudioEvents() {
       return;
     }
     if (t.dataset.stMixin) {
-      if (t.value) {
-        appearance.applyLayerMixin(t.dataset.stMixin, t.value);
-        toast(`Applied ${t.dataset.stMixin} layer`);
-        renderStudio();
-      }
+      appearance.applyLayerMixin(t.dataset.stMixin, t.value);
+      toast(t.value ? `Applied ${t.dataset.stMixin} layer` : `Reset ${t.dataset.stMixin} layer`);
+      renderStudio();
       return;
     }
     if (t.id === 'st-tex-zone' || t.id === 'st-tex-pat') {
