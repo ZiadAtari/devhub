@@ -37,7 +37,7 @@
 .col {
   background: var(--bg2);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 190px);
@@ -111,7 +111,7 @@
   background: var(--panel);
   border: 1px solid var(--border);
   border-left: 3px solid var(--pc, var(--p3));
-  border-radius: 9px;
+  border-radius: var(--radius);
   padding: 9px 11px 10px;
   cursor: pointer;
   transition:

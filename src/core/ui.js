@@ -139,3 +139,25 @@ export function modal(opts) {
   }, 0);
   return api;
 }
+
+/* ---- confirm ---- */
+// confirmDialog({ title, message, confirmLabel?, onConfirm? }): a small Cancel / confirm dialog.
+// Without onConfirm it is a notice with a single OK button (used to explain why an action is blocked).
+export function confirmDialog({ title, message, confirmLabel = 'Delete', onConfirm } = {}) {
+  const esc = s =>
+    String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const m = modal({ cls: 'data-dlg dh-confirm', label: title || 'Confirm' });
+  m.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>${esc(title)}</b></div><p class="muted" style="margin:0">${esc(message)}</p><div class="dlg-actions"><div class="spacer"></div>${
+    onConfirm
+      ? `<button type="button" class="btn sm" data-close data-confirm-cancel>Cancel</button><button type="button" class="btn sm danger" data-confirm-ok>${esc(confirmLabel)}</button>`
+      : `<button type="button" class="btn sm primary" data-close data-confirm-cancel>OK</button>`
+  }</div></div>`;
+  const ok = $('[data-confirm-ok]', m.box);
+  if (ok)
+    ok.onclick = () => {
+      m.close();
+      onConfirm();
+    };
+  setTimeout(() => $('[data-confirm-cancel]', m.box)?.focus(), 0);
+  return m;
+}

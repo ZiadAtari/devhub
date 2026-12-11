@@ -7,7 +7,7 @@ import { icon, ICONS, registerIcon, registerIcons } from './icons.js';
 import { toast, copy, download, pickFile, modal, modalStack } from './ui.js';
 import { store, idb, data, dataFile } from './storage.js';
 import { VERSION, API_VERSION, BUILD } from './version.js';
-import { detect, registerDetector } from './detect.js';
+import { detect, registerDetector, unregisterDetectorsByTool } from './detect.js';
 import { themes, validateTheme } from './themes.js';
 import { setSafeStyleMode } from './pack-engine.js';
 import { connection } from './connection.js';
@@ -15,6 +15,19 @@ import { appearance, homeLayout } from './appearance.js';
 import { workbench } from './workbench.js';
 
 const { $, $$, esc, isMac, isTyping } = util;
+
+let booted = false;
+const REMOVED_TOOLS_KEY = 'removed-builtin-tools';
+const builtinArchive = new Map();
+
+function readRemovedBuiltinToolIds() {
+  const arr = store.get(REMOVED_TOOLS_KEY, []);
+  return Array.isArray(arr) ? [...new Set(arr.filter(id => typeof id === 'string' && id && id !== 'home'))] : [];
+}
+
+function writeRemovedBuiltinToolIds(ids) {
+  store.set(REMOVED_TOOLS_KEY, [...new Set((ids || []).filter(id => typeof id === 'string' && id && id !== 'home'))]);
+}
 
 const homeWidgets = [];
 function registerHomeWidget(w) {
@@ -59,30 +72,137 @@ const Hub = {
   registerDetector,
   registerHomeWidget,
   // A tool object: { id, name, group, icon, desc, keywords, order, kit?, icons?, detect?, palette?, homeWidget?, render(el, ctx), onArg? }
-  register(t) {
+  register(t, opts = {}) {
     if (!t || !t.id || typeof t.render !== 'function')
       throw new Error('A tool needs at least an id and a render(el, ctx) function');
-    if (this.byId[t.id]) throw new Error('Duplicate tool id ' + t.id);
+    const isHome = t.id === 'home';
+    const isBuiltin = isHome ? true : t.builtin !== undefined ? Boolean(t.builtin) : !t.custom && !booted;
+    const isCustom = isHome ? false : Boolean(t.custom || !isBuiltin);
+    if (isBuiltin && !isHome) {
+      builtinArchive.set(t.id, { ...t, builtin: true, custom: false });
+      if (!opts.ignoreRemoved && readRemovedBuiltinToolIds().includes(t.id)) {
+        return builtinArchive.get(t.id);
+      }
+    }
+    if (this.byId[t.id]) {
+      if (opts.replace && !this.byId[t.id].builtin && !isHome) {
+        this.unregister(t.id, { silent: true });
+      } else {
+        throw new Error('Duplicate tool id ' + t.id);
+      }
+    }
     if (t.icons) registerIcons(t.icons);
     if (t.icon && !ICONS[t.icon] && !String(t.icon).trimStart().startsWith('<'))
       console.warn(`DevHub: tool "${t.id}" uses unknown icon "${t.icon}"`);
-    this.tools.push(t);
-    this.byId[t.id] = t;
+    const entry = { ...t, builtin: isBuiltin, custom: isCustom };
+    this.tools.push(entry);
+    this.byId[t.id] = entry;
     if (t.detect) {
       const list = Array.isArray(t.detect) ? t.detect : [t.detect];
       list.forEach((d, idx) =>
         registerDetector({
           id: d.id || `${t.id}-${idx}`,
           tool: d.tool || t.id,
+          owner: t.id,
           priority: d.priority,
           test: d.test,
         }),
       );
     }
-    if (typeof t.palette === 'function') this.paletteSources.push(q => (isHidden(t.id) ? [] : t.palette(q)));
+    if (typeof t.palette === 'function') {
+      this.paletteSources.push({ toolId: t.id, fn: q => (isHidden(t.id) ? [] : t.palette(q)) });
+    }
     if (t.homeWidget) registerHomeWidget({ id: t.id, toolId: t.id, ...t.homeWidget });
     if (Array.isArray(t.homeWidgets)) {
       t.homeWidgets.forEach(w => registerHomeWidget({ toolId: t.id, ...w }));
+    }
+    if (booted) {
+      this.tools.sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000) || a.name.localeCompare(b.name));
+      refreshNav();
+      if (current === 'home' || current === t.id) Hub.reload();
+    }
+    return entry;
+  },
+  unregister(id, opts = {}) {
+    if (!id || id === 'home' || !this.byId[id] || this.byId[id].builtin) return false;
+    return this._teardownTool(id, opts);
+  },
+  _teardownTool(id, opts = {}) {
+    const idx = this.tools.findIndex(x => x.id === id);
+    if (idx >= 0) this.tools.splice(idx, 1);
+    delete this.byId[id];
+    unregisterDetectorsByTool(id);
+    for (let i = this.paletteSources.length - 1; i >= 0; i--) {
+      const s = this.paletteSources[i];
+      if (s && typeof s === 'object' && s.toolId === id) this.paletteSources.splice(i, 1);
+    }
+    for (let i = homeWidgets.length - 1; i >= 0; i--) {
+      const w = homeWidgets[i];
+      if (w.toolId === id || w.id === id) homeWidgets.splice(i, 1);
+    }
+    if (workbench.splitId(this) === id) workbench.closeSplit(current, this);
+    workbench.closeTab(id, current, this);
+    if (!opts.silent) {
+      if (current === id) go('home');
+      refreshNav();
+      if (current === 'home') Hub.reload();
+    }
+    return true;
+  },
+  isBuiltinId(id) {
+    return id === 'home' || builtinArchive.has(id);
+  },
+  removedBuiltinTools() {
+    const removed = new Set(readRemovedBuiltinToolIds());
+    return [...builtinArchive.values()]
+      .filter(t => removed.has(t.id))
+      .sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000) || a.name.localeCompare(b.name));
+  },
+  removeBuiltinTool(id, opts = {}) {
+    if (!id || id === 'home' || !this.byId[id] || !this.byId[id].builtin) return false;
+    writeRemovedBuiltinToolIds([...readRemovedBuiltinToolIds(), id]);
+    const pinList = store.get('pins', []);
+    if (Array.isArray(pinList) && pinList.includes(id)) {
+      store.set(
+        'pins',
+        pinList.filter(x => x !== id),
+      );
+    }
+    const hidList = store.get('hidden-tools', []);
+    if (Array.isArray(hidList) && hidList.includes(id)) {
+      store.set(
+        'hidden-tools',
+        hidList.filter(x => x !== id),
+      );
+    }
+    return this._teardownTool(id, opts);
+  },
+  // Re-add a deleted built-in tool (used when its tool JSON is imported).
+  readdBuiltinTool(id) {
+    if (!id || !builtinArchive.has(id)) return false;
+    writeRemovedBuiltinToolIds(readRemovedBuiltinToolIds().filter(x => x !== id));
+    if (!this.byId[id]) this.register(builtinArchive.get(id), { ignoreRemoved: true });
+    return true;
+  },
+  syncBuiltinTools() {
+    const removed = new Set(readRemovedBuiltinToolIds());
+    let changed = false;
+    for (const id of removed) {
+      if (this.byId[id]?.builtin) {
+        this._teardownTool(id, { silent: true });
+        changed = true;
+      }
+    }
+    for (const [id, spec] of builtinArchive.entries()) {
+      if (!removed.has(id) && !this.byId[id]) {
+        this.register(spec, { ignoreRemoved: true });
+        changed = true;
+      }
+    }
+    if (changed && booted) {
+      this.tools.sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000) || a.name.localeCompare(b.name));
+      refreshNav();
+      if (current === 'home') Hub.reload();
     }
   },
   go,
@@ -289,6 +409,8 @@ Hub.exportProfile = () =>
       customPresets: store.get('custom-presets', []),
       pins: pins(),
       hiddenTools: hiddenTools(),
+      removedBuiltinTools: readRemovedBuiltinToolIds(),
+      removedBuiltinThemes: themes.removedBuiltinIds(),
       navCollapsed: store.get('nav-collapsed', []),
     },
     null,
@@ -331,6 +453,9 @@ Hub.importProfile = raw => {
       'hidden-tools',
       obj.hiddenTools.filter(id => typeof id === 'string' && id !== 'home'),
     );
+  if (Array.isArray(obj.removedBuiltinTools)) writeRemovedBuiltinToolIds(obj.removedBuiltinTools);
+  if (Array.isArray(obj.removedBuiltinThemes)) themes.setRemovedBuiltins(obj.removedBuiltinThemes);
+  Hub.syncBuiltinTools();
   if (Array.isArray(obj.navCollapsed))
     store.set(
       'nav-collapsed',
@@ -350,7 +475,7 @@ Hub.exportBuildConfig = () =>
       name: brandName(),
       kits: [],
       tools: Hub.visibleTools()
-        .filter(t => t.id !== 'home')
+        .filter(t => t.id !== 'home' && !t.custom)
         .map(t => t.id),
       themes: themes
         .list()
@@ -411,7 +536,9 @@ function buildNav() {
     if (!g) groups.push((g = { name: t.group, tools: [] }));
     g.tools.push(t);
   });
-  $('#nav').innerHTML = groups
+  const navEl = $('#nav');
+  if (!navEl) return;
+  navEl.innerHTML = groups
     .map(g => {
       const closed = g.name && !g.pinned && collapsed.includes(g.name);
       return `<div class="nav-group${closed ? ' closed' : ''}">${g.name ? `<button class="nav-label" ${g.pinned ? 'disabled' : `data-group="${esc(g.name)}" title="Show or hide" aria-expanded="${!closed}"`}><span>${esc(g.name)}</span>${g.pinned ? '' : `<i>${g.tools.length}</i>`}</button>` : ''}<div class="nav-items">${g.tools
@@ -569,7 +696,8 @@ function openPalette() {
     let all = base(words.length > 0);
     Hub.paletteSources.forEach(src => {
       try {
-        all = all.concat(src(q) || []);
+        const res = typeof src === 'function' ? src(q) : src && typeof src.fn === 'function' ? src.fn(q) : [];
+        all = all.concat(res || []);
       } catch (e) {
         console.error(e);
       }
@@ -801,6 +929,7 @@ function paintConnectionBadge() {
 
 /* ---- boot (runs after all tool modules have registered) ---- */
 Hub.boot = function () {
+  Hub.syncBuiltinTools();
   // Sidebar and palette order: by `order`, then by name. Groups appear in the order of their first tool.
   Hub.tools.sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000) || a.name.localeCompare(b.name));
   const brand = $('.brand span');
@@ -860,6 +989,7 @@ Hub.boot = function () {
       history.replaceState(null, '', '#/' + store.get('last', 'home'));
     } catch (e) {}
   }
+  booted = true;
   onHash();
 };
 

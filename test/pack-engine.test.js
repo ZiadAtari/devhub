@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -21,6 +21,7 @@ import {
 import { themes } from '../src/core/themes.js';
 import { appearance } from '../src/core/appearance.js';
 import { closeStyleStudio, isStyleStudioOpen, openStyleStudio } from '../src/core/style-studio.js';
+import { initCustomizeUI, openCustomizeDialog } from '../src/core/customize-ui.js';
 
 const loadThemeJson = name => JSON.parse(readFileSync(resolve(process.cwd(), 'src/themes', name + '.json'), 'utf8'));
 
@@ -38,6 +39,7 @@ describe('Style Packs v2, OKLCH color engine & Live Style Studio', () => {
     ]) {
       themes.register(loadThemeJson(id));
     }
+    initCustomizeUI();
   });
 
   beforeEach(() => {
@@ -49,6 +51,16 @@ describe('Style Packs v2, OKLCH color engine & Live Style Studio', () => {
     document.documentElement.removeAttribute('style');
     themes.init('dark');
     appearance.reset(false);
+  });
+
+  afterEach(() => {
+    document.querySelectorAll('.modal-back,.modal').forEach(n => n.remove());
+    closeStyleStudio();
+    for (const t of themes.list()) {
+      if (!t.builtin) themes.removeCustom(t.id);
+    }
+    themes.setRemovedBuiltins([]);
+    localStorage.clear();
   });
 
   it('converts hex <-> OKLCH accurately and lifts contrast to WCAG AA', () => {
@@ -318,5 +330,143 @@ describe('Style Packs v2, OKLCH color engine & Live Style Studio', () => {
     expect(appearance.getDraft().mixins.materials).toBe('');
     expect(document.documentElement.dataset.matEnclosure).toBe('hairline');
     closeStyleStudio();
+  });
+
+  it('deletes custom and default packs for good after a confirmation, prunes Layer Mixer mixins, re-adds them from pack JSON, and keeps 1 dark + 1 light theme', () => {
+    expect(themes.removeCustom('dark')).toBe(false);
+    const lastConfirm = () => [...document.querySelectorAll('.dh-confirm')].pop();
+    const confirmOk = () => lastConfirm().querySelector('[data-confirm-ok]').click();
+
+    const customPack = JSON.stringify({
+      schemaVersion: 2,
+      id: 'deletable-pack',
+      name: 'Deletable Pack',
+      schemes: { dark: { seed: { canvas: '#14171c', accent: '#3ae68c' } } },
+      materials: { enclosure: 'wireframe' },
+    });
+    themes.importTheme(customPack, true);
+    expect(themes.get('deletable-pack')).toBeTruthy();
+
+    // Reference custom pack in Layer Mixer, then delete via Style Studio (asks first, no Undo)
+    themes.apply('dark', true);
+    appearance.applyLayerMixin('palette', 'deletable-pack');
+    expect(appearance.getDraft().mixins.palette).toBe('deletable-pack');
+
+    const drawer = openStyleStudio('packs');
+    expect(drawer.querySelector('[data-st-del-pack="dark"]')).not.toBeNull();
+    drawer.querySelector('[data-st-del-pack="deletable-pack"]').click();
+    expect(themes.get('deletable-pack')).toBeTruthy();
+    lastConfirm().querySelector('[data-confirm-cancel]').click();
+    expect(themes.get('deletable-pack')).toBeTruthy();
+    drawer.querySelector('[data-st-del-pack="deletable-pack"]').click();
+    confirmOk();
+    expect(themes.get('deletable-pack')).toBeNull();
+    expect(appearance.getDraft().mixins.palette).toBe('');
+    expect(document.querySelector('#toasts .toast-btn')).toBeNull();
+
+    // Re-importing the pack JSON brings it back
+    themes.importTheme(customPack, false);
+    expect(themes.get('deletable-pack')).toBeTruthy();
+
+    // Header #st-del-pack deletes the active built-in pack; no restore UI is offered
+    const nordJson = themes.exportPack('nord');
+    themes.apply('nord', true);
+    closeStyleStudio();
+    const activeDrawer = openStyleStudio('packs');
+    activeDrawer.querySelector('#st-del-pack').click();
+    confirmOk();
+    expect(themes.get('nord')).toBeNull();
+    expect(themes.removedBuiltinIds()).toContain('nord');
+    expect(activeDrawer.querySelector('#st-removed-toggle')).toBeNull();
+    expect(activeDrawer.querySelector('[data-st-restore-pack]')).toBeNull();
+    closeStyleStudio();
+
+    // A deleted default pack comes back by importing its exported JSON
+    themes.importTheme(nordJson, false);
+    expect(themes.get('nord')?.builtin).toBe(true);
+    expect(themes.removedBuiltinIds()).not.toContain('nord');
+    // ...but a present built-in id stays reserved
+    expect(() => themes.importTheme(nordJson, false)).toThrow(/reserved/);
+
+    // Customize -> Appearance [data-theme-del] asks first; no Removed button or restore strip
+    const appDlg = openCustomizeDialog('appearance');
+    appDlg.box.querySelector('[data-theme-del="deletable-pack"]').click();
+    confirmOk();
+    expect(themes.get('deletable-pack')).toBeNull();
+
+    // Delete built-in base pack used by custom child -> child still compiles via fallback archive
+    themes.importTheme(
+      JSON.stringify({
+        schemaVersion: 2,
+        id: 'braun-child',
+        name: 'Braun Child',
+        extends: 'braun-light',
+        schemes: { light: { seed: { canvas: '#e9e3d5', accent: '#1d7a46' } } },
+      }),
+      true,
+    );
+    appDlg.box.querySelector('[data-theme-del="braun-light"]').click();
+    confirmOk();
+    expect(themes.get('braun-light')).toBeNull();
+    expect(appearance.compiled().materials.enclosure).toBe('beveled');
+    expect(appDlg.box.querySelector('#cu-th-removed-toggle')).toBeNull();
+    expect(appDlg.box.querySelector('[data-theme-restore]')).toBeNull();
+    expect(appDlg.box.textContent).not.toContain('Removed');
+    appDlg.close();
+
+    // Keeps at least one dark and one light theme
+    themes.removeCustom('braun-child');
+    for (const id of ['nord', 'braun-dark', 'crt-phosphor', 'solarized-light', 'swiss-editorial']) {
+      expect(themes.removeTheme(id)).toBe(true);
+    }
+    expect(
+      themes
+        .list()
+        .map(t => t.id)
+        .sort(),
+    ).toEqual(['dark', 'light']);
+    expect(themes.deleteBlockedReason('dark')).toMatch(/last dark theme/);
+    expect(themes.deleteBlockedReason('light')).toMatch(/last light theme/);
+    expect(themes.removeTheme('dark')).toBe(false);
+    expect(themes.removeTheme('light')).toBe(false);
+    expect(appearance.deletePack('light')).toBe(false);
+
+    // The UI explains why instead of offering Delete
+    const blockDlg = openCustomizeDialog('appearance');
+    blockDlg.box.querySelector('[data-theme-del="light"]').click();
+    expect(lastConfirm().querySelector('[data-confirm-ok]')).toBeNull();
+    expect(lastConfirm().textContent).toContain('at least one dark and one light theme');
+    lastConfirm().querySelector('[data-confirm-cancel]').click();
+    expect(themes.get('light')).toBeTruthy();
+    blockDlg.close();
+
+    // A second light pack makes the default light pack deletable again
+    themes.importTheme(
+      JSON.stringify({
+        schemaVersion: 2,
+        id: 'my-light',
+        name: 'My Light',
+        schemes: { light: { seed: { canvas: '#f4f1ea', accent: '#1d7a46' } } },
+      }),
+      false,
+    );
+    expect(themes.removeTheme('light')).toBe(true);
+    expect(themes.deleteBlockedReason('my-light')).toMatch(/last light theme/);
+
+    // A profile import can't strip every dark or light theme either
+    themes.removeCustom('my-light');
+    themes.setRemovedBuiltins([
+      'dark',
+      'light',
+      'nord',
+      'braun-dark',
+      'braun-light',
+      'crt-phosphor',
+      'solarized-light',
+      'swiss-editorial',
+    ]);
+    const ids = themes.list();
+    expect(ids.some(t => t.colorScheme === 'dark' || t.schemes?.dark)).toBe(true);
+    expect(ids.some(t => t.colorScheme === 'light' || t.schemes?.light)).toBe(true);
   });
 });

@@ -16,6 +16,7 @@ export function registerDetector(spec) {
   const entry = {
     id,
     tool: spec.tool || '',
+    owner: spec.owner || spec.tool || '',
     priority: typeof spec.priority === 'number' ? spec.priority : 50,
     test: spec.test,
   };
@@ -27,6 +28,15 @@ export function registerDetector(spec) {
 
 export function clearDetectors() {
   detectors.length = 0;
+}
+
+export function unregisterDetectorsByTool(toolId) {
+  if (!toolId) return;
+  for (let i = detectors.length - 1; i >= 0; i--) {
+    if (detectors[i].tool === toolId || detectors[i].owner === toolId) {
+      detectors.splice(i, 1);
+    }
+  }
 }
 
 export function listDetectors() {

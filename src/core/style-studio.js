@@ -123,12 +123,14 @@ function renderPacksTab(compiled, list) {
       ${photoSwatches.length ? `<div class="st-swatches">${photoSwatches.map(h => `<i style="background:${esc(h)}" title="${esc(h)}"></i>`).join('')}<span class="faint" style="font-size:11px;margin-left:auto">Applied to Light &amp; Dark</span></div>` : ''}
     </div>
     <div class="st-sec">
-      <div class="st-sec-title"><span>Switch or Remix Installed Pack</span></div>
+      <div class="st-sec-title">
+        <span>Switch or Remix Installed Pack</span>
+      </div>
       <div class="st-chips">
         ${list
           .map(
             t =>
-              `<button type="button" class="st-chip${t.id === compiled.packId ? ' on' : ''}" data-st-pick-pack="${esc(t.id)}">${esc(t.name)}</button>`,
+              `<span class="st-chip-grp${t.id === compiled.packId ? ' on' : ''}"><button type="button" class="st-chip" data-st-pick-pack="${esc(t.id)}">${esc(t.name)}</button><button type="button" class="st-chip-del" data-st-del-pack="${esc(t.id)}" title="Delete ${esc(t.name)}" aria-label="Delete ${esc(t.name)}">${icon('trash', 11)}</button></span>`,
           )
           .join('')}
       </div>
@@ -346,6 +348,7 @@ function renderStudio() {
   const list = themes.list();
   const comparing = appearance.isComparing();
   const scheme = compiled.scheme;
+  const activeTheme = themes.get(compiled.packId);
 
   studioEl.innerHTML = `
     <div class="st-head">
@@ -355,6 +358,7 @@ function renderStudio() {
       <button type="button" class="btn ghost sm icon" id="st-undo" title="Undo" ${appearance.canUndo() ? '' : 'disabled'}>${icon('rotate-ccw', 13)}</button>
       <button type="button" class="btn ghost sm icon" id="st-redo" title="Redo" ${appearance.canRedo() ? '' : 'disabled'}>${icon('repeat', 13)}</button>
       <button type="button" class="btn ghost sm icon" id="st-compare" title="Hold or click to compare original" aria-pressed="${comparing}">${icon('eye', 14)}</button>
+      ${activeTheme ? `<button type="button" class="btn ghost sm icon danger" id="st-del-pack" data-st-del-pack="${esc(activeTheme.id)}" title="Delete pack">${icon('trash', 13)}</button>` : ''}
       <button type="button" class="btn ghost sm icon" id="st-close" title="Close Style Studio">${icon('x', 14)}</button>
     </div>
     <div class="st-tabs">
@@ -617,6 +621,11 @@ function bindStudioEvents() {
     if (tabBtn) {
       studioTab = tabBtn.dataset.stTab;
       return renderStudio();
+    }
+    const delPack = t.closest('[data-st-del-pack]');
+    if (delPack) {
+      appearance.confirmDeletePack(delPack.dataset.stDelPack, { onDone: () => renderStudio() });
+      return;
     }
     const pickPack = t.closest('[data-st-pick-pack]');
     if (pickPack) {

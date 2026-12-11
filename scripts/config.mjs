@@ -2,7 +2,7 @@
    BUILD CONFIG RESOLVER, VALIDATOR, CSP GENERATOR & VIRTUAL ENTRY COMPOSER
    ============================================================================= */
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { resolve, dirname, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CATALOG_VERSION, KITS, TOOLS, THEMES, ADAPTERS } from '../src/kits/catalog.js';
 
@@ -73,9 +73,11 @@ export function loadConfig(overrides = {}, env = process.env, rootDir = ROOT) {
     description: raw.description || '',
     kits: Array.isArray(raw.kits) ? raw.kits.slice() : [],
     tools: Array.isArray(raw.tools) ? raw.tools.slice() : [],
+    customTools: Array.isArray(raw.customTools) ? raw.customTools.slice() : [],
     exclude: Array.isArray(raw.exclude) ? raw.exclude.slice() : [],
     themes: Array.isArray(raw.themes) ? raw.themes.slice() : ['dark', 'light'],
     defaultTheme: raw.defaultTheme || 'system',
+    runtimeCustomTools: raw.runtimeCustomTools !== false,
     connection: {
       mode: raw.connection?.mode || 'offline',
       adapters: Array.isArray(raw.connection?.adapters) ? raw.connection.adapters.slice() : ['file'],
@@ -91,6 +93,8 @@ export function loadConfig(overrides = {}, env = process.env, rootDir = ROOT) {
     next.kits = splitCsv(overrides.kits ?? env.DEVHUB_KITS);
   if (overrides.tools !== undefined || env.DEVHUB_TOOLS !== undefined)
     next.tools = splitCsv(overrides.tools ?? env.DEVHUB_TOOLS);
+  if (overrides.customTools !== undefined || env.DEVHUB_CUSTOM_TOOLS !== undefined)
+    next.customTools = splitCsv(overrides.customTools ?? env.DEVHUB_CUSTOM_TOOLS);
   if (overrides.exclude !== undefined || env.DEVHUB_EXCLUDE !== undefined)
     next.exclude = splitCsv(overrides.exclude ?? env.DEVHUB_EXCLUDE);
   if (overrides.themes !== undefined || env.DEVHUB_THEMES !== undefined)
@@ -120,8 +124,10 @@ export function validateAndResolveConfig(rawConfig, meta = {}) {
     throw new Error(`Unsupported config schemaVersion "${rawConfig.schemaVersion}" (expected 1)`);
   }
 
+  const rootDir = meta.rootDir || ROOT;
   const kits = rawConfig.kits || [];
   const explicitTools = rawConfig.tools || [];
+  const rawCustomTools = rawConfig.customTools || [];
   const exclude = rawConfig.exclude || [];
   const themes = rawConfig.themes || ['dark', 'light'];
   const defaultTheme = rawConfig.defaultTheme || 'system';
@@ -141,6 +147,28 @@ export function validateAndResolveConfig(rawConfig, meta = {}) {
     if (!TOOLS[t]) throw new Error(`Unknown tool "${t}" in exclude[]`);
   }
 
+  if (!Array.isArray(rawCustomTools)) {
+    throw new Error('customTools must be an array of relative .js or .mjs file paths');
+  }
+  const customToolSet = new Set();
+  for (const rawPath of rawCustomTools) {
+    if (typeof rawPath !== 'string' || !rawPath.trim()) {
+      throw new Error('Each customTools entry must be a non-empty file path string');
+    }
+    const trimmed = rawPath.trim();
+    if (/[;"'\r\n]/.test(trimmed) || !/\.(mjs|js)$/.test(trimmed)) {
+      throw new Error(`Invalid customTools entry "${trimmed}": must be a .js or .mjs file path`);
+    }
+    const abs = resolve(rootDir, trimmed);
+    const rel = relative(rootDir, abs);
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
+      throw new Error(`Invalid customTools entry "${trimmed}": path must stay inside the workspace root`);
+    }
+    if (!existsSync(abs)) {
+      throw new Error(`Custom tool entry not found: "${trimmed}"`);
+    }
+    customToolSet.add('/' + rel.replace(/\\/g, '/'));
+  }
   const excludeSet = new Set(exclude);
   const toolSet = new Set();
   for (const k of kits) {
@@ -199,6 +227,11 @@ export function validateAndResolveConfig(rawConfig, meta = {}) {
     }
   }
 
+  if (rawConfig.runtimeCustomTools !== undefined && typeof rawConfig.runtimeCustomTools !== 'boolean') {
+    throw new Error('runtimeCustomTools must be a boolean');
+  }
+  const runtimeCustomTools = rawConfig.runtimeCustomTools !== false;
+
   if (!FILENAME_RE.test(filename)) {
     throw new Error(`Invalid output.filename "${filename}". Must be a safe .html filename without directories.`);
   }
@@ -210,8 +243,10 @@ export function validateAndResolveConfig(rawConfig, meta = {}) {
     name: String(rawConfig.name || 'DevHub').trim() || 'DevHub',
     kits: [...new Set(kits)],
     tools: [...toolSet],
+    customTools: [...customToolSet],
     themes: [...themeSet],
     defaultTheme,
+    runtimeCustomTools,
     connection: {
       mode,
       adapters: [...adapterSet],
@@ -252,6 +287,15 @@ export function generateVirtualEntry(resolved) {
   resolved.tools.forEach(id => {
     lines.push(`import '${TOOLS[id].entry}';`);
   });
+
+  (resolved.customTools || []).forEach(entryPath => {
+    lines.push(`import '${entryPath}';`);
+  });
+
+  if (resolved.runtimeCustomTools !== false) {
+    lines.push("import { initCustomToolsFeature } from '/src/core/tool-builder-ui.js';");
+    lines.push('initCustomToolsFeature();');
+  }
 
   return lines.join('\n') + '\n';
 }

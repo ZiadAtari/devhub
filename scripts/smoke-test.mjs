@@ -231,7 +231,7 @@ await fsPage.evaluate(async () => {
   await d.removeEntry('devhub-data.json').catch(() => {});
 });
 await fsPage.reload();
-(await fsPage.locator('.banner', { hasText: 'Where should DevHub keep your data' }).count())
+(await fsPage.locator('.banner', { hasText: 'Save data to a local JSON file' }).count())
   ? ok('first-run storage banner')
   : fail('no first-run banner');
 await fsPage.click('[data-storage="link"]');
