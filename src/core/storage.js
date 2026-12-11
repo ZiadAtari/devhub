@@ -2,6 +2,8 @@
    STORAGE
    - store:    small per-browser settings (theme, last tool, tool options).
                Kept in localStorage only. Never written to the data file.
+               Setup keys (theme, packs, deleted tools/themes, pins, layout) are
+               kept per file when DevHub is opened from disk (see FILE_SCOPED).
    - data:     your real data (tasks, and anything a tool saves with
                DevHub.data.set). Kept in localStorage AND, when linked, mirrored
                to a .json file you choose, so it survives cleared browser data.
@@ -13,11 +15,68 @@ import { VERSION } from './version.js';
 import { mergeDocs } from './merge.js';
 
 /* ---- persistent settings (namespaced localStorage) ---- */
+// Browsers give every page opened from disk (file://) one shared localStorage, so without
+// a scope every copy of DevHub.html would show the same theme and deleted tools/themes.
+// These setup keys are kept per file (by its path); data, sync settings and tool options stay shared.
+const FILE_SCOPED = [
+  /^theme/,
+  /^custom-themes$/,
+  /^custom-presets$/,
+  /^removed-builtin-/,
+  /^pins$/,
+  /^hidden-tools$/,
+  /^nav-collapsed$/,
+  /^appearance$/,
+  /^style-draft$/,
+  /^home-layout$/,
+  /^home-tools-filter$/,
+  /^workbench-/,
+  /^custom-css-consent$/,
+  /^safe-style-mode$/,
+];
+export const isFileScopedKey = k => FILE_SCOPED.some(re => re.test(k));
+
+// Short, stable id for this file's path (FNV-1a), or '' when not opened from disk.
+export function fileScopeId(loc = typeof location !== 'undefined' ? location : null) {
+  if (!loc || loc.protocol !== 'file:') return '';
+  let h = 0x811c9dc5;
+  for (const ch of decodeURIComponent(loc.pathname || '')) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36);
+}
+
+const MIGRATED_KEY = 'setup-scoped';
+
 export const store = {
   ns: 'devhub:',
+  scope: undefined,
+  key(k) {
+    if (this.scope === undefined) this.initScope();
+    return this.scope && isFileScopedKey(k) ? `${this.ns}@${this.scope}:${k}` : this.ns + k;
+  },
+  // Set up the per-file scope. Setup saved before scoping existed moves to the first file
+  // opened afterwards (normally the one already in use), so later files start clean.
+  initScope(scope = fileScopeId()) {
+    this.scope = scope;
+    if (!scope) return;
+    try {
+      if (localStorage.getItem(this.ns + MIGRATED_KEY)) return;
+      for (const full of Object.keys(localStorage)) {
+        if (!full.startsWith(this.ns) || full.startsWith(this.ns + '@')) continue;
+        const k = full.slice(this.ns.length);
+        if (!isFileScopedKey(k)) continue;
+        const to = `${this.ns}@${scope}:${k}`;
+        if (localStorage.getItem(to) == null) localStorage.setItem(to, localStorage.getItem(full));
+        localStorage.removeItem(full);
+      }
+      localStorage.setItem(this.ns + MIGRATED_KEY, '1');
+    } catch (e) {}
+  },
   get(k, d) {
     try {
-      const v = localStorage.getItem(this.ns + k);
+      const v = localStorage.getItem(this.key(k));
       return v == null ? d : JSON.parse(v);
     } catch (e) {
       return d;
@@ -25,7 +84,7 @@ export const store = {
   },
   set(k, v) {
     try {
-      localStorage.setItem(this.ns + k, JSON.stringify(v));
+      localStorage.setItem(this.key(k), JSON.stringify(v));
       this.failed = false;
       return true;
     } catch (e) {
@@ -42,7 +101,7 @@ export const store = {
   },
   del(k) {
     try {
-      localStorage.removeItem(this.ns + k);
+      localStorage.removeItem(this.key(k));
     } catch (e) {}
   },
 };

@@ -4,7 +4,9 @@
 // Run `npm run build` first.
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer } from 'node:http';
 
 let chromium;
@@ -674,6 +676,29 @@ await page.click('#conn-badge');
 (await page.textContent('#conn-badge')).includes('Offline')
   ? ok('toggles back to Offline mode')
   : fail('expected Offline badge after second toggle');
+
+// 11. Each copy of DevHub.html opened from disk keeps its own setup (theme, deleted tools, pins).
+await page.evaluate(() => {
+  DevHub.removeBuiltinTool('regex');
+  DevHub.store.set('theme', 'light');
+});
+const copyPath = join(mkdtempSync(join(tmpdir(), 'devhub-copy-')), 'DevHub.html');
+copyFileSync(file, copyPath);
+const copyPage = await ctx.newPage();
+copyPage.on('pageerror', e => errors.push('pageerror (copy): ' + e.message));
+await copyPage.goto(pathToFileURL(copyPath).href + '#/home');
+const copyState = await copyPage.evaluate(() => ({
+  regex: Boolean(DevHub.byId.regex),
+  theme: DevHub.store.get('theme', 'system'),
+}));
+copyState.regex && copyState.theme !== 'light'
+  ? ok('a second copy of the file starts with its own setup')
+  : fail('setup leaked into another copy of the file: ' + JSON.stringify(copyState));
+await copyPage.close();
+await page.reload();
+(await page.evaluate(() => !DevHub.byId.regex && DevHub.store.get('theme') === 'light'))
+  ? ok('the original file keeps its setup')
+  : fail('the original file lost its setup');
 
 errors.length ? fail('errors:\n  ' + errors.join('\n  ')) : ok('no console errors');
 await browser.close();

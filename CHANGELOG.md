@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Separate Setup per File:** Browsers share one storage area across every page opened from disk, so a newly downloaded DevHub.html used to show the same theme, deleted tools and themes, pins and layout as your other copies. That setup is now kept per file (by its path). Tasks, notes, custom tools, sync settings and tool options stay shared. Setup saved before this change moves to the first file you open afterwards.
+
 ## 1.1.0
 
 Zero-CLI Custom Tools & visual Tool Builder, permanent deletes for theme packs and tools, conflict-free build-time `customTools` authoring, and rail/chip material polish. This is the first release since 0.9.2, so it also ships everything listed under 1.0.1 and 1.0.0 below.
