@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
+
+Each DevHub file now keeps its own theme and tool setup.
 
 - **Separate Setup per File:** Browsers share one storage area across every page opened from disk, so a newly downloaded DevHub.html used to show the same theme, deleted tools and themes, pins and layout as your other copies. That setup is now kept per file (by its path). Tasks, notes, custom tools, sync settings and tool options stay shared. Setup saved before this change moves to the first file you open afterwards.
 
