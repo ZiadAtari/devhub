@@ -159,9 +159,32 @@ DevHub.register({
   name: 'ID inspector',
   group: 'Inspect',
   icon: 'fingerprint',
+  kit: 'inspect',
   desc: 'Decode UUID, ULID, ObjectId, Snowflake and KSUID (incl. creation time); generate v7 / ULID',
   keywords:
     'uuid guid ulid objectid mongodb snowflake ksuid nanoid decode version timestamp v7 v4 v1 created when generate sortable id',
+  detect: [
+    {
+      id: 'ids-std',
+      priority: 41,
+      test({ raw, one }) {
+        if (!one) return null;
+        if (/^\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}?$/i.test(raw))
+          return { what: 'a UUID', label: 'Inspect this UUID' };
+        if (/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i.test(raw) && /[A-Z]/i.test(raw))
+          return { what: 'a ULID', label: 'Inspect this ULID' };
+        if (/^[0-9a-f]{24}$/i.test(raw)) return { what: 'a MongoDB ObjectId', label: 'Inspect this ObjectId' };
+        if (/^[0-9A-Za-z]{27}$/.test(raw) && /[A-Z]/.test(raw) && /[a-z]/.test(raw))
+          return { what: 'a KSUID', label: 'Inspect this KSUID' };
+      },
+    },
+    {
+      id: 'ids-snowflake',
+      priority: 43,
+      test: ({ raw, one }) =>
+        one && /^\d{15,20}$/.test(raw) && { what: 'a Snowflake ID', label: 'Decode this Snowflake ID' },
+    },
+  ],
   render(el, ctx) {
     let epoch = store.get('ids-epoch', 'twitter');
     el.innerHTML = `<div class="narrow" style="max-width:980px"><div class="panel"><input class="input mono" id="id-in" style="width:100%;font-size:17px;height:46px" spellcheck="false" placeholder="Paste a UUID, ULID, MongoDB ObjectId, Snowflake or KSUID">

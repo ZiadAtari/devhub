@@ -4,8 +4,8 @@
    everyone. Sort versions, find the highest match, and bump versions.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import * as semver from '../../core/semver.js';
-import '../../core/findings.css';
+import * as semver from '../../lib/semver.js';
+import '../../lib/findings.css';
 
 const { $, esc, icon, store } = DevHub;
 let lastRange = '',
@@ -24,8 +24,23 @@ DevHub.register({
   name: 'Semver playground',
   group: 'Node.js',
   icon: 'tag',
+  kit: 'node',
   desc: 'Test npm version ranges, see what ^ ~ and x allow, sort and bump versions',
   keywords: 'semver range version caret tilde npm satisfies match compare sort bump prerelease',
+  detect: {
+    priority: 51,
+    test: ({ raw, one }) =>
+      one &&
+      /^(\^|~|[<>]=?|=)?\s*v?\d+(\.(\d+|[xX*]))?(\.(\d+|[xX*]))?(-[\w.]+)?(\s*(\|\||-|\s)\s*(\^|~|[<>]=?|=)?\s*v?\d+(\.(\d+|[xX*])){0,2}(-[\w.]+)?)*$/.test(
+        raw,
+      ) &&
+      /\d\.(\d|[xX*])|[\^~]\s*v?\d|[<>]=?\s*v?\d+\.\d/.test(raw) &&
+      !/^\d+\.\d+$/.test(raw) &&
+      !/^(\d{1,3}\.){3}\d{1,3}/.test(raw) && {
+        what: /^[\^~<>=]|\s/.test(raw) ? 'a version range' : 'a version',
+        label: 'Test this version range',
+      },
+  },
   render(el, ctx) {
     if (ctx.input != null) {
       const t = ctx.input.trim();

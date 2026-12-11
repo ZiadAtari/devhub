@@ -242,3 +242,9 @@
     grid-template-columns: 1fr;
   }
 }
+.privacy.conn-warn {
+  background: var(--accent-weak);
+}
+.privacy.conn-warn .ic {
+  color: var(--accent);
+}

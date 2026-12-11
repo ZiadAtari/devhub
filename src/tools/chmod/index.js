@@ -3,6 +3,7 @@
    the matching commands, and what common modes are for.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import './chmod.css';
 
 const { $, $$, esc, icon, store } = DevHub;
 const WHO = ['Owner', 'Group', 'Others'],
@@ -67,8 +68,19 @@ DevHub.register({
   name: 'chmod',
   group: 'Reference',
   icon: 'shield',
+  kit: 'reference',
   desc: 'File permissions: checkboxes ⇄ 755 ⇄ rwxr-xr-x, with the commands',
   keywords: 'chmod permissions unix linux octal rwx 755 644 600 umask setuid setgid sticky file mode',
+  detect: {
+    priority: 48,
+    test: ({ raw, one }) =>
+      one &&
+      ((/^[0-7]{3,4}$/.test(raw) && !/^(19|20)\d\d$/.test(raw)) ||
+        /^[-dlbcps]?([r-][w-][xsS-]){2}[r-][w-][xtT-]$/.test(raw)) && {
+        what: 'file permissions',
+        label: 'Explain these permissions',
+      },
+  },
   render(el, ctx) {
     let mode = 0o755;
     try {

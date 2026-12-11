@@ -5,7 +5,7 @@
 import DevHub from '../../core/hub.js';
 import { parseLossless, sortLossless, stringifyLossless } from '../json/lossless.js';
 import './diff.css';
-import { diffArrays } from '../../core/diff.js';
+import { diffArrays } from '../../lib/diff.js';
 
 const { $, esc, icon, store } = DevHub;
 let mem = { a: '', b: '' };
@@ -53,8 +53,22 @@ DevHub.register({
   name: 'Diff',
   group: 'Debug',
   icon: 'diff',
+  kit: 'debug',
   desc: 'Compare two texts, configs or JSON, side by side or unified',
   keywords: 'diff compare text difference changes patch json compare merge side by side',
+  detect: [
+    {
+      id: 'diff-patch',
+      priority: 10,
+      test: ({ raw }) =>
+        /^(diff --git|--- a\/|\+\+\+ b\/|@@ -\d)/m.test(raw) && { what: 'a patch', label: 'Open in Diff' },
+    },
+    {
+      id: 'diff-fallback',
+      priority: 61,
+      test: ({ one, hasMatch }) => !one && !hasMatch() && { what: 'some text', label: 'Compare it with something' },
+    },
+  ],
   render(el, ctx) {
     if (ctx.input != null) {
       mem.a = ctx.input;

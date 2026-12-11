@@ -33,6 +33,10 @@
   #version {
     display: none;
   }
+  .sidebar-foot {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
   .sidebar-foot2 {
     justify-content: center;
   }

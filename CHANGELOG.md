@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.2
+
+Modular platform revamp, runtime customization, and instant Offline/Online toggle.
+
+- **Modular Kits & Custom Single-File Builds:** Tools are organized into 8 kits (`work`, `debug`, `transform`, `inspect`, `web`, `generate`, `reference`, `node`) with a CLI (`npm run devhub`) and `devhub.config.json` / presets (`full`, `minimal`, `web`, `node`, `connected-gist`) that tree-shake unused tools, shared libs, themes, and adapters into one self-contained `DevHub.html` with dynamic Content-Security-Policy.
+- **Customize Modal (Themes, Tools & Kits, Connection & Sync):** Switch between 6 built-in themes (`dark`, `light`, `nord`, `catppuccin-mocha`, `solarized-light`, `high-contrast`), import/export Schema v1 JSON themes, configure your paired Dark/Light themes for the sidebar toggle and `Follow system`, filter tools by kit or search with `Select all` + bulk `Show selected` / `Hide selected`, apply or save custom runtime View Presets, and export/import profiles or `devhub.config.json`.
+- **Instant Offline / Online Toggle & Guided Sync:** Default `DevHub.html` starts in **Offline mode** with a runtime network guard blocking outbound `fetch`, `XHR`, `WebSocket`, `EventSource`, and `sendBeacon`, and a one-click sidebar toggle to switch Online when needed. Simplified Connection & Sync screen with **Local file (`.json`)**, guided **GitHub Gist** sync (with three-way merge), and **Custom HTTP / WebDAV** + technical details tucked under Advanced.
+
 ## 0.9.1
 
 UI fixes.

@@ -3,6 +3,7 @@
    view, bitwise expressions, IEEE-754 floats, byte sizes and durations.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import './numbers.css';
 
 const { $, esc, icon, store } = DevHub;
 
@@ -180,9 +181,19 @@ DevHub.register({
   name: 'Numbers & bits',
   group: 'Transform',
   icon: 'binary',
+  kit: 'transform',
   desc: "Bases, two's complement, bitwise math, IEEE-754 floats, byte sizes, durations",
   keywords:
     'hex binary octal decimal base convert bits bitwise twos complement signed unsigned float ieee754 bytes kb mb gib size duration ms timeout calculator programmer',
+  detect: {
+    priority: 50,
+    test: ({ raw, one, hasMatch }) =>
+      one &&
+      (/^(0x[0-9a-f]+|0b[01]+|0o[0-7]+)$/i.test(raw) || (/^\d+$/.test(raw) && !hasMatch())) && {
+        what: 'a number',
+        label: 'Convert between bases',
+      },
+  },
   render(el, ctx) {
     let width = store.get('num-width', 32);
     el.innerHTML = `<div class="narrow" style="max-width:980px">

@@ -556,9 +556,14 @@ DevHub.register({
   name: 'HTTP request builder',
   group: 'Web & network',
   icon: 'send',
+  kit: 'web',
   desc: 'curl ⇄ fetch, axios, Python, Go, C#, Java, PowerShell and HTTPie',
   keywords:
     'curl convert fetch axios python requests go http client csharp java powershell invoke-restmethod httpie request builder copy as curl headers postman',
+  detect: {
+    priority: 10,
+    test: ({ raw }) => /^curl\s/i.test(raw) && { what: 'a curl command', label: 'Turn this curl into code' },
+  },
   render(el, ctx) {
     let lang = store.get('curl-lang', 'fetch');
     req = req || {

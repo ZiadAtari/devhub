@@ -14,13 +14,16 @@ DevHub.register({
   name: 'Git helpers',
   group: 'Work',
   icon: 'diff',
+  kit: 'work',
   desc: 'Branch names and commit messages from a ticket, and a commit message linter',
   keywords: 'git branch commit message conventional commits lint checkout semantic changelog',
   render(el, ctx) {
     const T = DevHub.tasks;
-    const open = T.all()
-      .filter(t => !t.archived && t.status !== 'done')
-      .sort((a, b) => (T.active() && T.active().id === a.id ? -1 : 0) || b.updated - a.updated);
+    const open = T
+      ? T.all()
+          .filter(t => !t.archived && t.status !== 'done')
+          .sort((a, b) => (T.active() && T.active().id === a.id ? -1 : 0) || b.updated - a.updated)
+      : [];
     const pref = store.get('git', { type: 'feat', style: 'prefix', conventional: true });
     const typeOpts = Object.entries(TYPES)
       .map(([k, d]) => `<option value="${k}" title="${esc(d)}">${k}: ${esc(d)}</option>`)
@@ -130,7 +133,7 @@ DevHub.register({
     });
 
     // the ticket being worked on, or the one in the address (#/git/T-12), is picked by default
-    const want = (ctx.arg && String(ctx.arg).toUpperCase()) || (T.active() && T.active().id);
+    const want = (ctx.arg && String(ctx.arg).toUpperCase()) || (T && T.active && T.active() && T.active().id);
     if (want && open.some(t => t.id === want)) {
       $('#g-ticket', el).value = want;
       pickTicket();
@@ -144,7 +147,7 @@ DevHub.register({
 });
 
 DevHub.paletteSources.push(() => {
-  const a = DevHub.tasks.active && DevHub.tasks.active();
+  const a = DevHub.tasks && DevHub.tasks.active && DevHub.tasks.active();
   return a
     ? [
         {

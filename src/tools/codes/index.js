@@ -4,6 +4,7 @@
    ============================================================================= */
 import DevHub from '../../core/hub.js';
 import { CATS } from './data.js';
+import './codes.css';
 
 const { $, esc, icon, store } = DevHub;
 
@@ -13,9 +14,37 @@ DevHub.register({
   name: 'Error & status codes',
   group: 'Debug',
   icon: 'status',
+  kit: 'debug',
   desc: 'HTTP, errno, exit codes, signals, SQL, gRPC and more, with what to check',
   keywords:
     'http status code errno exit code signal sqlstate mysql oracle postgres grpc websocket hresult 404 500 137 econnrefused',
+  detect: [
+    {
+      id: 'codes-http',
+      priority: 47,
+      test: ({ raw, one }) =>
+        one && /^[1-5]\d\d$/.test(raw) && { what: 'an HTTP status', label: 'Look up this status code' },
+    },
+    {
+      id: 'codes-err',
+      priority: 49,
+      test: ({ raw, one }) =>
+        one &&
+        (/^(E[A-Z0-9]{3,}|SIG[A-Z]+|(?=[A-Z]*\d)[0-9A-Z]{5}|ORA-\d{5})$/.test(raw) ||
+          /^(exit (code )?\d+|0x[0-9a-f]{8})$/i.test(raw)) &&
+        !/^\d+$/.test(raw) && { what: 'an error code', label: 'Look up this code' },
+    },
+    {
+      id: 'codes-node',
+      priority: 52,
+      test: ({ raw, one }) =>
+        one &&
+        /^ERR_[A-Z][A-Z_]{3,}$|^UND_ERR_[A-Z_]+$/.test(raw) && {
+          what: 'a Node.js error code',
+          label: 'Look up this code',
+        },
+    },
+  ],
   render(el, ctx) {
     let cat = store.get('codes-cat', 'all'),
       q = ctx.input != null ? ctx.input.trim() : ctx.arg || '';

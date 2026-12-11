@@ -4,6 +4,7 @@
    names, ranges, steps, L and #. Presets for the common schedules.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import './cron.css';
 
 const { $, esc, store, pad2 } = DevHub;
 
@@ -265,14 +266,34 @@ function describe(c) {
   );
 }
 
+const CRON_FIELD_RE = /^(\*|\?|[0-9A-Za-z]+(?:[-\/,#LW][0-9A-Za-z]*)*|\*\/\d+)$/;
+
 DevHub.register({
   id: 'cron',
   order: 70,
   name: 'Cron',
   group: 'Reference',
   icon: 'repeat',
+  kit: 'reference',
   desc: 'Explain cron expressions and list the next run times',
   keywords: 'cron crontab schedule expression quartz spring kubernetes cronjob github actions next run explain',
+  detect: {
+    priority: 40,
+    test({ raw, one }) {
+      if (!one) return null;
+      const parts = raw.split(/\s+/);
+      if (
+        (parts.length === 5 || parts.length === 6 || parts.length === 7) &&
+        parts.every(p => CRON_FIELD_RE.test(p)) &&
+        parts.some(p => /[*\/]/.test(p))
+      ) {
+        return { what: 'a cron expression', label: 'Explain this schedule' };
+      }
+      if (/^@(yearly|annually|monthly|weekly|daily|midnight|hourly|reboot)$/.test(raw)) {
+        return { what: 'a cron macro', label: 'Explain this schedule' };
+      }
+    },
+  },
   render(el, ctx) {
     let utc = store.get('cron-utc', false);
     el.innerHTML = `<div class="narrow" style="max-width:980px"><div class="panel"><input class="input mono" id="cr-in" style="width:100%;font-size:20px;height:50px;text-align:center;letter-spacing:.06em" spellcheck="false">

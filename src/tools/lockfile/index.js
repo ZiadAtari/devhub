@@ -4,9 +4,9 @@
    "why is this installed?" (the chain from your package.json to it).
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import * as semver from '../../core/semver.js';
+import * as semver from '../../lib/semver.js';
 import { parseLockfile, analyse } from './parse.js';
-import '../../core/findings.css';
+import '../../lib/findings.css';
 import './lockfile.css';
 
 const { $, esc, icon, store } = DevHub;
@@ -19,9 +19,28 @@ DevHub.register({
   name: 'Lockfile inspector',
   group: 'Node.js',
   icon: 'tree',
+  kit: 'node',
   desc: 'Dependency tree, duplicate versions and why a package is installed',
   keywords:
     'package-lock lockfile yarn.lock pnpm-lock npm ls why dependency tree duplicates dedupe transitive install scripts',
+  detect: {
+    priority: 20,
+    test({ raw, json }) {
+      if (json && !Array.isArray(json) && json.lockfileVersion != null && (json.packages || json.dependencies)) {
+        return { what: 'a package-lock.json', label: 'Inspect this lockfile' };
+      }
+      if (
+        /^# yarn lockfile v1/m.test(raw) ||
+        (/^__metadata:\s*$/m.test(raw) && /^\s+resolution: "/m.test(raw)) ||
+        (/^lockfileVersion: ['"]?\d/m.test(raw) && /^(importers|packages|dependencies):/m.test(raw))
+      ) {
+        return {
+          what: /^lockfileVersion/m.test(raw) ? 'a pnpm-lock.yaml' : 'a yarn.lock',
+          label: 'Inspect this lockfile',
+        };
+      }
+    },
+  },
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
     let tab = store.get('lock-tab', 'why'),

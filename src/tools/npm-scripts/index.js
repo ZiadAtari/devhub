@@ -4,7 +4,7 @@
    and the commands that break on Windows or in other package managers.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import { summary, renderFindings, md } from '../../core/findings.js';
+import { summary, renderFindings, md } from '../../lib/findings.js';
 import './npm-scripts.css';
 
 const { $, esc, icon } = DevHub;
@@ -342,9 +342,43 @@ DevHub.register({
   name: 'npm scripts',
   group: 'Node.js',
   icon: 'terminal',
+  kit: 'node',
   desc: 'What each script runs, pre/post hooks, and cross-platform pitfalls',
   keywords:
     'npm scripts package.json run pre post hooks lifecycle windows cross-env rimraf run-s run-p concurrently pnpm yarn',
+  detect: {
+    priority: 21,
+    test({ raw, json }) {
+      if (json && !Array.isArray(json)) {
+        if (
+          json.lockfileVersion != null ||
+          json.compilerOptions ||
+          json.snapshot?.meta ||
+          json.head?.callFrame ||
+          (Array.isArray(json.nodes) && json.nodes[0]?.callFrame)
+        )
+          return null;
+        if (
+          (json.name || json.version) &&
+          json.scripts &&
+          (json.dependencies ||
+            json.devDependencies ||
+            json.scripts ||
+            json.main ||
+            json.exports ||
+            json.engines ||
+            json.type)
+        ) {
+          return { what: 'a package.json', label: 'Explain its npm scripts' };
+        }
+        if (json.scripts && typeof json.scripts === 'object' && Object.keys(json).length <= 2) {
+          return { what: 'npm scripts', label: 'Explain these npm scripts' };
+        }
+      }
+      if (!json && /^\s*"scripts"\s*:\s*\{/.test(raw))
+        return { what: 'npm scripts', label: 'Explain these npm scripts' };
+    },
+  },
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
     el.innerHTML = `<div class="nd-wrap nd">

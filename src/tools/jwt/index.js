@@ -2,6 +2,7 @@
    JWT: decode, verify (HS/RS/PS/ES), create HS tokens
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import './jwt.css';
 
 const { $, esc, icon, utf8enc, bytesToB64, b64ToBytes, b64url, bytesToText, hlJSON, relTime } = DevHub;
 // No prototype, so an alg like "constructor" or "toString" is not taken for a supported algorithm.
@@ -73,8 +74,14 @@ DevHub.register({
   name: 'JWT',
   group: 'Inspect',
   icon: 'badge',
+  kit: 'inspect',
   desc: 'Decode, verify and create JSON Web Tokens',
   keywords: 'jwt token bearer jws oauth claims decode verify sign',
+  detect: {
+    priority: 10,
+    test: ({ raw }) =>
+      /^(Bearer\s+)?eyJ[\w-]*\.eyJ[\w-]*\.[\w-]*$/.test(raw) && { what: 'a JWT', label: 'Decode this token' },
+  },
   render(el, ctx) {
     el.innerHTML = `<div style="max-width:1100px">
       <div class="panel"><div class="panel-head"><h3>Token</h3><div class="spacer"></div><span id="jw-status"></span></div>

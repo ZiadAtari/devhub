@@ -1,0 +1,28 @@
+.hash-row {
+  display: grid;
+  grid-template-columns: 90px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.hash-row:last-child {
+  border-bottom: 0;
+}
+.hash-row .name {
+  font: 600 12px var(--mono);
+  color: var(--muted);
+}
+.hash-row .val {
+  font: 12.5px var(--mono);
+  word-break: break-all;
+}
+.hash-row.match {
+  background: var(--ok-weak);
+  border-radius: 8px;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.hash-row.match .name {
+  color: var(--ok);
+}

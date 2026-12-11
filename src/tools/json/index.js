@@ -271,8 +271,19 @@ DevHub.register({
   name: 'JSON',
   group: 'Transform',
   icon: 'braces',
+  kit: 'transform',
   desc: 'Format, validate, explore and query JSON',
   keywords: 'json format pretty print beautify minify validate lint sort tree jsonpath jq query filter path',
+  detect: {
+    priority: 30,
+    test({ raw, json }) {
+      if (!/^[\[{]/.test(raw)) return null;
+      if (json) return { what: 'JSON', label: 'Format this JSON' };
+      if (/[\]}]\s*$/.test(raw) && !/^\{[0-9a-f-]{32,36}\}$/i.test(raw)) {
+        return { what: 'broken JSON', label: 'Find the JSON error' };
+      }
+    },
+  },
   render(el, ctx) {
     let indent = DevHub.store.get('json-indent', 2);
     let view = DevHub.store.get('json-view', 'text');

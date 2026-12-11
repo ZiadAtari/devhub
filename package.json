@@ -1,6 +1,6 @@
 {
   "name": "devhub",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "private": true,
   "description": "An offline toolbox for everyday engineering work, built into one self-contained HTML file.",
   "type": "module",
@@ -9,7 +9,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "devhub": "node scripts/devhub.mjs",
     "new-tool": "node scripts/new-tool.mjs",
+    "verify": "node --test scripts/verify.mjs",
     "test": "vitest run && node scripts/smoke-test.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",

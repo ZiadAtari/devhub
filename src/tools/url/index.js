@@ -46,8 +46,14 @@ DevHub.register({
   name: 'URL inspector',
   group: 'Web & network',
   icon: 'link',
+  kit: 'web',
   desc: 'Split a URL into parts, edit query parameters, decode nested values',
   keywords: 'url uri parse query string parameters params decode encode host path port hash fragment utm tracking',
+  detect: {
+    priority: 44,
+    test: ({ raw, one }) =>
+      one && /^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(raw) && { what: 'a URL', label: 'Break down this URL' },
+  },
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input.trim();
     el.innerHTML = `<div class="narrow" style="max-width:1000px"><div class="panel"><div class="field-row"><label>URL</label><div class="row" style="gap:6px"><button class="btn sm ghost" id="ur-clean" title="Remove utm_*, gclid, fbclid and similar">Strip tracking</button><button class="btn sm" data-copy="#ur-in">${icon('copy', 13)} Copy</button></div></div>

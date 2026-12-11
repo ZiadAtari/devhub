@@ -3,7 +3,7 @@
    plus Markdown tables and SQL INSERTs. Validates input and points at errors.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import { FORMATS, guess, formatXML } from './formats.js';
+import { FORMATS, guess, formatXML } from '../../lib/formats.js';
 
 const { $, esc, icon, store } = DevHub;
 let last = '';
@@ -14,9 +14,46 @@ DevHub.register({
   name: 'Convert data',
   group: 'Transform',
   icon: 'layers',
+  kit: 'transform',
   desc: 'JSON, YAML, CSV, XML, .env, query strings, JS objects, Markdown and SQL',
   keywords:
     'yaml json csv tsv xml env dotenv query string convert validate yml format markdown table sql insert json5 js object k8s',
+  detect: {
+    priority: 33,
+    test({ raw, one, lines, json }) {
+      if (/^[\[{]/.test(raw) && json) return { what: 'JSON', label: 'Convert to YAML / CSV / …' };
+      if (/^\s*</.test(raw) && /<\/?[A-Za-z][\w:.-]*[\s>/]/.test(raw) && />\s*$/.test(raw))
+        return { what: 'XML / HTML', label: 'Format or convert this XML' };
+      if (
+        !one &&
+        !/^[\[{<]/.test(raw) &&
+        /^[\w"'.-]+:\s/m.test(raw) &&
+        lines.filter(l => /^\s*(- |[\w"'.-]+:(\s|$)|#)/.test(l) || !l.trim()).length / lines.length > 0.8 &&
+        (/^(\s+\S|- |---)/m.test(raw) ||
+          lines.filter(l => /^[\w"'.-]+:/.test(l)).every(l => !/^[A-Z][a-z]+:\s+\S+\s+\S/.test(l)))
+      ) {
+        return { what: 'YAML', label: 'Convert or validate this YAML' };
+      }
+      if (
+        !one &&
+        lines.filter(l => /^\s*(export\s+)?[A-Za-z_][A-Za-z0-9_]*=/.test(l) || /^\s*(#|$)/.test(l)).length ===
+          lines.length
+      ) {
+        return { what: 'a .env file', label: 'Convert this .env' };
+      }
+      if (
+        !one &&
+        /,/.test(lines[0]) &&
+        lines.length > 1 &&
+        lines.slice(0, 5).every(l => (l.match(/,/g) || []).length === (lines[0].match(/,/g) || []).length) &&
+        ((lines[0].match(/,/g) || []).length > 1 ||
+          !/, [a-z]/.test(raw) ||
+          lines.some(l => l.split(',').some(c => /^\s*-?\d+(\.\d+)?\s*$/.test(c))))
+      ) {
+        return { what: 'CSV', label: 'Convert this CSV to JSON' };
+      }
+    },
+  },
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
     const o = Object.assign({ from: 'auto', to: 'yaml', indent: 2, table: 'my_table' }, store.get('conv-opts', {}));

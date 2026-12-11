@@ -247,9 +247,25 @@ DevHub.register({
   name: 'Text inspector',
   group: 'Debug',
   icon: 'eye',
+  kit: 'debug',
   desc: 'Reveal invisible characters, smart quotes, CRLF, BOMs, look-alikes and mojibake',
   keywords:
     'invisible zero width nbsp unicode bom crlf line endings tabs spaces smart quotes homoglyph mojibake encoding utf8 bytes length count characters',
+  detect: [
+    {
+      id: 'chars-hidden',
+      priority: 60,
+      test: ({ raw }) =>
+        /[\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\uFEFF\u00A0\u00AD]|[\u2018\u2019\u201C\u201D]/.test(
+          raw,
+        ) && { what: 'text with hidden characters', label: 'Reveal hidden characters' },
+    },
+    {
+      id: 'chars-fallback',
+      priority: 70,
+      test: () => ({ what: 'text', label: 'Inspect characters and encoding' }),
+    },
+  ],
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
     el.innerHTML = `<div class="split">

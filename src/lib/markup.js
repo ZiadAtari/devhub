@@ -12,7 +12,7 @@
    Safe by construction: all input text is escaped first, and only the tags
    built here reach the page. URLs are limited to http(s) and mailto.
    ============================================================================= */
-import { esc } from './util.js';
+import { esc } from '../core/util.js';
 
 const EMOJI = {
   smile: '😄',

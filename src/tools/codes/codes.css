@@ -1,0 +1,52 @@
+.cd-rows {
+  /* One grid per panel, rows share its columns (subgrid), so the code column is as wide as the
+     longest code in that panel, up to a cap; longer codes wrap instead of running into the title. */
+  display: grid;
+  grid-template-columns: fit-content(min(300px, 34%)) minmax(160px, 260px) minmax(0, 1fr);
+  column-gap: 16px;
+}
+.cd-row {
+  display: grid;
+  grid-column: 1/-1;
+  grid-template-columns: subgrid;
+  column-gap: 16px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  align-items: baseline;
+}
+.cd-row:hover {
+  background: var(--hover);
+}
+.cd-row code {
+  font: 600 12.5px var(--mono);
+  color: var(--accent);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cd-row span {
+  color: var(--muted);
+}
+.cd-row.hit {
+  background: var(--accent-weak);
+}
+.cd-row.h2 code {
+  color: var(--ok);
+}
+.cd-row.h3 code {
+  color: var(--accent2);
+}
+.cd-row.h4 code {
+  color: var(--warn);
+}
+.cd-row.h5 code {
+  color: var(--err);
+}
+@media (max-width: 900px) {
+  .cd-rows {
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  }
+  .cd-row span {
+    grid-column: 1/-1;
+  }
+}

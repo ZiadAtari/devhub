@@ -23,7 +23,7 @@ export default [
     },
   },
   {
-    files: ['scripts/**', 'templates/**', 'vite.config.js', 'eslint.config.js'],
+    files: ['scripts/**', 'templates/**', 'test/**', 'vite.config.js', 'eslint.config.js'],
     languageOptions: { globals: { ...globals.node } },
   },
   // The smoke test passes functions to page.evaluate, which run in the page.

@@ -4,8 +4,8 @@
    / target combinations that break are flagged, with working presets.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import { parseJsonc, stripJsonc, errorPos, duplicateKeys } from '../../core/jsonc.js';
-import { summary, renderFindings, md } from '../../core/findings.js';
+import { parseJsonc, stripJsonc, errorPos, duplicateKeys } from '../../lib/jsonc.js';
+import { summary, renderFindings, md } from '../../lib/findings.js';
 import { OPTS, TOP, PRESETS } from './options.js';
 import './tsconfig.css';
 
@@ -296,9 +296,21 @@ DevHub.register({
   name: 'tsconfig explainer',
   group: 'Node.js',
   icon: 'sliders',
+  kit: 'node',
   desc: 'What each option does, typos, TS 6.0 deprecations and module/target combos that break',
   keywords:
     'tsconfig typescript compilerOptions module moduleResolution nodenext bundler target lib paths strict explain check',
+  detect: {
+    priority: 20,
+    test({ raw, json }) {
+      if (
+        (json && !Array.isArray(json) && json.compilerOptions && typeof json.compilerOptions === 'object') ||
+        (!json && /^\s*\{/.test(raw) && /"compilerOptions"\s*:/.test(raw))
+      ) {
+        return { what: 'a tsconfig.json', label: 'Explain this tsconfig' };
+      }
+    },
+  },
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
     el.innerHTML = `<div class="nd-wrap nd">

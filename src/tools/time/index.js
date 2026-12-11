@@ -2,6 +2,7 @@
    TIMESTAMPS
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import './time.css';
 
 const { $, esc, icon, relTime, pad2 } = DevHub;
 // Date.parse falls back to a legacy heuristic that reads "hello 1" as 2001-01-01, so only pass it
@@ -66,8 +67,25 @@ DevHub.register({
   name: 'Timestamps',
   group: 'Transform',
   icon: 'clock',
+  kit: 'transform',
   desc: 'Unix epoch ⇄ human dates',
   keywords: 'unix epoch timestamp date time iso utc convert',
+  detect: {
+    priority: 42,
+    test({ raw, one }) {
+      if (!one) return null;
+      if (
+        (/^-?\d{9,11}(\.\d+)?$/.test(raw) && Math.abs(+raw) <= 4102444800) ||
+        (/^\d{12,13}$/.test(raw) && +raw <= 4102444800000) ||
+        (/^\d{16}$|^\d{19}$/.test(raw) && +raw.slice(0, 10) > 9e8 && +raw.slice(0, 10) < 3e9)
+      ) {
+        return { what: 'a Unix timestamp', label: 'Convert this timestamp' };
+      }
+      if (/^\d{4}-\d\d-\d\d([T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/.test(raw)) {
+        return { what: 'a date', label: 'Convert this date' };
+      }
+    },
+  },
   render(el, ctx) {
     el.innerHTML = `<div class="narrow">
       <div class="panel"><div class="panel-head"><h3>Now</h3><div class="spacer"></div><span class="faint" style="font-size:12.5px">${esc(tz)}</span></div>

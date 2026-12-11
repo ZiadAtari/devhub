@@ -4,7 +4,7 @@
    the code (regular expressions), so dynamic routes may be missed.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import '../../core/findings.css';
+import '../../lib/findings.css';
 import './routes.css';
 
 const { $, esc, icon, store } = DevHub;
@@ -318,8 +318,22 @@ DevHub.register({
   name: 'Route mapper',
   group: 'Node.js',
   icon: 'route',
+  kit: 'node',
   desc: 'Express, Fastify, Koa, Hono and NestJS routes as a table, with curl for each',
   keywords: 'express fastify koa hono nestjs router routes endpoints api table curl map list',
+  detect: {
+    priority: 21,
+    test({ raw, one }) {
+      if (
+        (!one &&
+          /\b[\w$]+\s*\.\s*(get|post|put|patch|delete|all|route)\s*\(\s*(['"`])[/*][^'"`\n]*\2\s*[,)]/.test(raw) &&
+          /\b(express|Router|fastify|koa|hono|app|router|server)\b/i.test(raw)) ||
+        (/@(Get|Post|Put|Patch|Delete)\s*\(/.test(raw) && /@Controller\s*\(/.test(raw))
+      ) {
+        return { what: 'router code', label: 'Map these routes' };
+      }
+    },
+  },
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
     let base = store.get('routes-base', 'http://localhost:3000'),

@@ -136,14 +136,32 @@ function shape(e) {
     .slice(0, 240);
 }
 
+function looksLikeLog(lines) {
+  const L = lines.filter(l => l.trim());
+  if (L.length < 3) return false;
+  const hits = L.filter(
+    l =>
+      /\b(TRACE|DEBUG|INFO|WARN(ING)?|ERROR|ERR|FATAL|CRITICAL|SEVERE|NOTICE)\b/i.test(l) ||
+      /^\s*\{.*"(level|severity|msg|message)"/.test(l) ||
+      /^\[?\d{4}-\d\d-\d\d[T ]\d\d:\d\d/.test(l) ||
+      /^\w{3} [ \d]\d \d\d:\d\d:\d\d/.test(l),
+  ).length;
+  return hits / L.length > 0.5;
+}
+
 DevHub.register({
   id: 'logs',
   order: 21,
   name: 'Log analyzer',
   group: 'Debug',
   icon: 'scroll',
+  kit: 'debug',
   desc: 'Levels, timeline, repeated messages and stack traces in any log',
   keywords: 'log logs analyze parse filter grep error warn json logs access log nginx syslog kubectl docker logs',
+  detect: {
+    priority: 10,
+    test: ({ lines }) => looksLikeLog(lines) && { what: 'a log', label: 'Analyze this log' },
+  },
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
     const st = { lv: new Set(), q: '', re: false, group: store.get('log-group', false) };

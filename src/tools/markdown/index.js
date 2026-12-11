@@ -5,7 +5,7 @@
    ============================================================================= */
 import DevHub from '../../core/hub.js';
 import './markdown.css';
-import { render, toSlack, toJira, toPlain, toMarkdown, htmlToMarkup, htmlHasFormatting } from '../../core/markup.js';
+import { render, toSlack, toJira, toPlain, toMarkdown, htmlToMarkup, htmlHasFormatting } from '../../lib/markup.js';
 
 const { $, esc, icon, store, copy, debounce } = DevHub;
 const SAMPLE = `# Release notes
@@ -33,6 +33,7 @@ DevHub.register({
   name: 'Markdown preview',
   group: 'Transform',
   icon: 'text',
+  kit: 'transform',
   desc: 'Preview Markdown, and copy it as HTML, Slack, Jira or plain text',
   keywords: 'markdown md preview render readme gfm html slack jira confluence convert',
   render(el, ctx) {

@@ -1,0 +1,48 @@
+.cr-fields {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.cr-fields div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 74px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--panel2);
+}
+.cr-fields code {
+  font: 600 14px var(--mono);
+  color: var(--accent);
+}
+.cr-fields span {
+  font-size: 11px;
+  color: var(--faint);
+}
+.cr-desc {
+  text-align: center;
+  font-size: 17px;
+  font-weight: 600;
+  margin-top: 14px;
+  line-height: 1.4;
+}
+.cr-next {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+.cr-next div {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  gap: 10px;
+  padding: 5px 6px;
+  border-radius: 6px;
+}
+.cr-next div:nth-child(odd) {
+  background: var(--panel2);
+}

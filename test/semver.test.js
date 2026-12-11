@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import * as semver from '../src/core/semver.js';
+import * as semver from '../src/lib/semver.js';
 
 describe('semver (npm rules)', () => {
   it.each([

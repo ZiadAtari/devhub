@@ -23,6 +23,7 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run test:unit
+      - run: npm run verify
       - run: npm run build
       - name: Smoke test
         run: |

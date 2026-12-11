@@ -10,9 +10,9 @@
      const ed = createEditor(host, { value, onChange, onSubmit, submitLabel, ... });
      ed.value, ed.set(text), ed.focus()
    ============================================================================= */
-import { esc, isMac } from './util.js';
-import { icon } from './icons.js';
-import { copy } from './ui.js';
+import { esc, isMac } from '../core/util.js';
+import { icon } from '../core/icons.js';
+import { copy } from '../core/ui.js';
 import { render, domToMarkup, htmlToMarkup, htmlHasFormatting, safeUrl, EMOJI_NAMES, emoji } from './markup.js';
 import './editor.css';
 

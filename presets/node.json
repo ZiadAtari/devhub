@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "name": "DevHub Node",
+  "description": "Node.js & TypeScript diagnostics, debugging, and inspection toolkit.",
+  "kits": ["node", "debug", "inspect"],
+  "tools": ["json", "encode", "time"],
+  "exclude": [],
+  "themes": ["dark", "light", "nord", "catppuccin-mocha", "solarized-light", "high-contrast"],
+  "defaultTheme": "system",
+  "connection": {
+    "mode": "offline",
+    "adapters": ["file"],
+    "allowedHosts": []
+  },
+  "output": {
+    "filename": "DevHub-Node.html"
+  }
+}

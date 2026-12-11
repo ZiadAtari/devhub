@@ -18,6 +18,7 @@ DevHub.register({
   name: 'Secrets & IDs',
   group: 'Generate',
   icon: 'dice',
+  kit: 'generate',
   desc: 'Random keys, tokens, salts and UUIDs',
   keywords: 'uuid guid api key token salt jwt secret random bytes hex base64',
   render(el) {

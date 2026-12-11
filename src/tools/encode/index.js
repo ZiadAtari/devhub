@@ -48,8 +48,30 @@ DevHub.register({
   name: 'Encode / Decode',
   group: 'Transform',
   icon: 'swap',
+  kit: 'transform',
   desc: 'Base64, Base64URL, URL, HTML, hex, JSON escaping',
   keywords: 'base64 b64 url encode decode hex html entities escape unescape',
+  detect: {
+    priority: 53,
+    test({ raw, one, hasMatch }) {
+      if (!one) return null;
+      if (/%[0-9a-f]{2}/i.test(raw)) return { what: 'URL-encoded text', label: 'Decode this text' };
+      if (
+        raw.length >= 12 &&
+        raw.length % 4 !== 1 &&
+        /^[A-Za-z0-9+/_-]+={0,2}$/.test(raw) &&
+        /[A-Z]/.test(raw) &&
+        /[a-z0-9]/.test(raw) &&
+        (/[0-9+/=_-]/.test(raw) || raw.length >= 24) &&
+        !hasMatch()
+      ) {
+        return { what: 'Base64', label: 'Decode this Base64' };
+      }
+      if (/^(0x)?([0-9a-f]{2}[\s:]?){8,}$/i.test(raw) && !hasMatch()) {
+        return { what: 'hex bytes', label: 'Decode this hex' };
+      }
+    },
+  },
   render(el, ctx) {
     const st = Object.assign({ codec: 'base64', dir: 'enc' }, DevHub.store.get('enc-opts', {}));
     el.innerHTML = `<div class="row" style="margin-bottom:14px">

@@ -324,6 +324,7 @@ DevHub.register({
   name: 'Regex tester',
   group: 'Debug',
   icon: 'regex',
+  kit: 'debug',
   desc: 'Live matches, groups, replace, plain-English explanation and code',
   keywords: 'regex regexp regular expression pattern match test replace groups capture',
   render(el, ctx) {

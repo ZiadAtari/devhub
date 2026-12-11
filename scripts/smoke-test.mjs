@@ -181,7 +181,9 @@ await page.keyboard.press('Escape');
 const ver = await page.textContent('#version');
 /^v\d+\.\d+\.\d+/.test(ver) ? ok('version shown: ' + ver) : fail('version text: ' + ver);
 const csp = await page.$eval('meta[http-equiv="Content-Security-Policy"]', m => m.content).catch(() => '');
-csp.includes("connect-src 'none'") ? ok('offline CSP present') : fail('CSP missing');
+csp.includes("default-src 'none'") && csp.includes('connect-src') && csp.includes('worker-src blob:')
+  ? ok('CSP present with worker-src blob:')
+  : fail('CSP missing');
 await page.keyboard.press('Control+k');
 await page.fill('.palette input', 'json');
 (await page.locator('.pal-item', { hasText: 'JSON' }).count()) ? ok('palette finds tools') : fail('palette');
@@ -616,6 +618,61 @@ await tool('cron', '0 0 12 * * ? 1900');
 await page.locator('#cr-in').fill('0 0 12 * * ? 1900');
 await page.waitForTimeout(150);
 await has('#cr-err', 'out of range', 'cron: out-of-range year is an inline error');
+
+// 9. Customize modal: themes, hiding/showing tools, exporting profile/config
+await page.click('#customize');
+await has('.cust-dlg', 'Customize DevHub', 'customize modal opens');
+await page.click('[data-theme-pick="nord"]');
+(await page.getAttribute('html', 'data-theme-id')) === 'nord'
+  ? ok('switches theme to nord')
+  : fail('theme not switched to nord');
+(await page.textContent('#cu-sys')).trim() === 'Follow system'
+  ? ok('follow system button omits active theme when inactive')
+  : fail('unexpected follow system label: ' + (await page.textContent('#cu-sys')));
+await page.click('[data-theme-pick="dark"]');
+await page.click('#cu-tabs [data-tab="tools"]');
+await page.click('[data-tl-vis="regex"]');
+(await page.locator('.nav-item[data-id="regex"]').count()) === 0
+  ? ok('hides tool from sidebar')
+  : fail('hidden tool still in sidebar');
+await page.click('[data-tl-vis="regex"]');
+(await page.locator('.nav-item[data-id="regex"]').count()) === 1
+  ? ok('shows hidden tool again')
+  : fail('unhidden tool missing from sidebar');
+await page.fill('#cu-tl-q', 'regex');
+await page.click('#cu-sel-all');
+await page.click('#cu-sel-hide');
+(await page.locator('.nav-item[data-id="regex"]').count()) === 0
+  ? ok('bulk hides selected tools')
+  : fail('bulk hide left tool in sidebar');
+await page.click('#cu-tl-all');
+(await page.locator('.nav-item[data-id="regex"]').count()) === 1
+  ? ok('show all restores bulk-hidden tools')
+  : fail('show all did not restore tool');
+await page.fill('#cu-tl-q', '');
+const [pfDl] = await Promise.all([page.waitForEvent('download'), page.click('#cu-pf-exp')]);
+const [cfgDl] = await Promise.all([page.waitForEvent('download'), page.click('#cu-cfg-exp')]);
+pfDl && cfgDl ? ok('exports profile and devhub.config.json') : fail('customize exports missing');
+await page.keyboard.press('Escape');
+
+// 10. Runtime Offline/Online toggle
+(await page.textContent('#conn-badge')).includes('Offline')
+  ? ok('starts in Offline mode')
+  : fail('expected Offline badge on boot');
+const blockedFetch = await page.evaluate(() =>
+  fetch('https://example.com')
+    .then(() => 'allowed')
+    .catch(e => e.message),
+);
+blockedFetch.includes('Offline') ? ok('offline guard blocks fetch') : fail('fetch not blocked: ' + blockedFetch);
+await page.click('#conn-badge');
+(await page.textContent('#conn-badge')).includes('Online')
+  ? ok('toggles to Online mode')
+  : fail('expected Online badge after toggle');
+await page.click('#conn-badge');
+(await page.textContent('#conn-badge')).includes('Offline')
+  ? ok('toggles back to Offline mode')
+  : fail('expected Offline badge after second toggle');
 
 errors.length ? fail('errors:\n  ' + errors.join('\n  ')) : ok('no console errors');
 await browser.close();

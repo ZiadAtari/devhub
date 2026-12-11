@@ -2,6 +2,7 @@
    PASSWORD GENERATOR
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import './password.css';
 
 const { $, $$, esc, icon, store, randInt, copy } = DevHub;
 const SETS = { upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', lower: 'abcdefghijklmnopqrstuvwxyz', digits: '0123456789' };
@@ -34,6 +35,7 @@ DevHub.register({
   name: 'Password generator',
   group: 'Generate',
   icon: 'key',
+  kit: 'generate',
   desc: 'Cryptographically random passwords',
   keywords: 'pass pwd secret random strong',
   render(el, ctx) {

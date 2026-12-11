@@ -1,0 +1,177 @@
+/* ---------- banners (Home + Tasks) ---------- */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--warn-weak);
+  color: var(--text);
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.banner .ic {
+  color: var(--warn);
+}
+
+/* ---------- shared tool layout primitives ---------- */
+.io {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.io textarea {
+  width: 100%;
+  min-height: 260px;
+}
+pre.code {
+  margin: 0;
+  font: 13px/1.55 var(--mono);
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px 14px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.j-k {
+  color: var(--j-k);
+}
+.j-s {
+  color: var(--j-s);
+}
+.j-n {
+  color: var(--j-n);
+}
+.j-l {
+  color: var(--j-l);
+}
+.statusbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12.5px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.kv {
+  display: grid;
+  grid-template-columns: 150px 1fr auto;
+  gap: 8px 12px;
+  align-items: center;
+}
+.kv .k {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.kv .v {
+  font: 13.5px var(--mono);
+  word-break: break-all;
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.split textarea {
+  width: 100%;
+}
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.tbl th {
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border2);
+}
+.tbl td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.tbl td.mono,
+.tbl td code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  word-break: break-all;
+}
+.tbl tr:last-child td {
+  border-bottom: 0;
+}
+.tbl input.input {
+  width: 100%;
+}
+.code-out {
+  margin: 0;
+  font: 13px/1.55 var(--mono);
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px 14px;
+  overflow: auto;
+  white-space: pre;
+  min-height: 120px;
+  tab-size: 4;
+}
+.code-out.wrap {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.k-kw {
+  color: var(--j-l);
+}
+.k-str {
+  color: var(--j-s);
+}
+.k-num {
+  color: var(--j-n);
+}
+.k-com {
+  color: var(--faint);
+  font-style: italic;
+}
+.k-fn {
+  color: var(--j-k);
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+.mini {
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+.mini .lbl {
+  margin-bottom: 3px;
+}
+.mini .v {
+  font: 600 14px var(--mono);
+  word-break: break-all;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+@media (max-width: 900px) {
+  .split {
+    grid-template-columns: 1fr;
+  }
+}

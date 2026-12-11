@@ -99,6 +99,7 @@ DevHub.register({
   name: 'Snippets',
   group: 'Work',
   icon: 'snippet',
+  kit: 'work',
   desc: 'Your commands, queries and code, with {{placeholders}}; searchable from Ctrl+K',
   keywords: 'snippets library commands cheat notes saved code templates placeholders bookmarks',
   render(el, ctx) {

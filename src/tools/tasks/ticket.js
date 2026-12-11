@@ -3,8 +3,8 @@
    and the side panel (properties, linked tickets, context, mentions).
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import { createEditor, wireMarkup } from '../../core/editor.js';
-import { render, toSlack, toJira, safeUrl } from '../../core/markup.js';
+import { createEditor, wireMarkup } from '../../lib/editor.js';
+import { render, toSlack, toJira, safeUrl } from '../../lib/markup.js';
 import {
   DB,
   STATUSES,

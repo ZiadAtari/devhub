@@ -32,6 +32,7 @@ DevHub.register({
   name: 'World clock',
   group: 'Reference',
   icon: 'clock',
+  kit: 'reference',
   desc: 'Time in other zones, and a planner to find a meeting time that suits everyone',
   keywords: 'world clock time zone timezone meeting planner utc offset team convert city',
   render(el) {

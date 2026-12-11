@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "name": "DevHub",
+  "description": "Full DevHub toolbox with all 8 kits, all built-in themes, and an instant Offline/Online toggle (starts Offline).",
+  "kits": ["work", "debug", "transform", "inspect", "web", "generate", "reference", "node"],
+  "tools": [],
+  "exclude": [],
+  "themes": ["dark", "light", "nord", "catppuccin-mocha", "solarized-light", "high-contrast"],
+  "defaultTheme": "system",
+  "connection": {
+    "mode": "online",
+    "adapters": ["file", "gist", "rest"],
+    "allowedHosts": []
+  },
+  "output": {
+    "filename": "DevHub.html"
+  }
+}

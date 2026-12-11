@@ -9,7 +9,7 @@
        time:      ms spent while "working on" it }
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import { refsIn, mentionsIn } from '../../core/markup.js';
+import { refsIn, mentionsIn } from '../../lib/markup.js';
 
 const { data, todayStr } = DevHub;
 

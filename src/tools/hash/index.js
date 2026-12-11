@@ -2,6 +2,7 @@
    HASH / HMAC
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import './hash.css';
 
 const { $, esc, icon, utf8enc, toHex, bytesToB64, debounce } = DevHub;
 const ALGS = ['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'];
@@ -11,6 +12,7 @@ DevHub.register({
   name: 'Hash & HMAC',
   group: 'Inspect',
   icon: 'hash',
+  kit: 'inspect',
   desc: 'SHA-1/256/384/512 digests and HMACs',
   keywords: 'sha sha256 sha512 hmac digest checksum hash compare',
   render(el) {

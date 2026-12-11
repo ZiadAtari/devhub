@@ -73,8 +73,20 @@ DevHub.register({
   name: 'Subnet calculator',
   group: 'Web & network',
   icon: 'network',
+  kit: 'web',
   desc: 'IPv4 CIDR ranges, masks, host counts, splitting and overlap checks',
   keywords: 'cidr subnet ip ipv4 netmask mask network broadcast range hosts calculator vpc overlap private address',
+  detect: {
+    priority: 45,
+    test: ({ raw, one }) =>
+      one &&
+      /^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/.test(raw) &&
+      raw
+        .split('/')[0]
+        .split('.')
+        .every(o => +o <= 255) &&
+      !(+raw.split('/')[1] > 32) && { what: 'an IPv4 address', label: 'Calculate this subnet' },
+  },
   render(el, ctx) {
     el.innerHTML = `<div class="narrow" style="max-width:1000px"><div class="panel"><div class="row"><input class="input mono" id="ci-in" style="flex:1;font-size:15px;height:40px" placeholder="10.20.0.0/16 · 192.168.1.10 255.255.255.0" spellcheck="false"></div><div id="ci-err"></div><div id="ci-out" style="margin-top:14px"></div></div>
       <div class="grid2"><div class="panel"><div class="panel-head"><h3>Is an IP in this range?</h3></div><input class="input mono" id="ci-test" style="width:100%" placeholder="10.20.5.17"><div id="ci-test-out"></div></div>

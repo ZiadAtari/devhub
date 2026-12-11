@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildStandup, previousWorkday } from '../src/tools/home/standup.js';
+import { buildStandup, previousWorkday } from '../src/tools/tasks/standup.js';
 
 const at = s => new Date(s).getTime();
 const now = new Date('2026-12-09T09:00:00'); // a Wednesday

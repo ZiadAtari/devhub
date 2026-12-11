@@ -2,21 +2,40 @@ import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { readFileSync, renameSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { loadConfig, validateAndResolveConfig, buildCsp, generateVirtualEntry } from './scripts/config.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const repoUrl = String((pkg.repository && (pkg.repository.url || pkg.repository)) || '')
   .replace(/^git\+/, '')
   .replace(/\.git$/, '');
 
-// Blocks every network request from the built page: everything runs locally.
+const loaded = loadConfig();
+const resolved = validateAndResolveConfig(loaded.raw, loaded);
+const CSP = buildCsp(resolved);
+const VIRTUAL_ID = 'virtual:devhub-bundle';
+const RESOLVED_VIRTUAL_ID = '\0' + VIRTUAL_ID;
+
+const devhubComposer = () => ({
+  name: 'devhub-composer',
+  buildStart() {
+    console.log(
+      `[DevHub] preset=${resolved.preset} tools=${resolved.tools.length} themes=${resolved.themes.length} connection=${resolved.connection.mode} out=dist/${resolved.output.filename}`,
+    );
+  },
+  resolveId(id) {
+    if (id === VIRTUAL_ID) return RESOLVED_VIRTUAL_ID;
+  },
+  load(id) {
+    if (id === RESOLVED_VIRTUAL_ID) return generateVirtualEntry(resolved);
+  },
+});
+
+// Blocks or scopes network requests in the built HTML based on connection.mode.
 // Added only to the build, because the dev server needs to load modules over HTTP.
 // worker-src blob: lets the Regex tester run patterns in a worker it builds in memory, so a slow
 // pattern can be stopped. A blob: worker inherits this policy, so it can't reach the network either.
-const CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; worker-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
-
-const offlineCsp = () => ({
-  name: 'devhub-offline-csp',
+const dynamicCsp = () => ({
+  name: 'devhub-csp',
   apply: 'build',
   transformIndexHtml: html =>
     html.replace(
@@ -25,13 +44,14 @@ const offlineCsp = () => ({
     ),
 });
 
-// Name the output dist/DevHub.html instead of dist/index.html.
+// Name the output dist/<output.filename> instead of dist/index.html.
 const renameOutput = () => ({
   name: 'devhub-rename-output',
   apply: 'build',
   closeBundle() {
     const from = resolve('dist/index.html');
-    if (existsSync(from)) renameSync(from, resolve('dist/DevHub.html'));
+    const to = resolve('dist', resolved.output.filename);
+    if (existsSync(from) && from !== to) renameSync(from, to);
   },
 });
 
@@ -40,7 +60,21 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version),
     __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)),
     __REPO_URL__: JSON.stringify(repoUrl),
+    __DEVHUB_BUILD__: JSON.stringify({
+      preset: resolved.preset,
+      name: resolved.name,
+      kits: resolved.kits,
+      tools: resolved.tools,
+      themes: resolved.themes,
+      defaultTheme: resolved.defaultTheme,
+      connection: resolved.connection,
+    }),
   },
-  plugins: [offlineCsp(), viteSingleFile({ removeViteModuleLoader: true }), renameOutput()],
-  build: { target: 'es2020', outDir: 'dist', emptyOutDir: true, reportCompressedSize: false },
+  plugins: [devhubComposer(), dynamicCsp(), viteSingleFile({ removeViteModuleLoader: true }), renameOutput()],
+  build: {
+    target: 'es2020',
+    outDir: 'dist',
+    emptyOutDir: process.env.DEVHUB_EMPTY_OUT !== '0',
+    reportCompressedSize: false,
+  },
 });

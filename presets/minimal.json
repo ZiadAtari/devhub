@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "name": "DevHub Minimal",
+  "description": "Ultra-lightweight offline core essentials (~6 tools).",
+  "kits": [],
+  "tools": ["json", "encode", "diff", "regex", "url", "time"],
+  "exclude": [],
+  "themes": ["dark", "light"],
+  "defaultTheme": "system",
+  "connection": {
+    "mode": "offline",
+    "adapters": ["file"],
+    "allowedHosts": []
+  },
+  "output": {
+    "filename": "DevHub-Minimal.html"
+  }
+}

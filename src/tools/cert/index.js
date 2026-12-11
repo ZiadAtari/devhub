@@ -232,8 +232,16 @@ DevHub.register({
   name: 'Certificate decoder',
   group: 'Web & network',
   icon: 'lock',
+  kit: 'web',
   desc: 'Decode PEM certificates and chains: expiry, SANs, issuer, key, fingerprints',
   keywords: 'certificate x509 pem ssl tls cert decode chain expiry expired san subject issuer fingerprint openssl crt',
+  detect: {
+    priority: 10,
+    test: ({ raw }) =>
+      /-----BEGIN (CERTIFICATE|X509 CRL|CERTIFICATE REQUEST|NEW CERTIFICATE REQUEST|PUBLIC KEY|RSA PUBLIC KEY)-----/.test(
+        raw,
+      ) && { what: 'a PEM certificate', label: 'Decode this certificate' },
+  },
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
     el.innerHTML = `<div class="split" style="grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)"><div><div class="field-row"><label>PEM certificate(s)</label><button class="btn sm ghost" id="ce-open">${icon('upload', 13)} Open .pem / .crt</button></div>

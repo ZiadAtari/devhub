@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import * as F from '../src/tools/convert/formats.js';
+import * as F from '../src/lib/formats.js';
 
 describe('convert formats', () => {
   it('parses CSV with quotes, commas and newlines in fields', () => {

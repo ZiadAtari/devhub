@@ -7,9 +7,10 @@ import './tasks.css';
 import { exportBackup, importBackup, statusHTML, lastBackup } from '../../core/storage-ui.js';
 import { DB, STATUSES, PRI, statusName, LINKS, fmtDur } from './db.js';
 import { openTicket, hooks, copyContext, editorOpts } from './ticket.js';
-import { taskCount } from '../../core/markup.js';
-import { createEditor } from '../../core/editor.js';
+import { taskCount } from '../../lib/markup.js';
+import { createEditor } from '../../lib/editor.js';
 import { modalStack } from '../../core/ui.js';
+import { tasksHomeWidget, tasksHomePalette } from './home-widget.js';
 
 const { $, $$, esc, icon, store, data, dataFile, toast, modal, download, go, todayStr } = DevHub;
 const fmtDue = due => new Date(due + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -190,8 +191,11 @@ DevHub.register({
   name: 'Tasks',
   group: 'Work',
   icon: 'tasks',
+  kit: 'work',
   desc: 'Tickets, board and work log',
   keywords: 'tickets kanban todo board issues jira',
+  homeWidget: tasksHomeWidget,
+  palette: tasksHomePalette,
   onArg(arg) {
     handleArg(arg);
   },

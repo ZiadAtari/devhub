@@ -1,6 +1,7 @@
 node_modules/
 dist/
 *.local
+devhub.config.json
 .DS_Store
 
 # Old single-file prototype, kept locally for reference

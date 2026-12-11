@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { diffArrays } from '../src/core/diff.js';
+import { diffArrays } from '../src/lib/diff.js';
 
 // Rebuild both sides from the ops: a correct diff always reproduces its inputs.
 const replay = (A, B, ops) => ({

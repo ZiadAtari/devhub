@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "name": "DevHub Gist Sync",
+  "description": "Work, Debug & Transform kits with allowlisted GitHub Gist sync.",
+  "kits": ["work", "debug", "transform"],
+  "tools": [],
+  "exclude": [],
+  "themes": ["dark", "light", "nord", "catppuccin-mocha", "solarized-light", "high-contrast"],
+  "defaultTheme": "system",
+  "connection": {
+    "mode": "allowlist",
+    "adapters": ["file", "gist"],
+    "allowedHosts": []
+  },
+  "output": {
+    "filename": "DevHub-Gist.html"
+  }
+}

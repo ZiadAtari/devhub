@@ -39,9 +39,12 @@
         </button>
         <nav id="nav"></nav>
         <div class="sidebar-foot">
-          <div
+          <button
+            type="button"
             class="offline"
-            title="A Content Security Policy blocks all network requests from this page. Tool inputs are never stored."
+            id="conn-badge"
+            aria-pressed="false"
+            title="Offline mode is ON — outbound network calls are blocked. Click to switch Online."
           >
             <svg
               class="ic"
@@ -57,8 +60,31 @@
               <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" />
               <path d="m9 12 2 2 4-4" /></svg
             ><span>Offline · private</span>
-          </div>
+          </button>
           <div class="spacer"></div>
+          <button
+            class="btn ghost sm icon"
+            id="customize"
+            title="Customize themes, tools &amp; sync"
+            aria-label="Customize DevHub"
+          >
+            <svg
+              class="ic"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+              <circle cx="16" cy="6" r="2" />
+              <circle cx="10" cy="12" r="2" />
+              <circle cx="18" cy="18" r="2" />
+            </svg>
+          </button>
           <button class="btn ghost sm icon" id="theme" title="Toggle light/dark"></button>
         </div>
         <div class="sidebar-foot2">

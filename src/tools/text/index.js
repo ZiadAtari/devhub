@@ -4,6 +4,7 @@
    Every action can be undone.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import './text.css';
 
 const { $, esc, icon } = DevHub;
 let last = '';
@@ -302,9 +303,14 @@ DevHub.register({
   name: 'Text tools',
   group: 'Transform',
   icon: 'text',
+  kit: 'transform',
   desc: 'Change case, sort and dedupe lines, make SQL IN lists, escape for any language',
   keywords:
     'case camel snake kebab pascal title upper lower sort lines unique dedupe duplicates reverse shuffle trim join split escape unescape slug sql in list rot13 count words',
+  detect: {
+    priority: 62,
+    test: ({ one, hasMatch }) => !one && !hasMatch() && { what: 'some text', label: 'Sort, dedupe, change case…' },
+  },
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
     const undo = [];

@@ -4,7 +4,7 @@
    Values never leave the page and are not saved.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import { summary, renderFindings } from '../../core/findings.js';
+import { summary, renderFindings } from '../../lib/findings.js';
 
 const { $, esc, icon, store } = DevHub;
 // Not persisted on purpose: .env files hold secrets. Kept only while DevHub is open.
@@ -296,8 +296,16 @@ DevHub.register({
   name: '.env tools',
   group: 'Node.js',
   icon: 'lock',
+  kit: 'node',
   desc: 'Validate .env, diff it against .env.example, and mask secrets for sharing',
   keywords: 'dotenv env .env environment variables example diff missing keys mask redact secrets validate',
+  detect: {
+    priority: 32,
+    test: ({ one, lines }) =>
+      !one &&
+      lines.filter(l => /^\s*(export\s+)?[A-Za-z_][A-Za-z0-9_]*=/.test(l) || /^\s*(#|$)/.test(l)).length ===
+        lines.length && { what: 'a .env file', label: 'Check this .env file' },
+  },
   render(el, ctx) {
     if (ctx.input != null) lastEnv = ctx.input;
     let tab = store.get('env-tab', 'check'),

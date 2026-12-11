@@ -7,7 +7,8 @@ import { $, esc, todayStr, relTime } from './util.js';
 import { icon } from './icons.js';
 import { toast, modal, download, pickFile } from './ui.js';
 import { store, data, dataFile, parseDataFile } from './storage.js';
-import { VERSION, BUILD_DATE, REPO_URL } from './version.js';
+import { connection } from './connection.js';
+import { VERSION, BUILD_DATE, REPO_URL, API_VERSION, BUILD } from './version.js';
 
 export function exportBackup() {
   download(`devhub-backup-${todayStr()}.json`, data.serialize());
@@ -87,10 +88,18 @@ export function openDataDialog() {
         <span class="faint" style="font-size:12.5px">${lb ? 'Last backup ' + esc(relTime(lb)) : 'No backup yet'}</span>
       </div>
       <div class="lbl" style="margin-top:18px">About</div>
-      <div class="kv"><div class="k">Version</div><div class="v">${esc(VERSION)}</div><span></span>
-        ${BUILD_DATE ? `<div class="k">Built</div><div class="v">${esc(BUILD_DATE)}</div><span></span>` : ''}</div>
+      <div class="kv"><div class="k">Version</div><div class="v">${esc(VERSION)} (API v${API_VERSION})</div><span></span>
+        ${BUILD_DATE ? `<div class="k">Built</div><div class="v">${esc(BUILD_DATE)}</div><span></span>` : ''}
+        <div class="k">Build</div><div class="v">${esc(BUILD.preset || 'dev')} · ${Hub.tools.length - 1} tools · ${connection.isOffline() ? 'Offline' : 'Online'} (${esc(connection.buildMode())} build)</div><span></span></div>
+      <div class="dlg-actions"><button class="btn sm" id="st-cust">${icon('sliders', 14)} Customize themes, tools &amp; sync…</button></div>
       <p class="muted" style="font-size:13px;line-height:1.55;margin:12px 0 0">To update, download the newest <span class="mono">DevHub.html</span>${REPO_URL ? ` from <a href="${esc(REPO_URL)}/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>` : ''} and save it over this one, keeping the same name and folder. Your data file is separate, so nothing is lost.</p>
     </div>`;
+    const cb = $('#st-cust', m.box);
+    if (cb)
+      cb.onclick = () => {
+        m.close();
+        if (Hub.openCustomize) Hub.openCustomize('tools');
+      };
   };
   render();
   const off = dataFile.onChange(render);

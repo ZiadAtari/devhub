@@ -1,30 +1,69 @@
 /* =============================================================================
-   HUB: tool registry, router, sidebar, theme, command palette, keyboard.
-   Every tool imports this and calls DevHub.register({...}).
+   HUB: tool registry, router, sidebar, themes, connection policy, command
+   palette, profiles, and keyboard. Platform API v1.
    ============================================================================= */
 import * as util from './util.js';
-import { icon, ICONS } from './icons.js';
+import { icon, ICONS, registerIcon, registerIcons } from './icons.js';
 import { toast, copy, download, pickFile, modal, modalStack } from './ui.js';
 import { store, idb, data, dataFile } from './storage.js';
-import { VERSION } from './version.js';
-import { detect } from './detect.js';
+import { VERSION, API_VERSION, BUILD } from './version.js';
+import { detect, registerDetector } from './detect.js';
+import { themes, validateTheme } from './themes.js';
+import { connection } from './connection.js';
 
 const { $, $$, esc, isMac, isTyping } = util;
 
+const homeWidgets = [];
+function registerHomeWidget(w) {
+  if (!w || !w.id || typeof w.render !== 'function') throw new Error('Home widget needs { id, render(el, ctx) }');
+  const idx = homeWidgets.findIndex(x => x.id === w.id);
+  const entry = { order: 50, ...w };
+  if (idx >= 0) homeWidgets[idx] = entry;
+  else homeWidgets.push(entry);
+  homeWidgets.sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+}
+
 /* ---- registry + router ---- */
 const Hub = {
+  apiVersion: API_VERSION,
+  build: BUILD,
   tools: [],
   byId: {},
   keyHandler: null,
   version: VERSION,
-  // A tool object: { id, name, group, icon, desc, keywords, order, render(el, ctx), onArg? }
+  themes,
+  connection,
+  homeWidgets,
+  has(id) {
+    return !!this.byId[id];
+  },
+  registerIcon,
+  registerIcons,
+  registerDetector,
+  registerHomeWidget,
+  // A tool object: { id, name, group, icon, desc, keywords, order, kit?, icons?, detect?, palette?, homeWidget?, render(el, ctx), onArg? }
   register(t) {
     if (!t || !t.id || typeof t.render !== 'function')
       throw new Error('A tool needs at least an id and a render(el, ctx) function');
     if (this.byId[t.id]) throw new Error('Duplicate tool id ' + t.id);
-    if (t.icon && !ICONS[t.icon]) console.warn(`DevHub: tool "${t.id}" uses unknown icon "${t.icon}"`);
+    if (t.icons) registerIcons(t.icons);
+    if (t.icon && !ICONS[t.icon] && !String(t.icon).trimStart().startsWith('<'))
+      console.warn(`DevHub: tool "${t.id}" uses unknown icon "${t.icon}"`);
     this.tools.push(t);
     this.byId[t.id] = t;
+    if (t.detect) {
+      const list = Array.isArray(t.detect) ? t.detect : [t.detect];
+      list.forEach((d, idx) =>
+        registerDetector({
+          id: d.id || `${t.id}-${idx}`,
+          tool: d.tool || t.id,
+          priority: d.priority,
+          test: d.test,
+        }),
+      );
+    }
+    if (typeof t.palette === 'function') this.paletteSources.push(t.palette);
+    if (t.homeWidget) registerHomeWidget({ id: t.id, ...t.homeWidget });
   },
   go,
   send,
@@ -43,14 +82,21 @@ const Hub = {
 };
 window.DevHub = Hub; // handy in the browser console
 
+const brandName = () => (BUILD && BUILD.name) || 'DevHub';
+
 let current = null,
   cleanup = null,
   inbox = null;
 // Hand text to another tool: DevHub.send('json', text) opens JSON with that text loaded (ctx.input).
 function send(id, text) {
+  if (!Hub.byId[id]) {
+    toast(`Tool "${id}" is not included in this build`, 'error');
+    return false;
+  }
   inbox = { id, text: String(text) };
   go(id);
   if (current === id && inbox) openTool(id);
+  return true;
 }
 function openTool(id, arg) {
   const t = Hub.byId[id] || Hub.byId[String(id).toLowerCase()] || Hub.byId.home;
@@ -114,7 +160,7 @@ function openTool(id, arg) {
     if (n.dataset.id === t.id) n.setAttribute('aria-current', 'page');
     else n.removeAttribute('aria-current');
   });
-  document.title = (t.id === 'home' ? '' : t.name + ' · ') + 'DevHub';
+  document.title = (t.id === 'home' ? '' : t.name + ' · ') + brandName();
   store.set('last', t.id);
 }
 function parseHash() {
@@ -154,8 +200,145 @@ Hub.clearArg = () => {
   } catch (e) {}
 };
 
+/* ---- hidden tools + runtime profiles ---- */
+const hiddenTools = () => {
+  const arr = store.get('hidden-tools', []);
+  return Array.isArray(arr) ? arr.filter(id => id !== 'home') : [];
+};
+const isHidden = id => id !== 'home' && hiddenTools().includes(id);
+function setHidden(id, hide) {
+  if (!id || id === 'home' || !Hub.byId[id]) return;
+  const cur = hiddenTools();
+  const next = hide ? [...new Set(cur.concat(id))] : cur.filter(x => x !== id);
+  store.set('hidden-tools', next);
+  refreshNav();
+  if (current === 'home') Hub.reload();
+}
+function setManyHidden(ids, hide) {
+  const valid = [...new Set((ids || []).filter(id => id && id !== 'home' && Hub.byId[id]))];
+  if (!valid.length) return 0;
+  const cur = new Set(hiddenTools());
+  let changed = 0;
+  for (const id of valid) {
+    if (hide && !cur.has(id)) {
+      cur.add(id);
+      changed++;
+    } else if (!hide && cur.has(id)) {
+      cur.delete(id);
+      changed++;
+    }
+  }
+  store.set('hidden-tools', [...cur]);
+  refreshNav();
+  if (current === 'home') Hub.reload();
+  return changed;
+}
+function setVisibleOnly(visibleIds) {
+  const keep = new Set((visibleIds || []).filter(id => typeof id === 'string' && Hub.byId[id]));
+  keep.add('home');
+  const nextHidden = Hub.tools.filter(t => t.id !== 'home' && !keep.has(t.id)).map(t => t.id);
+  store.set('hidden-tools', nextHidden);
+  refreshNav();
+  if (current === 'home') Hub.reload();
+}
+Hub.hiddenTools = hiddenTools;
+Hub.isHidden = isHidden;
+Hub.setHidden = setHidden;
+Hub.setManyHidden = setManyHidden;
+Hub.setVisibleOnly = setVisibleOnly;
+Hub.visibleTools = () => Hub.tools.filter(t => !isHidden(t.id));
+
+Hub.exportProfile = () =>
+  JSON.stringify(
+    {
+      schemaVersion: 1,
+      kind: 'devhub-profile',
+      exportedAt: new Date().toISOString(),
+      theme: themes.activePref(),
+      themePair: { dark: themes.preferredFor('dark').id, light: themes.preferredFor('light').id },
+      customThemes: store.get('custom-themes', []),
+      customPresets: store.get('custom-presets', []),
+      pins: pins(),
+      hiddenTools: hiddenTools(),
+      navCollapsed: store.get('nav-collapsed', []),
+    },
+    null,
+    2,
+  );
+
+Hub.importProfile = raw => {
+  let obj;
+  try {
+    obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  } catch (e) {
+    throw new Error('Profile is not valid JSON');
+  }
+  if (!obj || obj.schemaVersion !== 1) throw new Error('Unsupported profile schemaVersion (expected 1)');
+  if (Array.isArray(obj.customThemes)) {
+    const valid = [];
+    for (const t of obj.customThemes) {
+      const r = validateTheme(t);
+      if (r.ok && !themes.get(r.theme.id)?.builtin) valid.push(r.theme);
+    }
+    store.set('custom-themes', valid);
+  }
+  if (Array.isArray(obj.customPresets)) {
+    const validPresets = obj.customPresets
+      .filter(p => p && typeof p.id === 'string' && typeof p.name === 'string' && Array.isArray(p.tools))
+      .map(p => ({ id: p.id, name: p.name, tools: p.tools.filter(id => typeof id === 'string') }));
+    store.set('custom-presets', validPresets);
+  }
+  if (obj.themePair && typeof obj.themePair === 'object') {
+    if (typeof obj.themePair.dark === 'string') themes.setPreferred('dark', obj.themePair.dark);
+    if (typeof obj.themePair.light === 'string') themes.setPreferred('light', obj.themePair.light);
+  }
+  if (Array.isArray(obj.pins))
+    store.set(
+      'pins',
+      obj.pins.filter(id => typeof id === 'string'),
+    );
+  if (Array.isArray(obj.hiddenTools))
+    store.set(
+      'hidden-tools',
+      obj.hiddenTools.filter(id => typeof id === 'string' && id !== 'home'),
+    );
+  if (Array.isArray(obj.navCollapsed))
+    store.set(
+      'nav-collapsed',
+      obj.navCollapsed.filter(g => typeof g === 'string'),
+    );
+  if (typeof obj.theme === 'string') themes.apply(obj.theme, true);
+  refreshNav();
+  if (current === 'home') Hub.reload();
+};
+
+Hub.exportBuildConfig = () =>
+  JSON.stringify(
+    {
+      schemaVersion: 1,
+      name: brandName(),
+      kits: [],
+      tools: Hub.visibleTools()
+        .filter(t => t.id !== 'home')
+        .map(t => t.id),
+      themes: themes
+        .list()
+        .filter(t => t.builtin)
+        .map(t => t.id),
+      defaultTheme: themes.activePref(),
+      connection: {
+        mode: connection.buildMode(),
+        adapters: connection.policy().adapters,
+        allowedHosts: connection.allowedHosts(),
+      },
+      output: { filename: 'DevHub.html' },
+    },
+    null,
+    2,
+  );
+
 /* ---- pinned tools + collapsible sidebar groups ---- */
-const pins = () => store.get('pins', []).filter(id => Hub.byId[id]);
+const pins = () => store.get('pins', []).filter(id => Hub.byId[id] && !isHidden(id));
 const isPinned = id => store.get('pins', []).includes(id);
 const refreshNav = () => {
   buildNav();
@@ -167,6 +350,7 @@ const refreshNav = () => {
     }
   });
 };
+Hub.refreshNav = refreshNav;
 function togglePin(id) {
   id = id || current;
   if (!id || id === 'home' || !Hub.byId[id]) return;
@@ -190,7 +374,7 @@ function buildNav() {
     collapsed = store.get('nav-collapsed', []),
     p = pins();
   if (p.length) groups.push({ name: 'Pinned', tools: p.map(id => Hub.byId[id]), pinned: true });
-  Hub.tools.forEach(t => {
+  Hub.visibleTools().forEach(t => {
     if (p.includes(t.id)) return;
     let g = groups.find(x => x.name === t.group && !x.pinned);
     if (!g) groups.push((g = { name: t.group, tools: [] }));
@@ -227,14 +411,8 @@ Hub.setNavCount = (id, n) => {
 };
 
 /* ---- theme ---- */
-function applyTheme(t) {
-  document.documentElement.dataset.theme = t;
-  $('#theme').innerHTML = icon(t === 'dark' ? 'sun' : 'moon');
-}
 function toggleTheme() {
-  const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  store.set('theme', t);
-  applyTheme(t);
+  themes.toggleLightDark();
 }
 Hub.toggleTheme = toggleTheme;
 
@@ -248,18 +426,25 @@ function openPalette() {
     list = $('.pal-list', m.box);
   let items = [],
     sel = 0;
-  const base = () => [
-    ...Hub.tools.map(t => ({
-      section: 'Tools',
-      label: t.name,
-      hint: t.group,
-      icon: t.icon,
-      kw: (t.keywords || '') + ' ' + (t.desc || ''),
-      run: () => go(t.id),
-    })),
+  const base = hasQuery => [
+    ...Hub.tools
+      .filter(t => !isHidden(t.id) || hasQuery)
+      .map(t => ({
+        section: 'Tools',
+        label: t.name,
+        hint: isHidden(t.id) ? `${t.group ? t.group + ' · ' : ''}Hidden` : t.group,
+        icon: t.icon,
+        kw: (t.keywords || '') + ' ' + (t.desc || ''),
+        run: () => go(t.id),
+      })),
     {
       section: 'Actions',
       label: 'Toggle light / dark theme',
+      hint: (() => {
+        const cur = themes.resolvedTheme();
+        const next = themes.preferredFor(cur.colorScheme === 'dark' ? 'light' : 'dark');
+        return next && next.id !== cur.id ? '→ ' + next.name : '';
+      })(),
       icon: 'sun',
       kw: 'theme dark light mode',
       run: toggleTheme,
@@ -286,7 +471,7 @@ function openPalette() {
   function render() {
     const q = inp.value.trim().toLowerCase(),
       words = q.split(/\s+/).filter(Boolean);
-    let all = base();
+    let all = base(words.length > 0);
     Hub.paletteSources.forEach(src => {
       try {
         all = all.concat(src(q) || []);
@@ -318,7 +503,7 @@ function openPalette() {
     let found = [];
     if (raw.length > 6)
       found = detect(raw)
-        .filter(d => Hub.byId[d.tool] && (/\n/.test(raw) || !/^(some )?text$/.test(d.what)))
+        .filter(d => Hub.byId[d.tool] && !isHidden(d.tool) && (/\n/.test(raw) || !/^(some )?text$/.test(d.what)))
         .map(d => ({
           section: 'Looks like ' + d.what,
           label: d.label,
@@ -483,13 +668,34 @@ document.addEventListener('paste', e => {
   Hub.openPaletteWith(t);
 });
 
+function paintConnectionBadge() {
+  const b = $('#conn-badge');
+  if (!b) return;
+  const info = connection.getBadgeInfo();
+  b.className = info.cls;
+  b.title = info.title;
+  b.setAttribute('aria-pressed', String(!info.offline));
+  b.setAttribute('aria-label', info.label + ' — ' + info.title);
+  b.innerHTML = `${icon(info.icon, 14)}<span>${esc(info.label)}</span>`;
+}
+
 /* ---- boot (runs after all tool modules have registered) ---- */
 Hub.boot = function () {
   // Sidebar and palette order: by `order`, then by name. Groups appear in the order of their first tool.
   Hub.tools.sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000) || a.name.localeCompare(b.name));
-  applyTheme(
-    store.get('theme', window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'),
-  );
+  const brand = $('.brand span');
+  if (brand) brand.textContent = brandName();
+  themes.init((BUILD && BUILD.defaultTheme) || 'system');
+  connection.init();
+  paintConnectionBadge();
+  connection.onChange(paintConnectionBadge);
+  const badge = $('#conn-badge');
+  if (badge) {
+    badge.addEventListener('click', () => {
+      if (connection.canToggleOnline()) connection.toggleOffline(true);
+      else if (Hub.openCustomize) Hub.openCustomize('connection');
+    });
+  }
   $('#jump-kbd').textContent = isMac ? '⌘K' : 'Ctrl K';
   $('#jump').addEventListener('click', openPalette);
   $('#theme').addEventListener('click', toggleTheme);

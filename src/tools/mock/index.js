@@ -4,7 +4,8 @@
    Lorem ipsum and edge-case strings that break naive code.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import { FORMATS } from '../convert/formats.js';
+import { FORMATS } from '../../lib/formats.js';
+import './mock.css';
 
 const { $, esc, icon, store } = DevHub;
 const FIRST =
@@ -176,6 +177,7 @@ DevHub.register({
   name: 'Mock data',
   group: 'Generate',
   icon: 'table',
+  kit: 'generate',
   desc: 'Realistic test rows as JSON, CSV, SQL or YAML; Lorem ipsum; nasty edge-case strings',
   keywords:
     'mock fake data generator test data seed json csv sql insert lorem ipsum names emails edge cases fixtures faker',

@@ -3,6 +3,7 @@
    and get tints/shades plus CSS variables. Accepts any CSS colour string.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import './color.css';
 
 const { $, esc, icon, store } = DevHub;
 
@@ -95,8 +96,17 @@ DevHub.register({
   name: 'Colour',
   group: 'Web & network',
   icon: 'palette',
+  kit: 'web',
   desc: 'HEX, RGB, HSL, OKLCH conversion, WCAG contrast, tints and shades',
   keywords: 'color colour hex rgb hsl hwb oklch convert contrast wcag accessibility a11y palette tint shade css picker',
+  detect: {
+    priority: 46,
+    test: ({ raw, one }) =>
+      one &&
+      ((/^(#?[0-9a-f]{3,4}|#?[0-9a-f]{6}|#?[0-9a-f]{8})$/i.test(raw) &&
+        (raw[0] === '#' || (/[a-f]/i.test(raw) && !/^0[bx]/i.test(raw)))) ||
+        /^(rgba?|hsla?|oklch)\(/i.test(raw)) && { what: 'a colour', label: 'Convert this colour' },
+  },
   render(el, ctx) {
     el.innerHTML = `<div class="narrow" style="max-width:980px"><div class="panel"><div class="row" style="gap:12px;align-items:stretch"><label class="co-swatch" id="co-sw"><input type="color" id="co-pick"></label>
         <div style="flex:1"><input class="input mono" id="co-in" style="width:100%;font-size:18px;height:46px" spellcheck="false" placeholder="#3b6cf0 · rgb(59 108 240) · hsl(224 86% 59%) · tomato · oklch(…)"><div id="co-err"></div>

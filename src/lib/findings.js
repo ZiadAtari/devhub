@@ -3,8 +3,8 @@
    npm scripts, tsconfig): a severity summary and a list of findings.
    A finding: { sev: 'err' | 'warn' | 'info', title, detail?, where? }  (detail/title may use `code`)
    ============================================================================= */
-import { esc } from './util.js';
-import { icon } from './icons.js';
+import { esc } from '../core/util.js';
+import { icon } from '../core/icons.js';
 import './findings.css';
 
 export const md = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');

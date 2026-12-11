@@ -548,9 +548,14 @@ DevHub.register({
   name: 'JSON → types',
   group: 'Transform',
   icon: 'code',
+  kit: 'transform',
   desc: 'TypeScript, Zod, Go, Python, C#, Java, Kotlin, Rust or JSON Schema from a JSON sample',
   keywords:
     'json to typescript interface types zod go struct python dataclass pydantic csharp class java record kotlin rust serde json schema quicktype generate',
+  detect: {
+    priority: 31,
+    test: ({ raw, json }) => /^[\[{]/.test(raw) && json && { what: 'JSON', label: 'Generate types from this JSON' },
+  },
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
     const o = Object.assign(

@@ -4,9 +4,9 @@
    mix-ups and broken "exports" maps. Everything runs locally.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import * as semver from '../../core/semver.js';
-import { duplicateKeys, errorPos } from '../../core/jsonc.js';
-import { summary, renderFindings } from '../../core/findings.js';
+import * as semver from '../../lib/semver.js';
+import { duplicateKeys, errorPos } from '../../lib/jsonc.js';
+import { summary, renderFindings } from '../../lib/findings.js';
 
 const { $, esc, icon } = DevHub;
 let last = '';
@@ -513,9 +513,36 @@ DevHub.register({
   name: 'package.json doctor',
   group: 'Node.js',
   icon: 'box',
+  kit: 'node',
   desc: 'Bad semver ranges, duplicate deps, engines, type, ESM/CJS mix-ups and exports maps',
   keywords:
     'package.json npm lint validate check dependencies semver exports esm cjs commonjs module type engines node doctor',
+  detect: {
+    priority: 20,
+    test({ json }) {
+      if (!json || Array.isArray(json)) return null;
+      if (
+        json.lockfileVersion != null ||
+        json.compilerOptions ||
+        json.snapshot?.meta ||
+        json.head?.callFrame ||
+        (Array.isArray(json.nodes) && json.nodes[0]?.callFrame)
+      )
+        return null;
+      if (
+        (json.name || json.version) &&
+        (json.dependencies ||
+          json.devDependencies ||
+          json.scripts ||
+          json.main ||
+          json.exports ||
+          json.engines ||
+          json.type)
+      ) {
+        return { what: 'a package.json', label: 'Check this package.json' };
+      }
+    },
+  },
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
     el.innerHTML = `<div class="nd-wrap nd">

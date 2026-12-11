@@ -189,14 +189,52 @@ const SAMPLE = `TypeError: Cannot read properties of undefined (reading 'map')
     at beginWork (/app/node_modules/react-dom/cjs/react-dom.development.js:19049:16)
     at loadUsers (/app/src/api/users.js:31:10)`;
 
+function looksLikeStack(s, lines) {
+  return (
+    /^\s+at .+(\(.+:\d+(:\d+)?\)|:\d+:\d+)\s*$/m.test(s) ||
+    /Traceback \(most recent call last\)/.test(s) ||
+    /^\s*File ".+", line \d+/m.test(s) ||
+    /^\s+at [\w$.<>]+\(([\w$]+\.(java|kt|scala)|Native Method|Unknown Source)/m.test(s) ||
+    /Exception in thread "/.test(s) ||
+    /^Caused by: /m.test(s) ||
+    /^goroutine \d+ \[/m.test(s) ||
+    /^panic: /m.test(s) ||
+    /^\s+at .+ in .+:line \d+/m.test(s) ||
+    /^\s*\d+: .+\n\s+at .+\.rs:\d+/m.test(s) ||
+    /thread '.+' panicked at/.test(s) ||
+    /^\s*from .+\.rb:\d+:in /m.test(s) ||
+    /\.rb:\d+:in `/.test(s) ||
+    /PHP (Fatal|Warning|Notice|Parse) error/.test(s) ||
+    /^#\d+ .+\.php\(\d+\)/m.test(s) ||
+    (/^(Uncaught )?(\w+Error|\w+Exception)(: | \[)/m.test(s) && lines.length > 1)
+  );
+}
+
 DevHub.register({
   id: 'errors',
   order: 20,
   name: 'Error lens',
   group: 'Debug',
   icon: 'bug',
+  kit: 'debug',
   desc: 'Paste a stack trace or error: root cause, your frames, and what to check',
   keywords: 'stack trace exception error traceback debug crash analyze explain panic stacktrace',
+  detect: [
+    {
+      id: 'errors-stack',
+      priority: 10,
+      test: ({ raw, lines }) => looksLikeStack(raw, lines) && { what: 'a stack trace', label: 'Analyze this error' },
+    },
+    {
+      id: 'errors-node',
+      priority: 22,
+      test: ({ raw }) =>
+        !/^(UND_)?ERR_[A-Z_]+$/.test(raw) &&
+        /\bERR_[A-Z][A-Z_]{3,}\b|\bnpm (ERR!|error) |FATAL ERROR: (Reached heap limit|Ineffective mark-compacts)|MaxListenersExceededWarning|\[DEP0\d{3}\]|\bUND_ERR_[A-Z_]+/.test(
+          raw,
+        ) && { what: 'a Node.js error', label: 'Explain this error' },
+    },
+  ],
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
     let hideLib = store.get('err-hide-lib', true);

@@ -1,5 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { detect } from '../src/core/detect.js';
+import { TOOLS } from '../src/kits/catalog.js';
+
+beforeAll(async () => {
+  await import('../src/core/hub.js');
+  for (const tool of Object.values(TOOLS)) {
+    await import(`../src/tools/${tool.id}/index.js`);
+  }
+});
 
 const first = s => (detect(s)[0] || {}).tool;
 const tools = s => detect(s).map(h => h.tool);

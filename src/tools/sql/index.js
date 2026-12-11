@@ -377,8 +377,16 @@ DevHub.register({
   name: 'SQL',
   group: 'Transform',
   icon: 'db',
+  kit: 'transform',
   desc: 'Format, minify and lint SQL queries',
   keywords: 'sql format beautify pretty minify query lint postgres mysql oracle sql server tsql',
+  detect: {
+    priority: 34,
+    test: ({ raw }) =>
+      /^\s*(SELECT\b[\s\S]*\bFROM\b|SELECT\s+([\d'*@(]|\w+\s*\()|INSERT\s+INTO\b|UPDATE\s+[\w."`\[\]]+\s+SET\b|DELETE\s+FROM\b|WITH\s+(RECURSIVE\s+)?\w+(\s*\([^)]*\))?\s+AS\s*\(|CREATE\s+(TABLE|INDEX|VIEW|OR\s+REPLACE|UNIQUE\s+INDEX)\b|ALTER\s+TABLE\b|MERGE\s+INTO\b)/i.test(
+        raw,
+      ) && { what: 'SQL', label: 'Format this SQL' },
+  },
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
     const o = Object.assign({ case: 'upper', ind: 2 }, store.get('sql-opts', {}));

@@ -1,139 +1,237 @@
 # DevHub
 
-An offline toolbox for everyday engineering work: paste an error, a log, a token, a curl command or a blob of data and DevHub tells you what it is and what to do with it. It has 43 tools, from a stack-trace analyzer and a cert decoder to a Node.js toolkit (package.json doctor, lockfile inspector, flame graphs). It ships as **one self-contained HTML file** that you open straight from disk. It needs no server and no install, and it makes no network requests (a Content-Security-Policy blocks them all).
+A modular, open-source developer toolbox that compiles into **one self-contained HTML file**. Pick only the **Tools**, **Tool Kits**, **Themes**, and **Connection Mode** you want—from a tiny strict-offline essentials file (`connect-src 'none'`) to a connected workspace that syncs via GitHub Gist or WebDAV/REST.
 
-The source is a normal project, so each tool can be changed on its own. The build puts everything back into a single `DevHub.html`.
+Paste an error, a log, a JWT, a curl command, a certificate, or a blob of data and DevHub automatically recognises it and offers the right tool.
 
 ## Using it
 
-1. Download `DevHub.html` from the [latest release](https://github.com/ZiadAtari/devhub/releases/latest) (or build it, see below).
-2. Keep it in a fixed place, for example `Documents/DevHub/DevHub.html`, and open it in Chrome or Edge. Bookmark it.
-3. On Home, choose **Create data file…** and save `devhub-data.json` somewhere safe, such as a OneDrive folder.
+1. Download `DevHub.html` from the [latest release](https://github.com/ZiadAtari/devhub/releases/latest) (or compose your own build, see below).
+2. Keep it in a fixed place, for example `Documents/DevHub/DevHub.html`, and open it in Chrome, Edge, or Firefox. Bookmark it.
+3. Click the **sliders icon** in the sidebar footer (or `Ctrl/Cmd+K` → **Customize DevHub**) to switch or import JSON themes, show/hide tools, export your profile or `devhub.config.json`, and configure sync.
+4. On Home, choose **Create data file…** and save `devhub-data.json` somewhere safe, such as a OneDrive folder.
 
-Home has a **Notes** pad for each day and a **Standup** written from your tickets, ready to paste into Slack or Jira.
+Home also includes a **Notes** pad for each day and a **Standup** written from your tickets (when the `work` kit / `tasks` tool is included), ready to paste into Slack or Jira.
 
-`Ctrl/Cmd+K` jumps to any tool, action, ticket, snippet or cheat-sheet command.
+`Ctrl/Cmd+K` jumps to any tool, action, ticket, snippet, or cheat-sheet command.
 
-**Paste anything.** Paste with nothing focused (or into Ctrl+K, or the box on Home) and DevHub recognises it: stack traces, logs, JWTs, certificates, curl commands, JSON/YAML/XML/CSV/.env, package.json, lockfiles, tsconfig, .cpuprofile and heap snapshots, router code, semver ranges, SQL, cron expressions, UUIDs/ULIDs/ObjectIds/snowflakes, timestamps, URLs, IPs and CIDRs, colours, HTTP and error codes, base64, hex, merge conflicts and hidden characters. It offers the right tool with the text already filled in.
+**Paste anything.** Paste with nothing focused (or into Ctrl+K, or the box on Home) and DevHub recognises it: stack traces, logs, JWTs, certificates, curl commands, JSON/YAML/XML/CSV/.env, `package.json`, lockfiles, `tsconfig`, `.cpuprofile` and heap snapshots, router code, semver ranges, SQL, cron expressions, UUIDs/ULIDs/ObjectIds/snowflakes, timestamps, URLs, IPs and CIDRs, colours, HTTP and error codes, Base64, hex, merge conflicts, and hidden characters.
 
 Other keys: `?` lists shortcuts, `P` pins the current tool to the top of the sidebar (or use the star), `g h` goes home. Sidebar sections fold.
 
-### Tools
+---
 
-| Section | Tools |
+## Modular Architecture
+
+DevHub uses a **hybrid build-time + runtime** architecture so you get deep modularity without losing the clean, single-file `DevHub.html`:
+
+- **Build-time composition (`devhub.config.json` / presets / CLI):** Vite tree-shakes and bundles *only* your selected Kits, Tools, Built-in Themes, and Sync Adapters into one single HTML file—and bakes in the exact matching Content-Security-Policy (`connect-src`).
+- **Runtime customization (in the browser):** Switch built-in themes, import/export Schema v1 JSON themes, show/hide installed tools, export/import runtime Profile JSON, or export a `devhub.config.json` to share or rebuild.
+
+### Built-in Tool Kits
+
+| Kit | Tools |
 | --- | --- |
-| Work | Tasks board (rich text, linked tickets, context, time tracking, undo), Snippets (saved commands with `{{placeholders}}`), Git helpers (branch name and Conventional Commit message from a ticket, commit message linter) |
-| Debug | Error lens (stack traces from JS, Python, Java, .NET, Go, Rust, Ruby, PHP: root cause, your frames, ~110 known errors with fixes, including Node's ERR_* and npm errors), Log analyzer, Text inspector (invisible/confusable chars, mojibake), Diff, Regex tester (with plain-English explanation and code), Error & status codes |
-| Transform | JSON (format, tree view, JSONPath/jq filter, path copy), Convert data (JSON/YAML/XML/CSV/TSV/.env/query string/Markdown/SQL INSERT), Encode/Decode, SQL format & lint, JSON to types (TS, Zod, Go, Python, C#, Java, Kotlin, Rust, JSON Schema), Text tools, Numbers & bits, Timestamps, Markdown preview (copy as HTML, Slack, Jira) |
-| Inspect | JWT, Hash & HMAC, ID inspector (UUID v1–v7, ULID, ObjectId, KSUID, Snowflake) |
-| Web & network | HTTP request builder (curl in, code out for 10 languages), URL inspector, Subnet calculator, Certificate decoder, Colour |
-| Generate | Passwords, Secrets & keys, Mock data |
-| Reference | Cron, chmod, Cheat sheets (git rescue, docker, k8s, shell, PowerShell, Postgres, Node, Python, HTTP headers, semver), World clock (meeting planner across zones) |
-| Node.js | package.json doctor (ranges, duplicates, engines, type, ESM/CJS, exports maps), Semver playground, Lockfile inspector (npm, Yarn, pnpm: tree, duplicates, why is it installed), .env tools (validate, diff with .env.example, mask secrets), npm scripts (run order, pre/post hooks, Windows pitfalls), Route mapper (Express, Fastify, Koa, Hono, NestJS to a table and curl), Profile viewer (.cpuprofile flame graph, heap snapshot summary), tsconfig explainer (TS 6.0 deprecations, module/target combos), Node cheat sheets (fs/path/stream, CLI and inspect flags, event loop) |
+| `work` | Tasks board (rich text, linked tickets, context, time tracking, undo, Home Notes & Standup), Snippets (`{{placeholders}}`), Git helpers (branch names, Conventional Commits, commit linter) |
+| `debug` | Error lens (JS, Python, Java, .NET, Go, Rust, Ruby, PHP + Node `ERR_*`), Log analyzer, Text inspector (invisible/confusable chars, mojibake), Diff, Regex tester (worker-isolated anti-ReDoS), Error & status codes |
+| `transform` | JSON (format, tree view, JSONPath/jq filter, path copy), Convert data (JSON/YAML/XML/CSV/TSV/.env/query string/Markdown/SQL INSERT), Encode/Decode, SQL format & lint, JSON → types (TS, Zod, Go, Python, C#, Java, Kotlin, Rust, JSON Schema), Text tools, Numbers & bits, Timestamps, Markdown preview |
+| `inspect` | JWT, Hash & HMAC, ID inspector (UUID v1–v7, ULID, ObjectId, KSUID, Snowflake) |
+| `web` | HTTP request builder (curl ⇄ 10 languages), URL inspector, Subnet calculator, Certificate decoder, Colour |
+| `generate` | Passwords, Secrets & keys, Mock data |
+| `reference` | Cron, chmod, Cheat sheets (git rescue, docker, k8s, shell, PowerShell, Postgres, Node, Python, HTTP, semver), World clock (meeting planner across zones) |
+| `node` | `package.json` doctor, Semver playground, Lockfile inspector (npm/Yarn/pnpm), `.env` tools, npm scripts, Route mapper (Express/Fastify/Koa/Hono/NestJS), Profile viewer (`.cpuprofile` flame graph & heap snapshots), `tsconfig` explainer, Node cheat sheets |
+
+### Themes (Schema v1 JSON)
+
+Built-in themes: `dark`, `light`, `nord`, `catppuccin-mocha`, `solarized-light`, `high-contrast` (plus `system` auto-switching).
+
+You can import or export any theme at runtime in **Customize → Themes** as a validated JSON file:
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "my-theme",
+  "name": "My Theme",
+  "colorScheme": "dark",
+  "tokens": {
+    "--bg": "#0d0f13",
+    "--panel": "#171a21",
+    "--accent": "#7aa2ff",
+    "--text": "#e6e8ed"
+  }
+}
+```
+
+Only allowlisted CSS custom properties are accepted, and unsafe CSS values (`;`, `{`, `}`, `url(...)`, `<`, `>`) are rejected.
+
+### Connection Modes & Sync Adapters
+
+Your build-time connection posture is enforced via the HTML `<meta http-equiv="Content-Security-Policy">` header, while the default `full` build also provides an instant runtime **Offline / Online** toggle (starting in **Offline** mode by default with an active JavaScript guard blocking outbound `fetch`, `XHR`, `WebSocket`, `EventSource`, and `sendBeacon`):
+
+| Mode | CSP `connect-src` | Purpose |
+| --- | --- | --- |
+| `offline` (`minimal`, `web`, `node`) | `'none'` | Strict air-gapped privacy locked by browser policy. Zero network requests possible. Uses local `devhub-data.json` (File System Access API) or browser storage. |
+| `allowlist` (`connected-gist`) | Explicit origins (e.g. `https://api.github.com`) | Permits sync only with declared origins and adapter defaults. |
+| `online` (`full` default) | `https: http://localhost:* http://127.0.0.1:*` | Starts in runtime **Offline** mode with a one-click sidebar toggle to go **Online** for cloud sync without rebuilding. |
+
+Built-in sync adapters:
+- `file` (`local`, offline): Mirrors changes to a local `devhub-data.json` file (Chrome/Edge), with three-way merging (`mergeDocs`) across machines.
+- `gist` (`remote`, network): Syncs `devhub-data.json` to a secret GitHub Gist (`https://api.github.com`), with three-way merging.
+- `rest` (`remote`, network): Syncs to any custom WebDAV / REST / presigned URL (`GET` + `PUT`/`POST`), with three-way merging.
+
+Credentials (like GitHub tokens or Authorization headers) are stored strictly in browser `localStorage` and are never exported into data backups or synced payloads.
 
 ### Where your data lives
 
-- **Your data** (tasks, and anything a tool saves with `DevHub.data`) is kept in the browser *and*, once linked, written to your `devhub-data.json` on every change.
-- **Preferences** (theme, last tool, tool options) stay in the browser only.
+- **Your data** (tasks, notes, snippets, and anything a tool saves with `DevHub.data`) is kept in the browser *and*, once linked or synced, mirrored to your `devhub-data.json` or active sync adapter.
+- **Preferences** (theme, last tool, hidden tools, pins, tool options) stay in the browser only.
 - **Tool inputs** such as passwords, tokens and keys are never saved.
 
-Browsers ask again for permission to write to the file after a restart, so you may see a **Reconnect** button. Chrome may offer "Allow on every visit", which stops the prompt. If the browser's data was wiped (some work laptops clear it on exit), choose **Open existing file…** and pick your `devhub-data.json`. Everything comes back.
-
-If you use DevHub on two machines with the same synced file (OneDrive, Dropbox), changes made on both are merged when you switch back to the tab or save: tickets and snippets are combined one by one, notes added on both sides are all kept, and a ticket edited on both keeps the newer edit. Saving to a file needs Chrome or Edge. In Firefox, use **Export backup** from the sidebar's version button (Data & about).
+If you use DevHub on two machines with the same synced file (OneDrive, Dropbox) or remote adapter, changes made on both are merged when you switch back to the tab or save: tickets and snippets combine one by one, notes added on both sides are kept, and a ticket edited on both keeps the newer edit.
 
 ### Updating
 
-Download the new `DevHub.html` and save it **over the old one, with the same name in the same folder**. Your data file is separate, so nothing is lost, and browser storage is kept too. The version number is at the bottom of the sidebar. Click it for the Data & about dialog.
+Download the new `DevHub.html` and save it **over the old one, with the same name in the same folder**. Your data file is separate, so nothing is lost, and browser storage is kept too.
 
-## Developing
+---
+
+## Developing & Composing Custom Builds
 
 Needs Node 20 or later.
 
 ```sh
 npm install
-npm run dev      # live-reloading dev server at http://localhost:5173
-npm run build    # writes dist/DevHub.html (one file, everything inlined)
-npm test         # unit tests, then the smoke test on dist/DevHub.html
+npm run dev         # live-reloading dev server at http://localhost:5173
+npm run build       # writes dist/DevHub.html (presets/full.json, or ./devhub.config.json if present)
 npm run test:unit   # unit tests only (Vitest, test/*.test.js); npm run test:watch reruns on save
-npm run smoke    # opens dist/DevHub.html in headless Chrome and clicks through it (needs Playwright, see below)
-npm run lint     # ESLint
-npm run format   # Prettier; CI fails if a file isn't formatted (npm run format:check)
+npm run verify      # builds and checks minimal, connected-gist, and full single-file bundles
+npm test            # unit tests, then the Playwright smoke test on dist/DevHub.html
+npm run smoke       # opens dist/DevHub.html in headless Chrome and clicks through it
+npm run lint        # ESLint
+npm run format      # Prettier; CI fails if a file isn't formatted (npm run format:check)
 ```
 
-The smoke test needs Playwright and fails if it isn't installed. Install it with `npm i --no-save playwright && npx playwright install chromium`, or set `SKIP_SMOKE=1` to skip the smoke test on purpose. Set `CHROME_PATH` to use a Chrome or Chromium that is already installed.
+Built-in presets live in `presets/`: `full`, `minimal`, `web`, `node`, `connected-gist`.
+
+Use the `devhub` CLI to inspect, configure, and build custom single-file bundles:
+
+```sh
+# List all presets, kits, tools, themes, and sync adapters
+npm run devhub -- list
+
+# Build a built-in preset
+npm run devhub -- build --preset minimal
+npm run devhub -- build --preset node
+
+# Compose an ad-hoc build from kits, extra tools, exclusions, and themes
+npm run devhub -- build --kits debug,web --tools json,encode --exclude codes --themes dark,nord --out MyDevHub.html
+
+# Build a connected bundle allowlisted only to GitHub Gist
+npm run devhub -- build --preset connected-gist
+
+# Initialize a starter devhub.config.json (gitignored; picked up automatically by `npm run build`)
+npm run devhub -- init --preset web --out devhub.config.json
+npm run devhub -- validate devhub.config.json
+
+# Export the JSON catalog (used by CLI and external/Web Builder tools)
+npm run devhub -- catalog --out dist/catalog.json
+```
+
+The smoke test needs Playwright and fails if it isn't installed (`npm i --no-save playwright && npx playwright install chromium`), or set `SKIP_SMOKE=1` to skip it on purpose. Set `CHROME_PATH` to use an existing Chrome or Chromium binary.
 
 ### Layout
 
-```
-index.html               page shell (sidebar, top bar, main area)
-src/main.js              entry: loads styles, core, every tool, then boots
-src/core/
-  hub.js                 tool registry, router, sidebar, theme, Ctrl+K palette, keyboard
-  storage.js             store (browser prefs), data (your data), dataFile (the linked .json file)
-  storage-ui.js          storage status, Data & about dialog, Home banner, backups
-  ui.js                  toast, copy, download, pickFile, modal
-  util.js                DOM, text and byte helpers
-  detect.js              recognises pasted text and suggests a tool
-  diff.js                Myers line/word diff
-  icons.js               the icon set
-  version.js             version and build date (filled in at build time)
-src/styles/              shared CSS (theme variables, layout, controls, shared tool styles)
-src/tools/<id>/index.js  one folder per tool. Each registers itself.
-templates/tool/          starting point for new tools
-scripts/                 new-tool scaffolder and the smoke test
-test/                    unit tests for the parsers and data code (Vitest)
+```text
+index.html                 page shell (sidebar, top bar, main area)
+presets/                   official build presets (full, minimal, web, node, connected-gist)
+scripts/
+  config.mjs               config loader, validator, CSP builder, virtual bundle generator
+  devhub.mjs               CLI (`list`, `init`, `validate`, `build`, `catalog`)
+  new-tool.mjs             new-tool scaffolder
+  verify.mjs               multi-preset single-file build verification
+  smoke-test.mjs           Playwright end-to-end smoke test
+src/
+  main.js                  entry: base styles, core platform, virtual:devhub-bundle, boot
+  core/
+    hub.js                 Platform API v1 registry, router, sidebar, profiles, Ctrl+K, keys
+    home.js / home.css     tool-independent landing page + homeWidgets host
+    detect.js              extensible priority-sorted paste-detection registry
+    themes.js              runtime Schema v1 JSON theme engine
+    theme-schema.js        pure theme validator
+    connection.js          connection policy + sync adapter coordinator
+    customize-ui.js        Customize modal (Themes, Tools & Kits, Connection & Sync)
+    merge.js               three-way data merge for synced files/adapters
+    storage.js / -ui.js    localStorage, IndexedDB, File System Access API, backups
+    ui.js / util.js        toast, copy, download, pickFile, modal, byte/DOM helpers
+    icons.js / version.js  extensible SVG icons + build metadata
+  connections/             pluggable sync adapters (local-file, github-gist, rest)
+  kits/catalog.js          pure catalog of kits, tools, themes, and adapters
+  lib/                     tree-shakable shared libs (semver, jsonc, findings, diff, editor, markup, formats, cheats-ui)
+  styles/                  shared CSS (base.css, primitives.css, app.css, responsive.css)
+  themes/                  built-in Schema v1 JSON themes
+  tools/<id>/              self-contained tools (index.js + optional tool-only CSS/data)
+templates/tool/            starting point for new Platform API v1 tools
+test/                      Vitest unit tests
+vite.config.js             virtual bundle composer + dynamic CSP + vite-plugin-singlefile
 ```
 
-## Adding a tool
+---
+
+## Authoring Guide (Platform API v1)
+
+### Adding a Tool
 
 ```sh
-npm run new-tool -- regex "Regex tester"
+npm run new-tool -- my-tool "My tool" --kit transform
 npm run dev
 ```
 
-That creates `src/tools/regex/index.js`. Any folder in `src/tools/` with an `index.js` is picked up automatically, so there's no list to edit. A tool is one call:
+A tool registers itself with `DevHub.register(...)`:
 
 ```js
 import DevHub from '../../core/hub.js';
-import './regex.css';                      // optional, styles for this tool
+// import './my-tool.css';
 
 DevHub.register({
-  id: 'regex',                             // unique; the URL is DevHub.html#/regex
-  order: 60,                               // sidebar position (lower is higher up)
-  name: 'Regex tester',                    // sidebar and Ctrl+K label
-  group: 'Inspect',                        // sidebar section; a new name makes a new section
-  icon: 'search',                          // a key from src/core/icons.js
-  desc: 'Test regular expressions',        // top bar and Home card
-  keywords: 'regexp pattern match',        // extra Ctrl+K search words
-  render(el, ctx) {                        // el: main area; ctx.actions: top-bar slot; ctx.onKey(fn); ctx.arg; ctx.input (text handed over)
+  id: 'my-tool',
+  kit: 'transform',
+  order: 900,
+  name: 'My tool',
+  group: 'Transform',
+  icon: 'bolt',                     // or register custom icons via icons: { myIcon: '<path .../>' }
+  desc: 'Short description',
+  keywords: 'search keywords',
+  detect: {                         // optional: register paste-detection rules
+    priority: 50,
+    test: ({ raw, one, lines, json, hasMatch }) =>
+      raw.startsWith('demo:') && { what: 'a demo string', label: 'Open in My tool' },
+  },
+  homeWidget: {                     // optional: render a card/widget on Home
+    order: 50,
+    render(box, { go, esc, icon }) { /* ... */ },
+  },
+  render(el, ctx) {
     el.innerHTML = `<div class="panel">…</div>`;
-    return () => {};                       // optional cleanup when leaving the tool
+    return () => {};                // optional cleanup when leaving the tool
   },
 });
 ```
 
-Helpers on `DevHub`: `$`, `$$`, `esc`, `icon`, `toast`, `copy`, `download`, `pickFile`, `modal`, `debounce`, `store`, `data`, byte/text helpers (`toHex`, `fromHex`, `bytesToB64`, `b64ToBytes`, `b64url`, `bytesToText`, `utf8enc`), `randInt`, `hlJSON`, `relTime`, `todayStr`, `fmtDate`. Any element with `data-copy="#selector"` copies that element's value when clicked.
+Then add the tool's entry to `src/kits/catalog.js` under `KITS.<kit>.tools` and `TOOLS`.
 
-To save something:
+Cross-tool handoff: check `if (DevHub.has('json'))` or call `DevHub.send('json', text)`—if `'json'` isn't included in the user's build, `DevHub.send` shows a clear toast instead of breaking.
 
-- `DevHub.store.get(key, fallback)` / `.set(key, value)` for per-browser preferences.
-- `DevHub.data.get(key, fallback)` / `.set(key, value)` for real data that should also go into the data file. `DevHub.data.on(key, ({ external }) => …)` tells you when it changed underneath you (file loaded, backup imported, another tab).
+### Adding a Sync Adapter
 
-Built-in `order` values: Home 0, Work 10–13, Debug 20–25, Transform 30–38, Inspect 40–42, Web & network 50–54, Generate 60–62, Reference 70–73, Node.js 80–88. Shared Node helpers: `src/core/semver.js` (npm range rules), `src/core/jsonc.js` (comments, duplicate keys), `src/core/findings.js` (the doctor-style findings list).
+Create a module in `src/connections/<id>.js` exporting an adapter object (`{ id, name, desc, kind, requiresNetwork, defaultHosts, status(), statusLabel(), pull(), push(serialized), configure(el, { onDone }), disconnect() }`) and register it in `ADAPTERS` inside `src/kits/catalog.js`. Always check `connection.isHostAllowed(url)` before calling `fetch`, and store secrets only in `DevHub.store` (`localStorage`), never in `DevHub.data`.
 
-To hand text to another tool, call `DevHub.send('json', text)`; the target reads it as `ctx.input`. To make Paste-anything offer your tool, add a rule to `src/core/detect.js`. `DevHub.paletteSources.push(q => [...])` adds Ctrl+K items.
-
-Keep tools offline. The built page blocks network requests, so `fetch` calls to other hosts will fail.
+---
 
 ## Releasing
 
-Releases are automatic. When a push to `main` has a `package.json` version with no matching `vX.Y.Z` tag yet, the `Build` workflow builds and tests it, creates the tag, and publishes a GitHub Release with `DevHub.html` (and a versioned copy) attached. The release notes are that version's section of `CHANGELOG.md`.
+```sh
+npm version minor        # or patch / major: bumps package.json and creates a v* tag
+git push --follow-tags
+```
 
-To release, merge a PR that:
-
-1. sets `version` in `package.json` and `package-lock.json` to the new number (`npm version minor --no-git-tag-version` does both), and
-2. renames `## Unreleased` in `CHANGELOG.md` to `## X.Y.Z`.
-
-Don't make tags or releases by hand. If you do push a `vX.Y.Z` tag, it must sit on a commit whose `package.json` says `X.Y.Z`, or the build fails at "Decide whether to release". PR builds warn when the version is already tagged, which means merging won't release.
-
-To redo a release: delete the release and its tag on github.com, then run Actions > Build > Run workflow on `main`.
+The `Build` workflow runs `lint`, `format:check`, `test:unit`, `verify`, `build`, and the Playwright smoke test (`npm run smoke`). On `main` (when the version in `package.json` is not yet tagged) or on a `v*` tag push, it publishes a GitHub Release with `dist/DevHub.html` attached. Add a section to `CHANGELOG.md` before releasing.

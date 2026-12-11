@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseLossless, stringifyLossless, sortLossless, inexactNumbers } from '../src/tools/json/lossless.js';
-import { stripJsonc, parseJsonc, duplicateKeys } from '../src/core/jsonc.js';
+import { stripJsonc, parseJsonc, duplicateKeys } from '../src/lib/jsonc.js';
 
 const fmt = (t, indent = 2) => stringifyLossless(parseLossless(t), indent);
 

@@ -1,7 +1,7 @@
 /* Parsers and serialisers for the Convert tool. Each parse() returns plain JS data,
    each write() turns data into text. Errors carry .line/.col where we can tell. */
 import yaml from 'js-yaml';
-import { inexactNumbers } from '../json/lossless.js';
+import { inexactNumbers } from '../tools/json/lossless.js';
 
 /* ---------- numbers JSON.parse would round ---------- */
 // An integer beyond ±2^53 (or a number that overflows) keeps the digits it was written with.

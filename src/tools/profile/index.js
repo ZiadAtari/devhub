@@ -5,7 +5,7 @@
    constructor (count and self size). Everything stays in the page.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
-import '../../core/findings.css';
+import '../../lib/findings.css';
 import './profile.css';
 
 const { $, esc, icon, store } = DevHub;
@@ -198,9 +198,21 @@ DevHub.register({
   name: 'Profile viewer',
   group: 'Node.js',
   icon: 'flame',
+  kit: 'node',
   desc: 'Flame graph and hot functions from a .cpuprofile; heap snapshot summary',
   keywords:
     'cpuprofile cpu profile flame graph flamegraph heap snapshot heapsnapshot heapprofile memory performance hot functions node --cpu-prof --inspect devtools',
+  detect: {
+    priority: 20,
+    test({ json }) {
+      if (!json || Array.isArray(json)) return null;
+      if (Array.isArray(json.nodes) && json.nodes[0] && json.nodes[0].callFrame)
+        return { what: 'a CPU profile', label: 'Show the flame graph' };
+      if (json.head && json.head.callFrame) return { what: 'a heap profile', label: 'Show the flame graph' };
+      if (json.snapshot && json.snapshot.meta)
+        return { what: 'a heap snapshot', label: 'Summarise this heap snapshot' };
+    },
+  },
   render(el, ctx) {
     if (ctx.input != null) {
       lastText = ctx.input;
