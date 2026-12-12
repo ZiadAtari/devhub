@@ -3,7 +3,7 @@
    CSS textures, WOFF2 IndexedDB font store, scoped custom CSS, and Safe Mode.
    ============================================================================= */
 import { store, idb } from './storage.js';
-import { ALLOWED_TOKENS, sanitizeCustomCss, validateFontEntry } from './theme-schema.js';
+import { ALLOWED_TOKENS, MAX_PACK_FONTS, sanitizeCustomCss, validateFontEntry } from './theme-schema.js';
 import { deriveTokensFromSeed, hexToRgb, parseHex, pickOnColor, rgbaString } from './color-engine.js';
 
 const CONSENT_KEY = 'custom-css-consent';
@@ -356,16 +356,75 @@ export function buildFontCss(fonts = []) {
   if (!Array.isArray(fonts) || !fonts.length) return { css: '', familyByRole: {} };
   const rules = [];
   const familyByRole = {};
-  for (const raw of fonts.slice(0, 2)) {
+  for (const raw of fonts.slice(0, MAX_PACK_FONTS)) {
     const res = validateFontEntry(raw);
     if (!res.ok) continue;
     const f = res.font;
+    const desc = `${f.weight ? `font-weight:${f.weight};` : ''}${f.style ? `font-style:${f.style};` : ''}`;
     rules.push(
-      `@font-face{font-family:'${f.family.replace(/'/g, '')}';src:url(${f.dataUri}) format('woff2');font-display:swap;}`,
+      `@font-face{font-family:'${f.family.replace(/'/g, '')}';src:url(${f.dataUri}) format('woff2');${desc}font-display:swap;}`,
     );
     familyByRole[f.role] = `'${f.family.replace(/'/g, '')}'`;
   }
   return { css: rules.join('\n'), familyByRole };
+}
+
+const ROOT_HEAD_RE = /^((?::root|html|body)(?:\[[^\]]*\]|:(?!scope\b)[\w-]+(?:\([^)]*\))?|\.[\w-]+|#[\w-]+)*)(.*)$/s;
+
+function splitTopLevel(text, sep) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth = Math.max(0, depth - 1);
+    else if (c === sep && depth === 0) {
+      parts.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+function rescopeSelector(sel) {
+  const lead = sel.match(/^\s*/)[0];
+  const s = sel.trim();
+  if (!s || /:scope\b|&/.test(s)) return sel;
+  const m = ROOT_HEAD_RE.exec(s);
+  if (!m) return sel;
+  const head = m[1];
+  const rest = m[2];
+  // `:root { --x }` -> set on the scope roots; `:root[data-theme='dark'] .x` -> `... :scope .x`.
+  if (!rest.trim()) return `${lead}${head} :scope`;
+  if (!/^\s/.test(rest) || /^\s*[>+~]/.test(rest)) return sel;
+  return `${lead}${head} :scope ${rest.trim()}`;
+}
+
+/**
+ * Pack CSS runs inside `@scope (#app, overlays)`, where a plain selector is matched below the
+ * scope root. Selectors that start at :root/html/body (e.g. `:root[data-theme='dark'] .x`) would
+ * never match there, so they are rewritten to pass through `:scope`.
+ */
+export function rescopeRootSelectors(css) {
+  if (!css) return '';
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  let out = '';
+  let segStart = 0;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '{') {
+      const prelude = src.slice(segStart, i);
+      out += prelude.trim().startsWith('@') ? prelude : splitTopLevel(prelude, ',').map(rescopeSelector).join(',');
+      out += c;
+      segStart = i + 1;
+    } else if (c === '}' || c === ';') {
+      out += src.slice(segStart, i + 1);
+      segStart = i + 1;
+    }
+  }
+  return out + src.slice(segStart);
 }
 
 export function buildScopedCustomCss(rawCss) {
@@ -373,7 +432,7 @@ export function buildScopedCustomCss(rawCss) {
   if (!res.ok || !res.css) return { css: '', warnings: res.warnings || [] };
   // Protect toast/safe-mode UI from accidental or adversarial hiding
   return {
-    css: `@scope (#app, .overlay:not(.dh-safe-overlay)) {\n${res.css}\n}`,
+    css: `@scope (#app, .overlay:not(.dh-safe-overlay)) {\n${rescopeRootSelectors(res.css)}\n}`,
     warnings: res.warnings,
   };
 }
@@ -448,7 +507,14 @@ export function paintCompiled(compiled, opts = {}) {
   d.matIndicator = m.indicator || 'notch';
   d.matMotion = m.motion || 'snappy';
 
-  if (m.depth !== undefined) root.style.setProperty('--depth', String(m.depth));
+  // A token the pack sets explicitly wins over a material/typography value left at its default.
+  const packTokens = compiled.tokens || {};
+  const setDerived = (key, value, isDefault) => {
+    if (isDefault && packTokens[key] != null && packTokens[key] !== '') return;
+    root.style.setProperty(key, value);
+  };
+
+  if (m.depth !== undefined) setDerived('--depth', String(m.depth), m.depth === DEFAULT_MATERIALS.depth);
 
   // Numeric or preset corner radius
   if (m.radius && typeof m.radius === 'object') {
@@ -462,7 +528,11 @@ export function paintCompiled(compiled, opts = {}) {
 
   // Border thickness
   const borderWidthMap = { none: '0px', hairline: '1px', crisp: '1.5px', bold: '2px' };
-  root.style.setProperty('--border-w', borderWidthMap[m.borders || 'hairline'] || '1px');
+  setDerived(
+    '--border-w',
+    borderWidthMap[m.borders || 'hairline'] || '1px',
+    (m.borders || 'hairline') === DEFAULT_MATERIALS.borders,
+  );
 
   // Typography
   const ty = compiled.typography || DEFAULT_TYPOGRAPHY;
@@ -484,7 +554,9 @@ export function paintCompiled(compiled, opts = {}) {
   if (dispStack) root.style.setProperty('--display-font', dispStack);
   if (ty.baseSize && ty.baseSize !== 14) root.style.setProperty('--font-size', `${ty.baseSize}px`);
   if (ty.codeSize && ty.codeSize !== 13) root.style.setProperty('--code-font-size', `${ty.codeSize}px`);
-  if (ty.labelTracking !== undefined) root.style.setProperty('--label-tracking', `${ty.labelTracking}em`);
+  if (ty.labelTracking !== undefined) {
+    setDerived('--label-tracking', `${ty.labelTracking}em`, ty.labelTracking === DEFAULT_TYPOGRAPHY.labelTracking);
+  }
 
   d.typeLabel = ty.labelStyle || 'uppercase';
   d.typeBrand = ty.brandStyle || 'normal';

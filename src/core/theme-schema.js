@@ -123,6 +123,9 @@ const UNSAFE_CSS_RE = /[;{}<>]|url\s*\(|expression\s*\(|@import/i;
 const FONT_FAMILY_RE = /^[a-zA-Z0-9 _-]{1,48}$/;
 const WOFF2_URI_RE = /^data:font\/woff2;base64,([A-Za-z0-9+/=]+)$/;
 const LOGO_SAFE_RE = /^[^<>]{1,6}$/;
+const FONT_WEIGHT_RE = /^([1-9]\d{0,2}|1000)(?:\s+([1-9]\d{0,2}|1000))?$/;
+/** One bundled font per role: sans, mono and display. */
+export const MAX_PACK_FONTS = 3;
 const clampNum = (v, min, max, fallback) => {
   const n = Number(v);
   if (!Number.isFinite(n)) return fallback;
@@ -200,14 +203,27 @@ export function validateFontEntry(entry) {
   if (!/^d09G[MNOP]/.test(m[1])) {
     return { ok: false, error: 'Invalid WOFF2 font header' };
   }
-  return {
-    ok: true,
-    font: {
-      role: entry.role,
-      family: entry.family.trim(),
-      dataUri: entry.dataUri.trim(),
-    },
+  const font = {
+    role: entry.role,
+    family: entry.family.trim(),
+    dataUri: entry.dataUri.trim(),
   };
+  // Optional @font-face descriptors. A variable font needs its weight range ("100 900"),
+  // otherwise the browser treats it as a single 400 face and fakes bold.
+  if (entry.weight !== undefined && entry.weight !== '') {
+    const m2 = FONT_WEIGHT_RE.exec(String(entry.weight).trim());
+    if (!m2) return { ok: false, error: 'Font weight must be 1–1000 or a range like "100 900"' };
+    const lo = Number(m2[1]);
+    const hi = m2[2] ? Number(m2[2]) : lo;
+    font.weight = lo === hi ? String(lo) : `${Math.min(lo, hi)} ${Math.max(lo, hi)}`;
+  }
+  if (entry.style !== undefined && entry.style !== '') {
+    if (entry.style !== 'normal' && entry.style !== 'italic') {
+      return { ok: false, error: 'Font style must be "normal" or "italic"' };
+    }
+    font.style = entry.style;
+  }
+  return { ok: true, font };
 }
 
 function validateTokenMap(rawMap, label = 'tokens') {
@@ -583,9 +599,12 @@ export function validatePack(raw) {
   if (obj.fonts !== undefined) {
     if (!Array.isArray(obj.fonts)) return { ok: false, error: 'fonts must be an array' };
     const cleanFonts = [];
-    for (const f of obj.fonts.slice(0, 2)) {
+    for (const f of obj.fonts.slice(0, MAX_PACK_FONTS)) {
       const fr = validateFontEntry(f);
       if (!fr.ok) return fr;
+      // Last entry per role wins, matching how the font CSS resolves roles.
+      const dup = cleanFonts.findIndex(x => x.role === fr.font.role);
+      if (dup >= 0) cleanFonts.splice(dup, 1);
       cleanFonts.push(fr.font);
     }
     pack.fonts = cleanFonts;

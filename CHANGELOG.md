@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Style Pack fixes found while building a pack that uses every field.
+
+- **Per-kit accents work again:** `dynamic.kitAccents` (and the Style Studio "Per-kit dynamic accents" box) had no effect for any pack, because pack colours are set inline on `<html>` and beat the kit rules. The kit accent is now declared on `<body>`, along with a matching `--accent-weak` and focus ring.
+- **`chrome.density` applies:** It was validated but never used. Picking or importing a pack now uses it as the density when the pack has no `appearance.density`.
+- **Three bundled fonts:** A pack (and Style Studio) can now bundle one WOFF2 font per role (sans, mono and display) instead of two. Font entries take optional `weight` (`400` or a range such as `"100 900"` for variable fonts, so bold is real instead of synthesized) and `style`.
+- **Pack tokens win over defaults:** `--border-w`, `--depth` and `--label-tracking` set in a pack's tokens are no longer overwritten when the pack leaves `materials.borders`, `materials.depth` or `typography.labelTracking` at their defaults.
+- **Custom CSS anchored at `:root`:** Pack CSS runs inside `@scope`, so rules such as `:root[data-theme='dark'] .x` or `:root { --x: … }` never matched. Selectors that start at `:root`, `html` or `body` are now routed through `:scope`.
+- **Text overflow:** Tool Index descriptions no longer run outside their cards in the Matrix layout (they wrap to two lines), and long unbroken text in Error & status codes wraps inside its panel.
+
 ## 1.1.1
 
 Each DevHub file now keeps its own theme and tool setup.

@@ -599,6 +599,16 @@ export const appearance = {
     emit(appListeners, { ...state });
     return { ...state };
   },
+  /**
+   * Apply the Workspace Look a pack asks for when it is picked or imported: its `appearance`
+   * block, plus `chrome.density` as the density default when `appearance.density` is absent.
+   */
+  applyPackDefaults(pack) {
+    if (!pack || typeof pack !== 'object') return { ...state };
+    const patch = { ...(pack.appearance || {}) };
+    if (!patch.density && pack.chrome?.density) patch.density = pack.chrome.density;
+    return Object.keys(patch).length ? this.set(patch, true) : { ...state };
+  },
   set(patch, persist = true) {
     state = sanitizeApp({ ...state, ...(patch || {}) });
     if (persist) store.set(APP_KEY, state);

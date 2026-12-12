@@ -250,7 +250,7 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
     if (remix) {
       appearance.clearDraft(true);
       const p = themes.apply(remix.dataset.themeRemix, true);
-      if (p?.appearance) appearance.set(p.appearance, true);
+      appearance.applyPackDefaults(p);
       m.close();
       openStyleStudio('craft');
       return;
@@ -280,7 +280,7 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
     if (card) {
       appearance.clearDraft(true);
       const p = themes.apply(card.dataset.themePick, true);
-      if (p?.appearance) appearance.set(p.appearance, true);
+      appearance.applyPackDefaults(p);
       return rerender();
     }
     const ao = t.closest('[data-app-set]');
@@ -333,7 +333,7 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
         const applyImported = importOpts => {
           const th = themes.importTheme(f.text, true, importOpts);
           appearance.clearDraft(true);
-          if (th.appearance) appearance.set(th.appearance, true);
+          appearance.applyPackDefaults(th);
           if (th.workspace) {
             if (th.workspace.shell || th.workspace.sidebar) {
               appearance.set(

@@ -16,6 +16,7 @@ import {
   TYPOGRAPHY_OPTIONS,
   sanitizeCustomCss,
   validateFontEntry,
+  MAX_PACK_FONTS,
 } from './theme-schema.js';
 import { auditPaletteContrast, ensureContrast, extractSeedsFromImage, parseHex } from './color-engine.js';
 import { isSafeStyleMode, setSafeStyleMode } from './pack-engine.js';
@@ -558,7 +559,7 @@ function bindStudioEvents() {
         const res = validateFontEntry({ role: fontRole, family, dataUri: rawUri });
         if (!res.ok) return toast(res.error, 'error');
         const curFonts = (appearance.compiled().fonts || []).filter(x => x.role !== fontRole);
-        appearance.updateDraft('fonts', [...curFonts, res.font].slice(0, 2));
+        appearance.updateDraft('fonts', [...curFonts, res.font].slice(0, MAX_PACK_FONTS));
         toast(`Bundled font "${res.font.family}"`);
         renderStudio();
       };
@@ -631,7 +632,7 @@ function bindStudioEvents() {
     if (pickPack) {
       appearance.clearDraft(true);
       const p = themes.apply(pickPack.dataset.stPickPack, true);
-      if (p?.appearance) appearance.set(p.appearance, true);
+      appearance.applyPackDefaults(p);
       return renderStudio();
     }
     const matBtn = t.closest('[data-st-mat]');

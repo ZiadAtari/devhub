@@ -12,7 +12,12 @@ import {
 } from '../src/core/color-engine.js';
 import { sanitizeCustomCss, validateFontEntry, validatePack } from '../src/core/theme-schema.js';
 import {
+  buildFontCss,
+  buildScopedCustomCss,
   buildTextureCss,
+  compilePack,
+  paintCompiled,
+  rescopeRootSelectors,
   isCustomCssConsented,
   resolvePackChain,
   setCustomCssConsent,
@@ -468,5 +473,80 @@ describe('Style Packs v2, OKLCH color engine & Live Style Studio', () => {
     const ids = themes.list();
     expect(ids.some(t => t.colorScheme === 'dark' || t.schemes?.dark)).toBe(true);
     expect(ids.some(t => t.colorScheme === 'light' || t.schemes?.light)).toBe(true);
+  });
+
+  it('keeps one bundled font per role (sans, mono, display) with optional weight ranges', () => {
+    const uri = 'data:font/woff2;base64,d09GMgABAAAAAA==';
+    const r = validatePack({
+      schemaVersion: 2,
+      id: 'three-fonts',
+      name: 'Three Fonts',
+      colorScheme: 'dark',
+      tokens: { '--bg': '#111111' },
+      fonts: [
+        { role: 'sans', family: 'UI One', dataUri: uri, weight: '900 100' },
+        { role: 'mono', family: 'Code One', dataUri: uri, weight: 400, style: 'normal' },
+        { role: 'display', family: 'Head One', dataUri: uri },
+      ],
+    });
+    expect(r.ok).toBe(true);
+    expect(r.pack.fonts.map(f => f.role)).toEqual(['sans', 'mono', 'display']);
+    expect(r.pack.fonts[0].weight).toBe('100 900');
+    const css = buildFontCss(r.pack.fonts);
+    expect(Object.keys(css.familyByRole).sort()).toEqual(['display', 'mono', 'sans']);
+    expect(css.css).toContain("font-family:'UI One';");
+    expect(css.css).toContain('font-weight:100 900;');
+    expect(validateFontEntry({ role: 'sans', family: 'X', dataUri: uri, weight: 'bold' }).ok).toBe(false);
+    expect(validateFontEntry({ role: 'sans', family: 'X', dataUri: uri, style: 'oblique' }).ok).toBe(false);
+  });
+
+  it('rewrites :root/html/body-anchored pack CSS so it matches inside the @scope wrapper', () => {
+    expect(rescopeRootSelectors(":root[data-theme='dark'] .hm-clock{color:red}")).toBe(
+      ":root[data-theme='dark'] :scope .hm-clock{color:red}",
+    );
+    expect(rescopeRootSelectors(':root{--x:1px}')).toBe(':root :scope{--x:1px}');
+    expect(rescopeRootSelectors('html.a .b, .c, body .d{x:y}')).toBe('html.a :scope .b, .c, body :scope .d{x:y}');
+    expect(rescopeRootSelectors(':root :scope .x{a:b}')).toBe(':root :scope .x{a:b}');
+    expect(rescopeRootSelectors('@media (max-width: 900px){:root .x{a:b}}')).toBe(
+      '@media (max-width: 900px){:root :scope .x{a:b}}',
+    );
+    expect(rescopeRootSelectors(':root > body{a:b} .y:not(:root .z){a:b}')).toBe(
+      ':root > body{a:b} .y:not(:root .z){a:b}',
+    );
+    expect(buildScopedCustomCss(':root .x{color:red}').css).toContain(':root :scope .x{color:red}');
+  });
+
+  it('lets explicit pack tokens win over material and typography values left at their defaults', () => {
+    const base = {
+      schemaVersion: 2,
+      id: 'tok-win',
+      name: 'Tok Win',
+      colorScheme: 'dark',
+      tokens: { '--bg': '#111111', '--border-w': '3px', '--depth': '0.9', '--label-tracking': '0.2em' },
+    };
+    paintCompiled(compilePack(validatePack(base).pack, 'dark'));
+    const st = document.documentElement.style;
+    expect(st.getPropertyValue('--border-w')).toBe('3px');
+    expect(st.getPropertyValue('--depth')).toBe('0.9');
+    expect(st.getPropertyValue('--label-tracking')).toBe('0.2em');
+
+    const withMats = { ...base, materials: { borders: 'bold', depth: 0.2 }, typography: { labelTracking: 0.1 } };
+    paintCompiled(compilePack(validatePack(withMats).pack, 'dark'));
+    expect(st.getPropertyValue('--border-w')).toBe('2px');
+    expect(st.getPropertyValue('--depth')).toBe('0.2');
+    expect(st.getPropertyValue('--label-tracking')).toBe('0.1em');
+  });
+
+  it('applies chrome.density as the density default when a pack is picked', () => {
+    appearance.applyPackDefaults({ chrome: { density: 'compact' } });
+    expect(appearance.get().density).toBe('compact');
+    appearance.applyPackDefaults({ appearance: { density: 'spacious' }, chrome: { density: 'compact' } });
+    expect(appearance.get().density).toBe('spacious');
+  });
+
+  it('declares kit accents below <html> so inline pack tokens do not mask them', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/materials.css'), 'utf8');
+    expect(css).toMatch(/\[data-kit-accents='true'\]\[data-active-kit='debug'\] body \{/);
+    expect(css).not.toMatch(/\[data-active-kit='debug'\] \{/);
   });
 });
