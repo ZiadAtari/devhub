@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.1.2
 
-Style Pack fixes found while building a pack that uses every field.
+Style Pack schema v3, plus fixes for pack fields that were accepted but did nothing.
+
+### Fixes
 
 - **Per-kit accents work again:** `dynamic.kitAccents` (and the Style Studio "Per-kit dynamic accents" box) had no effect for any pack, because pack colours are set inline on `<html>` and beat the kit rules. The kit accent is now declared on `<body>`, along with a matching `--accent-weak` and focus ring.
 - **`chrome.density` applies:** It was validated but never used. Picking or importing a pack now uses it as the density when the pack has no `appearance.density`.
