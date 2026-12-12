@@ -27,7 +27,7 @@ test('Real single-file builds: minimal, connected-gist, and full', () => {
     assert.ok(existsSync(minPath), 'dist/DevHub-Minimal.html exists');
     const minSizeKb = statSync(minPath).size / 1024;
     const minHtml = readFileSync(minPath, 'utf8');
-    assert.ok(minSizeKb < 350, `Minimal bundle should be < 350 KB, got ${minSizeKb.toFixed(1)} KB`);
+    assert.ok(minSizeKb < 380, `Minimal bundle should be < 380 KB, got ${minSizeKb.toFixed(1)} KB`);
     assert.ok(minHtml.includes("connect-src 'none'"), 'Minimal build has offline CSP');
     assert.ok(minHtml.includes('worker-src blob:'), 'Minimal build preserves worker-src blob: CSP');
     assert.ok(minHtml.includes('id:"regex"') || minHtml.includes('id:"json"'), 'Minimal includes selected tools');

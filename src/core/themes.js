@@ -1,5 +1,5 @@
 /* =============================================================================
-   THEMES: runtime Style Pack v1 & v2 engine (built-in + user-imported packs,
+   THEMES: runtime Style Pack v1, v2 & v3 engine (built-in + user-imported packs,
    dual Light/Dark schemes, inheritance, IDB font hydration, safe export).
    ============================================================================= */
 import { $ } from './util.js';
@@ -12,6 +12,9 @@ import {
   savePackFonts,
   loadPackFonts,
   deletePackFonts,
+  savePackAssets,
+  loadPackAssets,
+  deletePackAssets,
   isCustomCssConsented,
   setCustomCssConsent,
   isSafeStyleMode,
@@ -25,6 +28,7 @@ const SCHEME_KEY = 'theme-scheme';
 const builtins = new Map();
 const listeners = new Set();
 const hydratedFonts = new Map();
+const hydratedAssets = new Map();
 let activePref = 'system';
 let activeScheme = '';
 let appliedThemeId = 'dark';
@@ -36,7 +40,7 @@ function readCustom() {
   const arr = store.get(CUSTOM_KEY, []);
   if (!Array.isArray(arr)) return [];
   return arr
-    .map(t => validatePack(t))
+    .map(t => validatePack(t, { lenient: true, externalAssets: true }))
     .filter(r => r.ok)
     .map(r => r.pack);
 }
@@ -141,8 +145,11 @@ function updateThemeButton(t, scheme) {
 function paintTheme(t, wantScheme) {
   const scheme = wantScheme || resolveEffectiveScheme(t, activePref);
   const ext = typeof overrideProvider === 'function' ? overrideProvider() || {} : {};
-  const packWithHydratedFonts =
+  let packWithHydratedFonts =
     (!t.fonts || !t.fonts.length) && hydratedFonts.has(t.id) ? { ...t, fonts: hydratedFonts.get(t.id) } : t;
+  if (!t.assets && hydratedAssets.get(t.id) && Object.keys(hydratedAssets.get(t.id)).length) {
+    packWithHydratedFonts = { ...packWithHydratedFonts, assets: hydratedAssets.get(t.id) };
+  }
   const compiled = compilePack(packWithHydratedFonts, scheme, {
     lookup: lookupPackChainTheme,
     overrides: ext.overrides,
@@ -157,6 +164,17 @@ function paintTheme(t, wantScheme) {
   });
   appliedThemeId = t.id;
   updateThemeButton(t, compiled.scheme);
+
+  // Hydrate any image assets persisted in IndexedDB for custom v3 packs asynchronously
+  if (!t.builtin && !t.assets && !hydratedAssets.has(t.id)) {
+    hydratedAssets.set(t.id, {});
+    loadPackAssets(t.id).then(assets => {
+      if (Object.keys(assets).length) {
+        hydratedAssets.set(t.id, assets);
+        if (appliedThemeId === t.id) paintTheme(t, scheme);
+      }
+    });
+  }
 
   // Hydrate any fonts persisted in IndexedDB for custom packs asynchronously
   if (!t.builtin && !hydratedFonts.has(t.id) && (!t.fonts || !t.fonts.length)) {
@@ -279,7 +297,7 @@ export const themes = {
     return this.apply(pick.id, true, wantScheme);
   },
   importTheme(jsonText, applyAfter = true, opts = {}) {
-    const r = validatePack(jsonText);
+    const r = validatePack(jsonText, { lenient: true });
     if (!r.ok) throw new Error(r.error);
     if (builtins.has(r.pack.id)) {
       // Re-importing a deleted default pack's JSON brings that default back.
@@ -302,6 +320,13 @@ export const themes = {
       // Keep localStorage lean by storing font metadata only in localStorage and binaries in IndexedDB
       pack.fonts = [];
     }
+    if (pack.assets && Object.keys(pack.assets).length) {
+      // Images live in IndexedDB like fonts, keeping localStorage small.
+      hydratedAssets.set(pack.id, pack.assets);
+      savePackAssets(pack.id, pack.assets);
+      delete pack.assets;
+    }
+    const warnings = r.warnings || [];
     if (opts.stripCustomCss) delete pack.customCss;
     if (opts.trustCustomCss && pack.customCss) setCustomCssConsent(pack.id, true);
 
@@ -310,7 +335,12 @@ export const themes = {
     writeCustom(list);
     if (applyAfter) this.apply(pack.id, true, opts.scheme || '');
     else emit();
-    return pack;
+    return Object.defineProperty({ ...pack }, 'warnings', { value: warnings, enumerable: false });
+  },
+  /** Image assets of a pack (stored in IndexedDB once imported). */
+  assetsFor(id) {
+    const t = this.get(id);
+    return t?.assets || hydratedAssets.get(id) || {};
   },
   removeCustom(id) {
     if (!id || builtins.has(id)) return false;
@@ -320,6 +350,8 @@ export const themes = {
     writeCustom(list);
     hydratedFonts.delete(id);
     deletePackFonts(id);
+    hydratedAssets.delete(id);
+    deletePackAssets(id);
     setCustomCssConsent(id, false);
     if (store.get('theme-last-dark', '') === id) store.set('theme-last-dark', '');
     if (store.get('theme-last-light', '') === id) store.set('theme-last-light', '');
@@ -425,7 +457,37 @@ export const themes = {
       chrome: t.chrome || compiled.chrome,
       ...(t.dynamic ? { dynamic: t.dynamic } : {}),
       ...(t.customCss ? { customCss: t.customCss } : {}),
+      ...(t.workspace ? { workspace: t.workspace } : {}),
     };
+    // Schema v3 design blocks.
+    const assets = this.assetsFor(t.id);
+    for (const k of ['palette', 'components', 'backgrounds', 'effects', 'motion', 'brand']) {
+      if (t[k] && Object.keys(t[k]).length) out[k] = structuredClone(t[k]);
+    }
+    if (opts.includeAssets !== false && Object.keys(assets).length) out.assets = assets;
+    const v3Scheme = Object.values(out.schemes || {}).some(sc =>
+      [
+        'palette',
+        'accent',
+        'components',
+        'backgrounds',
+        'effects',
+        'motion',
+        'brand',
+        'materials',
+        'textures',
+        'typography',
+        'chrome',
+        'dynamic',
+        'customCss',
+      ].some(k => sc[k] !== undefined),
+    );
+    if (
+      v3Scheme ||
+      ['palette', 'components', 'backgrounds', 'effects', 'motion', 'brand', 'assets'].some(k => out[k])
+    ) {
+      out.schemaVersion = 3;
+    }
     if (opts.paired && t.pairWith) {
       const mate = this.get(t.pairWith);
       if (mate) {

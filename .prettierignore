@@ -4,3 +4,4 @@ custom-tools/
 package-lock.json
 CHANGELOG.md
 README.md
+schema/devhub-pack.schema.json

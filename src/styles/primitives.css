@@ -130,20 +130,20 @@ pre.code {
   word-break: break-word;
 }
 .k-kw {
-  color: var(--j-l);
+  color: var(--syn-keyword, var(--j-l));
 }
 .k-str {
-  color: var(--j-s);
+  color: var(--syn-string, var(--j-s));
 }
 .k-num {
-  color: var(--j-n);
+  color: var(--syn-number, var(--j-n));
 }
 .k-com {
-  color: var(--faint);
+  color: var(--syn-comment, var(--faint));
   font-style: italic;
 }
 .k-fn {
-  color: var(--j-k);
+  color: var(--syn-function, var(--j-k));
 }
 .cards {
   display: grid;

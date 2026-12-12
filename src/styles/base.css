@@ -178,14 +178,15 @@ textarea {
   display: block;
 }
 ::selection {
-  background: var(--accent-weak);
+  background: var(--selection-bg, var(--accent-weak));
+  color: var(--selection-text, inherit);
 }
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border2);
+  background: var(--scrollbar-thumb, var(--border2));
   border-radius: 10px;
   border: 2px solid transparent;
   background-clip: padding-box;

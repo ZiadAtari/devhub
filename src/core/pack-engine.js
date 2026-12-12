@@ -3,8 +3,15 @@
    CSS textures, WOFF2 IndexedDB font store, scoped custom CSS, and Safe Mode.
    ============================================================================= */
 import { store, idb } from './storage.js';
-import { ALLOWED_TOKENS, MAX_PACK_FONTS, sanitizeCustomCss, validateFontEntry } from './theme-schema.js';
+import {
+  ALLOWED_TOKENS,
+  MAX_PACK_FONTS,
+  SCHEME_LAYER_KEYS,
+  sanitizeCustomCss,
+  validateFontEntry,
+} from './theme-schema.js';
 import { deriveTokensFromSeed, hexToRgb, parseHex, pickOnColor, rgbaString } from './color-engine.js';
+import { assetUrl, buildV3Css, compileColor, evalHex, isColorExpr, kitAccentTokens } from './pack-v3.js';
 
 const CONSENT_KEY = 'custom-css-consent';
 const SAFE_KEY = 'safe-style-mode';
@@ -157,6 +164,81 @@ export function resolvePackChain(pack, lookup, visited = new Set()) {
     dynamic: { ...(parent.dynamic || {}), ...(pack.dynamic || {}) },
     fonts: pack.fonts !== undefined ? pack.fonts : parent.fonts,
     customCss: pack.customCss !== undefined ? pack.customCss : parent.customCss,
+    palette: { ...(parent.palette || {}), ...(pack.palette || {}) },
+    assets: { ...(parent.assets || {}), ...(pack.assets || {}) },
+    components: mergeComponents(parent.components, pack.components),
+    backgrounds: { ...(parent.backgrounds || {}), ...(pack.backgrounds || {}) },
+    effects: { ...(parent.effects || {}), ...(pack.effects || {}) },
+    motion: { ...(parent.motion || {}), ...(pack.motion || {}) },
+    brand: { ...(parent.brand || {}), ...(pack.brand || {}) },
+  };
+}
+
+/** Merge component maps: same part:state keys merge their properties, later wins. */
+export function mergeComponents(a, b) {
+  if (!a && !b) return undefined;
+  const out = { ...(a || {}) };
+  for (const [k, v] of Object.entries(b || {})) out[k] = { ...(out[k] || {}), ...v };
+  return out;
+}
+
+/** Combine a pack-level block with the same block set inside the active scheme. */
+function layerFor(key, base, over) {
+  if (over === undefined) return base;
+  if (base === undefined) return over;
+  if (key === 'textures') return over;
+  if (key === 'customCss') return `${base}\n${over}`;
+  if (key === 'components') return mergeComponents(base, over);
+  if (key === 'dynamic' && typeof over.kitAccents === 'object' && typeof base.kitAccents === 'object') {
+    return { ...base, ...over, kitAccents: { ...base.kitAccents, ...over.kitAccents } };
+  }
+  return { ...base, ...over };
+}
+
+/** The pack as seen from one scheme: per-scheme blocks merged over the shared ones. */
+export function packForScheme(pack, scheme) {
+  const sc = pack?.schemes?.[scheme];
+  if (!sc) return pack;
+  const out = { ...pack };
+  for (const key of SCHEME_LAYER_KEYS) {
+    const merged = layerFor(key, pack[key], sc[key]);
+    if (merged !== undefined) out[key] = merged;
+  }
+  if (sc.palette) out.palette = { ...(pack.palette || {}), ...sc.palette };
+  return out;
+}
+
+function resolveTokenExprs(tokens, palette) {
+  const out = {};
+  for (const [k, v] of Object.entries(tokens || {})) {
+    if (isColorExpr(v)) {
+      const c = compileColor(v, palette);
+      if (c) out[k] = c;
+    } else out[k] = v;
+  }
+  return out;
+}
+
+function resolveSeedExprs(seed, palette) {
+  if (!seed) return seed;
+  const out = {};
+  for (const [k, v] of Object.entries(seed)) {
+    if (k === 'accents') out.accents = v.map(x => evalHex(x, palette)).filter(Boolean);
+    else {
+      const h = evalHex(v, palette);
+      if (h) out[k] = h;
+    }
+  }
+  return out;
+}
+
+function accentTokens(hex, scheme) {
+  const rgb = hexToRgb(hex);
+  return {
+    '--accent': hex,
+    '--accent-weak': rgbaString(hex, scheme === 'light' ? 0.12 : 0.16),
+    '--on-accent': pickOnColor(hex, '#0b0e14', '#ffffff'),
+    '--focus-ring': `0 0 0 2px rgba(${rgb.join(',')},0.26)`,
   };
 }
 
@@ -171,13 +253,17 @@ function resolveSchemeData(pack, wantScheme) {
       tokens: { ...(pack.tokens || {}) },
     };
   }
-  const derived = sc.seed ? deriveTokensFromSeed(sc.seed, actualScheme) : {};
+  const palette = { ...(pack.palette || {}), ...(sc.palette || {}) };
+  const seed = resolveSeedExprs(sc.seed, palette);
+  const derived = seed ? deriveTokensFromSeed(seed, actualScheme) : {};
+  const accentHex = sc.accent ? evalHex(sc.accent, palette) : '';
   const tokens = {
     ...derived,
-    ...(sc.tokens || {}),
-    ...(sc.overrides || {}),
+    ...resolveTokenExprs(sc.tokens, palette),
+    ...(accentHex ? accentTokens(accentHex, actualScheme) : {}),
+    ...resolveTokenExprs(sc.overrides, palette),
   };
-  return { scheme: actualScheme, seed: sc.seed, tokens };
+  return { scheme: actualScheme, seed, tokens, palette };
 }
 
 export function extractPackMaterials(pack) {
@@ -208,8 +294,9 @@ export function extractPackMaterials(pack) {
 
 export function compilePack(pack, wantScheme = 'dark', opts = {}) {
   const { lookup, overrides = {}, liveTokens = {}, accentOverride = '' } = opts;
-  const resolved = resolvePackChain(pack, lookup) || pack || { id: 'default', name: 'Default', colorScheme: 'dark' };
-  const baseScheme = resolveSchemeData(resolved, wantScheme);
+  const chained = resolvePackChain(pack, lookup) || pack || { id: 'default', name: 'Default', colorScheme: 'dark' };
+  const baseScheme = resolveSchemeData(chained, wantScheme);
+  const resolved = packForScheme(chained, baseScheme.scheme);
   const traits = extractPackMaterials(resolved);
 
   // Merge user draft/studio overrides cleanly
@@ -223,11 +310,7 @@ export function compilePack(pack, wantScheme = 'dark', opts = {}) {
   };
 
   if (accentOverride && parseHex(accentOverride)) {
-    const rgb = hexToRgb(accentOverride);
-    tokens['--accent'] = accentOverride;
-    tokens['--accent-weak'] = rgbaString(accentOverride, baseScheme.scheme === 'light' ? 0.12 : 0.16);
-    tokens['--on-accent'] = pickOnColor(accentOverride, '#0b0e14', '#ffffff');
-    tokens['--focus-ring'] = `0 0 0 2px rgba(${rgb.join(',')},0.26)`;
+    Object.assign(tokens, accentTokens(accentOverride, baseScheme.scheme));
   }
 
   const materials = {
@@ -249,6 +332,11 @@ export function compilePack(pack, wantScheme = 'dark', opts = {}) {
   };
   const fonts = overrides.fonts !== undefined ? overrides.fonts : resolved.fonts || [];
   const customCss = overrides.customCss !== undefined ? overrides.customCss : resolved.customCss || '';
+  const palette = { ...(baseScheme.palette || resolved.palette || {}), ...(overrides.palette || {}) };
+  const pick = key => (overrides[key] !== undefined ? overrides[key] : resolved[key]);
+  const components = (overrides.components !== undefined ? overrides.components : resolved.components) || {};
+  const kitTokens = kitAccentTokens(dynamic.kitAccents, palette);
+  for (const [k, v] of Object.entries(kitTokens)) if (tokens[k] === undefined) tokens[k] = v;
 
   return {
     packId: resolved.id || 'custom',
@@ -263,6 +351,13 @@ export function compilePack(pack, wantScheme = 'dark', opts = {}) {
     dynamic,
     fonts,
     customCss,
+    palette,
+    assets: resolved.assets || {},
+    components,
+    backgrounds: pick('backgrounds') || {},
+    effects: pick('effects') || {},
+    motion: pick('motion') || {},
+    brand: pick('brand') || {},
   };
 }
 
@@ -350,6 +445,35 @@ export function buildTextureCss(textures = []) {
     }
   }
   return rules.join('\n');
+}
+
+const TEXTURE_TO_BG_ZONE = { canvas: 'canvas', 'rail-bg': 'sidebar', tabbar: 'tabbar', 'slot-head': 'slot-head' };
+
+/**
+ * Textures and v3 backgrounds both paint background-image. When a v3 background, grain or vignette
+ * claims a zone, that zone's texture joins its layer stack so neither hides the other.
+ */
+export function splitTexturesForZones(textures = [], backgrounds = {}, effects = {}) {
+  const claimed = new Set([
+    ...Object.keys(backgrounds || {}),
+    ...(effects?.grain?.zones || []),
+    ...(effects?.vignette?.zones || []),
+  ]);
+  const outBg = { ...(backgrounds || {}) };
+  const rest = [];
+  for (const t of Array.isArray(textures) ? textures : []) {
+    const zone = TEXTURE_TO_BG_ZONE[t.zone];
+    if (!zone || !claimed.has(zone) || t.pattern === 'none') {
+      rest.push(t);
+      continue;
+    }
+    const base = t.zone.startsWith('rail') ? 'var(--rail-text)' : 'var(--track-tick)';
+    outBg[zone] = [
+      ...(outBg[zone] || []),
+      { pattern: t.pattern, pitch: t.pitch, opacity: t.opacity, patternColor: t.color || base },
+    ];
+  }
+  return { textures: rest, backgrounds: outBg };
 }
 
 export function buildFontCss(fonts = []) {
@@ -461,6 +585,33 @@ export async function deletePackFonts(packId) {
   if (!packId || typeof indexedDB === 'undefined') return;
   try {
     await idb.del('pack-fonts:' + packId);
+  } catch (e) {}
+}
+
+/* ---- IndexedDB Image Asset Store (v3 packs) ---- */
+
+export async function savePackAssets(packId, assets = {}) {
+  if (!packId || typeof indexedDB === 'undefined') return;
+  try {
+    if (!assets || !Object.keys(assets).length) await idb.del('pack-assets:' + packId);
+    else await idb.set('pack-assets:' + packId, assets);
+  } catch (e) {}
+}
+
+export async function loadPackAssets(packId) {
+  if (!packId || typeof indexedDB === 'undefined') return {};
+  try {
+    const res = await idb.get('pack-assets:' + packId);
+    return res && typeof res === 'object' && !Array.isArray(res) ? res : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+export async function deletePackAssets(packId) {
+  if (!packId || typeof indexedDB === 'undefined') return;
+  try {
+    await idb.del('pack-assets:' + packId);
   } catch (e) {}
 }
 
@@ -580,6 +731,28 @@ export function paintCompiled(compiled, opts = {}) {
     logoEl.textContent = ch.brandLogo ? ch.brandLogo : logoEl.dataset.defaultLogo;
   }
 
+  // Brand (v3): app name and image or text logo
+  const brand = compiled.brand || {};
+  const nameEl = document.querySelector('.brand > span');
+  if (nameEl) {
+    if (nameEl.dataset.defaultName === undefined) nameEl.dataset.defaultName = nameEl.textContent || 'DevHub';
+    nameEl.textContent = brand.name || nameEl.dataset.defaultName;
+    nameEl.hidden = Boolean(brand.hideName);
+  }
+  if (logoEl) {
+    const assetId = typeof brand.logo === 'string' && brand.logo.startsWith('asset:') ? brand.logo.slice(6) : '';
+    const uri = assetId && !safeMode ? compiled.assets?.[assetId] : '';
+    if (uri) {
+      logoEl.textContent = '';
+      logoEl.style.backgroundImage = assetUrl(uri);
+      logoEl.dataset.imageLogo = 'true';
+    } else {
+      logoEl.style.removeProperty('background-image');
+      delete logoEl.dataset.imageLogo;
+      if (brand.logo && !assetId) logoEl.textContent = brand.logo;
+    }
+  }
+
   // Dynamic behaviors
   const dyn = compiled.dynamic || DEFAULT_DYNAMIC;
   d.kitAccents = dyn.kitAccents ? 'true' : 'false';
@@ -588,7 +761,21 @@ export function paintCompiled(compiled, opts = {}) {
 
   // Inject dynamic style layers
   setStyleTag('dh-pack-fonts', fontRes.css);
-  setStyleTag('dh-pack-textures', safeMode ? '' : buildTextureCss(compiled.textures));
+  const layered = splitTexturesForZones(compiled.textures, compiled.backgrounds, compiled.effects);
+  setStyleTag('dh-pack-textures', safeMode ? '' : buildTextureCss(layered.textures));
+  setStyleTag(
+    'dh-pack-v3',
+    safeMode
+      ? ''
+      : buildV3Css({
+          palette: compiled.palette,
+          assets: compiled.assets,
+          components: compiled.components,
+          backgrounds: layered.backgrounds,
+          effects: compiled.effects,
+          motion: compiled.motion,
+        }),
+  );
   const customRes =
     !safeMode && allowCustomCss && compiled.customCss ? buildScopedCustomCss(compiled.customCss) : { css: '' };
   setStyleTag('dh-pack-custom-css', customRes.css);

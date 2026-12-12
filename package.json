@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "devhub": "node scripts/devhub.mjs",
     "new-tool": "node scripts/new-tool.mjs",
+    "pack-schema": "node scripts/pack-schema.mjs",
     "verify": "node --test scripts/verify.mjs",
     "test": "vitest run && node scripts/smoke-test.mjs",
     "lint": "eslint .",

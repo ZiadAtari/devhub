@@ -754,31 +754,32 @@ textarea.mono {
 }
 
 /* ---------- 10. Dynamic Kit Accents & Focus Atmosphere ---------- */
-/* Pack tokens are set inline on <html>, which beats any rule on <html> itself, so the kit
+/* A pack can pick each kit's colour with `dynamic.kitAccents: { debug: '#…' }` (sets --kit-*).
+   Pack tokens are set inline on <html>, which beats any rule on <html> itself, so the kit
    accent is declared on <body> where it overrides the inherited token for the whole UI. */
 [data-kit-accents='true'][data-active-kit='work'] body {
-  --accent: var(--accent-1, #e07a38);
+  --accent: var(--kit-work, var(--accent-1, #e07a38));
 }
 [data-kit-accents='true'][data-active-kit='debug'] body {
-  --accent: var(--err, #eb6767);
+  --accent: var(--kit-debug, var(--err, #eb6767));
 }
 [data-kit-accents='true'][data-active-kit='transform'] body {
-  --accent: var(--accent2, #6b9bd2);
+  --accent: var(--kit-transform, var(--accent2, #6b9bd2));
 }
 [data-kit-accents='true'][data-active-kit='inspect'] body {
-  --accent: var(--j-l, #c294e8);
+  --accent: var(--kit-inspect, var(--j-l, #c294e8));
 }
 [data-kit-accents='true'][data-active-kit='web'] body {
-  --accent: var(--ok, #3fb67f);
+  --accent: var(--kit-web, var(--ok, #3fb67f));
 }
 [data-kit-accents='true'][data-active-kit='generate'] body {
-  --accent: var(--warn, #e2a23b);
+  --accent: var(--kit-generate, var(--warn, #e2a23b));
 }
 [data-kit-accents='true'][data-active-kit='reference'] body {
-  --accent: var(--j-k, #7aa8de);
+  --accent: var(--kit-reference, var(--j-k, #7aa8de));
 }
 [data-kit-accents='true'][data-active-kit='node'] body {
-  --accent: var(--ok, #3ac475);
+  --accent: var(--kit-node, var(--ok, #3ac475));
 }
 [data-kit-accents='true'][data-active-kit]:not([data-active-kit='']) body {
   --accent-weak: color-mix(in srgb, var(--accent) 15%, transparent);
@@ -1090,4 +1091,17 @@ textarea.mono {
   font-family: var(--mono) !important;
   font-size: 12px !important;
   width: 100%;
+}
+
+/* Image brand logo from a v3 pack's `brand.logo: "asset:<name>"`. */
+.brand .logo[data-image-logo='true'] {
+  background-color: transparent;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  border: 0;
+  box-shadow: none;
+}
+.st-design-ed {
+  min-height: 220px;
 }

@@ -44,7 +44,11 @@ const emptyDraft = () => ({
   dynamic: null,
   fonts: undefined,
   customCss: undefined,
+  design: null,
 });
+
+/** v3 design blocks a Studio draft can override (edited as JSON in the Lab tab). */
+export const DESIGN_KEYS = ['palette', 'components', 'backgrounds', 'effects', 'motion', 'brand'];
 
 export const SKINS = [
   { id: 'minimal', name: 'Track', desc: 'Anodized hairlines & mounting ticks' },
@@ -114,6 +118,7 @@ const sanitizeApp = raw => {
   const src = raw && typeof raw === 'object' ? { ...raw } : {};
   if (src.skin === 'linear' || src.skin === 'terminal' || src.skin === 'braun') src.skin = 'minimal';
   if (src.shell === 'dock' || src.shell === 'zen') src.shell = 'workbench';
+  if (src.accent !== undefined && typeof src.accent !== 'string') delete src.accent;
   const r = validateAppearance(src);
   return { ...DEFAULT_APPEARANCE, ...(r.ok ? r.appearance : {}) };
 };
@@ -136,6 +141,7 @@ const sanitizeDraft = raw => {
   if (raw.dynamic && typeof raw.dynamic === 'object') d.dynamic = clone(raw.dynamic);
   if (Array.isArray(raw.fonts)) d.fonts = clone(raw.fonts);
   if (typeof raw.customCss === 'string') d.customCss = raw.customCss;
+  if (raw.design && typeof raw.design === 'object' && !Array.isArray(raw.design)) d.design = clone(raw.design);
   return d;
 };
 
@@ -204,6 +210,7 @@ function buildRenderOverrides() {
     ...(draft.dynamic ? { dynamic: draft.dynamic } : {}),
     ...(draft.fonts !== undefined ? { fonts: draft.fonts } : {}),
     ...(draft.customCss !== undefined ? { customCss: draft.customCss } : {}),
+    ...(draft.design || {}),
   };
   return {
     overrides,
@@ -316,6 +323,8 @@ export const appearance = {
       if (val == null || val === '') delete nextMap[key];
       else nextMap[key] = String(val).trim();
       draft.tokens[scheme] = nextMap;
+    } else if (section === 'design') {
+      draft.design = value && Object.keys(value).length ? clone(value) : null;
     } else if (section === 'materials') {
       draft.mixins = { ...(draft.mixins || {}), materials: '' };
       draft.materials = { ...(draft.materials || {}), ...value };
@@ -542,7 +551,22 @@ export const appearance = {
     if (opts.includeCustomCss !== false && compNow.customCss) {
       pack.customCss = compNow.customCss;
     }
-    const validated = validatePack(pack);
+    // Carry the pack's v3 design blocks (shared and per scheme) plus any Studio design draft.
+    const chain = { ...(resolveChain(base) || {}) };
+    if (!chain.assets || !Object.keys(chain.assets).length) chain.assets = themes.assetsFor?.(base.id) || {};
+    for (const k of [...DESIGN_KEYS, 'assets']) {
+      const v = draft.design?.[k] !== undefined && k !== 'assets' ? draft.design[k] : chain[k];
+      if (v && (typeof v !== 'object' || Object.keys(v).length)) pack[k] = clone(v);
+    }
+    if (draft.design?.palette && chain.palette) pack.palette = { ...chain.palette, ...draft.design.palette };
+    for (const s of Object.keys(schemes)) {
+      const src = base.schemes?.[s] || {};
+      for (const k of ['palette', 'accent', ...DESIGN_KEYS.filter(x => x !== 'palette')]) {
+        if (src[k] !== undefined) schemes[s][k] = clone(src[k]);
+      }
+    }
+    if (Object.keys(pack).some(k => [...DESIGN_KEYS, 'assets'].includes(k))) pack.schemaVersion = 3;
+    const validated = validatePack(pack, { lenient: true });
     if (!validated.ok) throw new Error(validated.error);
     return validated.pack;
   },
