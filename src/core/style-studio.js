@@ -16,9 +16,12 @@ import {
   TYPOGRAPHY_OPTIONS,
   sanitizeCustomCss,
   validateFontEntry,
+  validatePack,
+  MAX_PACK_FONTS,
 } from './theme-schema.js';
 import { auditPaletteContrast, ensureContrast, extractSeedsFromImage, parseHex } from './color-engine.js';
 import { isSafeStyleMode, setSafeStyleMode } from './pack-engine.js';
+import { KIT_IDS } from './pack-v3.js';
 
 const FONT_STACK_PRESETS = {
   sans: [
@@ -52,7 +55,43 @@ const TOKEN_GROUPS = [
   ['Borders & Ink', ['--border', '--border2', '--track-tick', '--text', '--muted', '--faint']],
   ['Accents & LEDs', ['--accent', '--accent2', '--on-accent', '--accent-1', '--accent-2', '--accent-3', '--accent-4']],
   ['Status & Syntax', ['--ok', '--warn', '--err', '--j-k', '--j-s', '--j-n', '--j-l']],
+  [
+    'Code, Diff & Selection',
+    [
+      '--syn-keyword',
+      '--syn-string',
+      '--syn-number',
+      '--syn-function',
+      '--syn-comment',
+      '--diff-ins-bg',
+      '--diff-del-bg',
+      '--selection-bg',
+      '--scrollbar-thumb',
+    ],
+  ],
+  ['Kit Accents', KIT_IDS.map(k => `--kit-${k}`)],
 ];
+
+// Tokens that fall back to another token in the app CSS, so the swatch can start from what shows.
+const TOKEN_FALLBACK = {
+  '--syn-keyword': '--j-l',
+  '--syn-string': '--j-s',
+  '--syn-number': '--j-n',
+  '--syn-function': '--j-k',
+  '--syn-comment': '--faint',
+  '--diff-ins-bg': '--ok',
+  '--diff-del-bg': '--err',
+  '--selection-bg': '--accent',
+  '--scrollbar-thumb': '--border2',
+  '--kit-work': '--accent-1',
+  '--kit-debug': '--err',
+  '--kit-transform': '--accent2',
+  '--kit-inspect': '--j-l',
+  '--kit-web': '--ok',
+  '--kit-generate': '--warn',
+  '--kit-reference': '--j-k',
+  '--kit-node': '--ok',
+};
 
 let studioEl = null;
 let studioTab = 'craft';
@@ -60,6 +99,50 @@ let photoSwatches = [];
 let tokenFilter = '';
 let fontRole = 'sans';
 let exportOpts = { paired: true, fonts: true, layout: false, customCss: true };
+let designWarnings = [];
+let designError = '';
+const DESIGN_BLOCKS = ['palette', 'components', 'backgrounds', 'effects', 'motion', 'brand'];
+
+function designText(compiled) {
+  const d = appearance.getDraft().design;
+  const src = d || compiled;
+  const out = {};
+  for (const k of DESIGN_BLOCKS) {
+    const v = src?.[k];
+    if (v && typeof v === 'object' && Object.keys(v).length) out[k] = v;
+  }
+  return Object.keys(out).length ? JSON.stringify(out, null, 2) : '';
+}
+
+/** Validate a design JSON object with the real pack validator (lenient), keeping only design blocks. */
+export function validateDesignDraft(text) {
+  let obj;
+  try {
+    obj = text.trim() ? JSON.parse(text) : {};
+  } catch (e) {
+    return { ok: false, error: 'Not valid JSON: ' + e.message };
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj))
+    return { ok: false, error: 'Design must be a JSON object' };
+  const probe = {
+    schemaVersion: 3,
+    id: 'studio-design',
+    name: 'Studio design',
+    colorScheme: 'dark',
+    tokens: { '--bg': '#000000' },
+  };
+  for (const k of DESIGN_BLOCKS) if (obj[k] !== undefined) probe[k] = obj[k];
+  const extra = Object.keys(obj).filter(k => !DESIGN_BLOCKS.includes(k));
+  const r = validatePack(probe, { lenient: true });
+  if (!r.ok) return { ok: false, error: r.error };
+  const design = {};
+  for (const k of DESIGN_BLOCKS) if (r.pack[k] !== undefined) design[k] = r.pack[k];
+  const warnings = [
+    ...extra.map(k => `"${k}" is not a design block (${DESIGN_BLOCKS.join(', ')})`),
+    ...(r.warnings || []),
+  ];
+  return { ok: true, design, warnings };
+}
 
 export function closeStyleStudio() {
   if (studioEl) {
@@ -304,13 +387,24 @@ function renderLabTab(compiled) {
         if (!shown.length) return '';
         return `<div style="margin-top:4px"><div class="faint" style="font-size:10.5px;font-weight:700;margin-bottom:4px">${esc(grp)}</div><div class="tok-grid">${shown
           .map(k => {
-            const val = tk[k] || '';
+            const val = tk[k] || tk[TOKEN_FALLBACK[k]] || '';
             const isHex = parseHex(val);
             const edited = Object.prototype.hasOwnProperty.call(draftTokens, k);
             return `<label class="tok-row" title="${esc(k)}${edited ? ' (edited)' : ''}">${isHex ? `<input type="color" class="tok-swatch" data-st-tok="${esc(k)}" value="${esc(val)}">` : ''}<span style="min-width:74px;overflow:hidden;text-overflow:ellipsis">${esc(k.slice(2))}${edited ? ' •' : ''}</span></label>`;
           })
           .join('')}</div></div>`;
       }).join('')}
+    </div>
+
+    <div class="st-sec">
+      <div class="st-sec-title">
+        <span>Pack Design JSON (v3)</span>
+        <button type="button" class="btn ghost sm" id="st-design-reset">Reset</button>
+      </div>
+      <textarea class="input st-css-ed st-design-ed" id="st-design-ed" spellcheck="false" placeholder='{ "palette": { "teal": "#3fd2c1" }, "components": { "button.primary": { "radius": 999, "background": "{teal}" } } }'>${esc(designText(compiled))}</textarea>
+      <div class="row" style="gap:6px"><button type="button" class="btn sm" id="st-design-apply">Apply design</button><span class="faint" style="font-size:11px">palette · components · backgrounds · effects · motion · brand</span></div>
+      ${designError ? `<div class="msg err" style="margin-top:0">${esc(designError)}</div>` : ''}
+      ${designWarnings.length ? `<div class="msg warn" style="margin-top:0">${designWarnings.slice(0, 12).map(esc).join('<br>')}</div>` : ''}
     </div>
 
     <div class="st-sec">
@@ -558,7 +652,7 @@ function bindStudioEvents() {
         const res = validateFontEntry({ role: fontRole, family, dataUri: rawUri });
         if (!res.ok) return toast(res.error, 'error');
         const curFonts = (appearance.compiled().fonts || []).filter(x => x.role !== fontRole);
-        appearance.updateDraft('fonts', [...curFonts, res.font].slice(0, 2));
+        appearance.updateDraft('fonts', [...curFonts, res.font].slice(0, MAX_PACK_FONTS));
         toast(`Bundled font "${res.font.family}"`);
         renderStudio();
       };
@@ -611,6 +705,23 @@ function bindStudioEvents() {
       toast('Draft reset');
       return renderStudio();
     }
+    if (t.closest('#st-design-apply')) {
+      const r = validateDesignDraft($('#st-design-ed', studioEl)?.value || '');
+      designError = r.ok ? '' : r.error;
+      designWarnings = r.ok ? r.warnings : [];
+      if (r.ok) {
+        appearance.updateDraft('design', r.design);
+        toast(r.warnings.length ? `Design applied with ${r.warnings.length} warning(s)` : 'Design applied');
+      }
+      return renderStudio();
+    }
+    if (t.closest('#st-design-reset')) {
+      designError = '';
+      designWarnings = [];
+      appearance.updateDraft('design', null);
+      toast("Design reset to the pack's own");
+      return renderStudio();
+    }
     if (t.closest('#st-safe-toggle')) {
       setSafeStyleMode(!isSafeStyleMode());
       appearance.apply();
@@ -631,7 +742,7 @@ function bindStudioEvents() {
     if (pickPack) {
       appearance.clearDraft(true);
       const p = themes.apply(pickPack.dataset.stPickPack, true);
-      if (p?.appearance) appearance.set(p.appearance, true);
+      appearance.applyPackDefaults(p);
       return renderStudio();
     }
     const matBtn = t.closest('[data-st-mat]');

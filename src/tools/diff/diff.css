@@ -32,21 +32,21 @@ table.df.df-split td:nth-child(2) {
   border-right: 1px solid var(--border);
 }
 table.df td.del {
-  background: var(--err-weak);
+  background: var(--diff-del-bg, var(--err-weak));
 }
 table.df td.ins {
-  background: var(--ok-weak);
+  background: var(--diff-ins-bg, var(--ok-weak));
 }
 table.df td.empty {
   background: repeating-linear-gradient(-45deg, transparent 0 5px, var(--panel2) 5px 10px);
 }
 table.df del {
-  background: rgba(240, 113, 122, 0.35);
+  background: var(--diff-del-mark, rgba(240, 113, 122, 0.35));
   text-decoration: none;
   border-radius: 2px;
 }
 table.df ins {
-  background: rgba(76, 195, 138, 0.35);
+  background: var(--diff-ins-mark, rgba(76, 195, 138, 0.35));
   text-decoration: none;
   border-radius: 2px;
 }

@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { toast, modal, download, pickFile, confirmDialog } from './ui.js';
 import { themes } from './themes.js';
 import { validatePack } from './theme-schema.js';
+import { compileColor, isColorExpr } from './pack-v3.js';
 import { appearance, homeLayout, ACCENT_SWATCHES } from './appearance.js';
 import { openStyleStudio } from './style-studio.js';
 import { setSafeStyleMode } from './pack-engine.js';
@@ -161,12 +162,15 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
             ? '<span class="cust-pair-tag">Light</span>'
             : '';
     const tk = t.tokens || t.schemes?.dark?.tokens || t.schemes?.light?.tokens || {};
-    const rail = tk['--rail-bg'] || tk['--bg2'] || '#1b1d21';
-    const bg = tk['--bg'] || '#131518';
-    const panel = tk['--panel'] || '#1a1d22';
-    const acc = tk['--accent'] || '#ff6b35';
+    // v3 token values can be palette expressions ({teal}, mix(...)); resolve them for the swatch.
+    const pal = { ...(t.palette || {}), ...(t.schemes?.[t.colorScheme === 'light' ? 'light' : 'dark']?.palette || {}) };
+    const tv = (v, fb) => (v ? (isColorExpr(v) ? compileColor(v, pal) || fb : v) : fb);
+    const rail = tv(tk['--rail-bg'] || tk['--bg2'], '#1b1d21');
+    const bg = tv(tk['--bg'], '#131518');
+    const panel = tv(tk['--panel'], '#1a1d22');
+    const acc = tv(tk['--accent'], '#ff6b35');
     const isDual = Boolean(t.schemes?.dark && t.schemes?.light);
-    const altBg = isDual ? t.schemes.light?.tokens?.['--bg'] || '#f2f0ea' : '';
+    const altBg = isDual ? tv(t.schemes.light?.tokens?.['--bg'], '#f2f0ea') : '';
     const ENCLOSURE_LABELS = {
       beveled: 'Beveled',
       wireframe: 'Wireframe',
@@ -250,7 +254,7 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
     if (remix) {
       appearance.clearDraft(true);
       const p = themes.apply(remix.dataset.themeRemix, true);
-      if (p?.appearance) appearance.set(p.appearance, true);
+      appearance.applyPackDefaults(p);
       m.close();
       openStyleStudio('craft');
       return;
@@ -280,7 +284,7 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
     if (card) {
       appearance.clearDraft(true);
       const p = themes.apply(card.dataset.themePick, true);
-      if (p?.appearance) appearance.set(p.appearance, true);
+      appearance.applyPackDefaults(p);
       return rerender();
     }
     const ao = t.closest('[data-app-set]');
@@ -328,12 +332,12 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
       const f = await pickFile('.json,application/json');
       if (!f) return;
       try {
-        const res = validatePack(f.text);
+        const res = validatePack(f.text, { lenient: true });
         if (!res.ok) throw new Error(res.error);
         const applyImported = importOpts => {
           const th = themes.importTheme(f.text, true, importOpts);
           appearance.clearDraft(true);
-          if (th.appearance) appearance.set(th.appearance, true);
+          appearance.applyPackDefaults(th);
           if (th.workspace) {
             if (th.workspace.shell || th.workspace.sidebar) {
               appearance.set(
@@ -351,8 +355,14 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
               }
             }
           }
-          toast('Imported & applied ' + th.name);
+          const warnings = th.warnings || [];
+          toast(
+            warnings.length
+              ? `Imported ${th.name} with ${warnings.length} warning${warnings.length === 1 ? '' : 's'}`
+              : 'Imported & applied ' + th.name,
+          );
           rerender();
+          if (warnings.length) showImportWarnings(th.name, warnings);
         };
 
         if (res.pack.customCss) {
@@ -384,6 +394,17 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
     else toast(`${scheme === 'dark' ? 'Dark' : 'Light'} toggle set to ${p.name}`);
     rerender();
   };
+}
+
+/** Lists what lenient import dropped or adjusted, so pack authors can fix their JSON. */
+function showImportWarnings(name, warnings) {
+  const dlg = modal({ cls: 'data-dlg', label: 'Pack import warnings' });
+  dlg.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>${esc(name)}: ${warnings.length} warning${warnings.length === 1 ? '' : 's'}</b><div class="spacer"></div><button class="btn ghost sm icon" data-close>${icon('x')}</button></div><p class="muted" style="margin:0 0 10px">The pack was imported. These entries were skipped or adjusted:</p><ul class="imp-warn-list">${warnings
+    .slice(0, 60)
+    .map(w => `<li>${esc(w)}</li>`)
+    .join(
+      '',
+    )}${warnings.length > 60 ? `<li>…and ${warnings.length - 60} more</li>` : ''}</ul><div class="dlg-actions"><button class="btn sm primary" data-close>OK</button></div></div>`;
 }
 
 function renderToolsSection(body, { rerender, getState, modal: m }) {
