@@ -63,6 +63,20 @@ const __toBlob = async (v, type) => {
   }
   return null;
 };
+// Fonts a Style Pack bundles arrive as base64 bytes; add them to this worker's own font set.
+const __addFonts = async list => {
+  if (!Array.isArray(list) || typeof FontFace === 'undefined' || !self.fonts) return;
+  await Promise.all(list.map(async f => {
+    try {
+      const bin = atob(String(f.data || ''));
+      const u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const face = new FontFace(String(f.family), u.buffer, { weight: String(f.weight || 'normal'), style: String(f.style || 'normal') });
+      await face.load();
+      self.fonts.add(face);
+    } catch (_) {}
+  }));
+};
 const __errMsg = err => (err && err.message ? err.message : String(err));
 self.onmessage = async function(ev) {
   const msg = ev.data || {};
@@ -70,6 +84,7 @@ self.onmessage = async function(ev) {
     try {
       __liveCtx = msg.canvas.getContext(__live.context === 'webgl' || __live.context === 'webgl2' ? __live.context : '2d');
       if (!__liveCtx) throw new Error('Could not create a ' + (__live.context || '2d') + ' context');
+      if (msg.info && msg.info.fonts) await __addFonts(msg.info.fonts);
       if (typeof __live.setup === 'function') await __live.setup(__liveCtx, msg.info || {});
       self.postMessage({ type: 'attached' });
     } catch (err) {
@@ -79,6 +94,7 @@ self.onmessage = async function(ev) {
   }
   if (msg.type === 'frame') {
     try {
+      if (msg.info && msg.info.fonts) await __addFonts(msg.info.fonts);
       const r = await __live.frame(__liveCtx, msg.info || {});
       const hud = typeof r === 'string' ? r : r && r.hud != null ? String(r.hud) : '';
       const done = { type: 'frame-done', hud: hud.slice(0, 300), stop: Boolean(r && r.stop) };

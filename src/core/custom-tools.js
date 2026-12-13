@@ -486,6 +486,123 @@ export function safeLiveFileName(name, type, fallback = 'devhub-image') {
   return n;
 }
 
+// The active theme or Style Pack, as plain values a worker can draw with: colours as #rrggbb(aa),
+// radii in px and font stacks. Read from the tool's own element so scoped pack tokens apply.
+const LIVE_THEME_COLOURS = {
+  bg: '--bg',
+  bg2: '--bg2',
+  panel: '--panel',
+  panel2: '--panel2',
+  text: '--text',
+  muted: '--muted',
+  faint: '--faint',
+  border: '--border',
+  border2: '--border2',
+  accent: '--accent',
+  accentWeak: '--accent-weak',
+  onAccent: '--on-accent',
+  ok: '--ok',
+  warn: '--warn',
+  err: '--err',
+};
+let themeProbe = null;
+function cssColourToHex(value) {
+  if (!value) return '';
+  if (!themeProbe) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 1;
+    themeProbe = c.getContext('2d', { willReadFrequently: true });
+  }
+  if (!themeProbe) return '';
+  const p = themeProbe;
+  p.clearRect(0, 0, 1, 1);
+  p.fillStyle = '#010203';
+  p.fillStyle = value;
+  if (p.fillStyle === '#010203' && !/^#010203$/i.test(value)) return '';
+  p.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = p.getImageData(0, 0, 1, 1).data;
+  const h = n => n.toString(16).padStart(2, '0');
+  return '#' + h(r) + h(g) + h(b) + (a < 255 ? h(a) : '');
+}
+export function readLiveTheme(el) {
+  const out = {};
+  if (!el || typeof getComputedStyle !== 'function') return out;
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:0;height:0';
+  el.appendChild(probe);
+  try {
+    for (const [k, v] of Object.entries(LIVE_THEME_COLOURS)) {
+      probe.style.color = `var(${v})`;
+      const raw = getComputedStyle(probe).color;
+      const hex = getComputedStyle(probe).getPropertyValue(v).trim() ? cssColourToHex(raw) : '';
+      if (hex) out[k] = hex;
+    }
+    for (const [k, v] of [
+      ['radius', '--radius'],
+      ['radiusSm', '--radius-sm'],
+      ['radiusLg', '--radius-lg'],
+    ]) {
+      probe.style.width = `var(${v}, 0px)`;
+      const px = parseFloat(getComputedStyle(probe).width);
+      if (Number.isFinite(px)) out[k] = px;
+    }
+    const cs = getComputedStyle(probe);
+    for (const [k, v] of [
+      ['sans', '--sans'],
+      ['mono', '--mono'],
+      ['display', '--display-font'],
+    ]) {
+      const f = cs.getPropertyValue(v).trim();
+      if (f) out[k] = f.slice(0, 300);
+    }
+    out.dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  } finally {
+    probe.remove();
+  }
+  return out;
+}
+
+// Fonts a Style Pack bundles live in the page's @font-face rules, which a worker cannot see. Hand the
+// ones the theme's font stacks name to the worker as bytes; it adds them to its own font set.
+const LIVE_FONT_BYTES = 4 * 1024 * 1024;
+export function collectThemeFonts(theme) {
+  const wanted = new Set();
+  for (const k of ['sans', 'display', 'mono']) {
+    for (const part of String(theme[k] || '').split(',')) {
+      const fam = part.trim().replace(/^['"]|['"]$/g, '');
+      if (fam) wanted.add(fam.toLowerCase());
+    }
+  }
+  const out = [];
+  let total = 0;
+  for (const sheet of [...(document.styleSheets || [])]) {
+    let rules = [];
+    try {
+      rules = [...sheet.cssRules];
+    } catch (_) {
+      continue;
+    }
+    for (const r of rules) {
+      if (!r.style || r.constructor?.name !== 'CSSFontFaceRule') continue;
+      const family = r.style
+        .getPropertyValue('font-family')
+        .trim()
+        .replace(/^['"]|['"]$/g, '');
+      if (!wanted.has(family.toLowerCase())) continue;
+      const m = /url\(\s*['"]?data:[^;,]*;base64,([A-Za-z0-9+/=]+)/.exec(r.style.getPropertyValue('src'));
+      if (!m || total + m[1].length > LIVE_FONT_BYTES || out.length >= 8) continue;
+      total += m[1].length;
+      out.push({
+        family,
+        data: m[1],
+        weight: r.style.getPropertyValue('font-weight').trim() || 'normal',
+        style: r.style.getPropertyValue('font-style').trim() || 'normal',
+      });
+    }
+  }
+  return out;
+}
+
 function saveBlob(name, blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -669,6 +786,19 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
     }
   };
 
+  // Re-read about twice a second, so switching theme or pack restyles a running tool.
+  let theme = readLiveTheme(outBox);
+  let themeAt = 0;
+  let fontKey = '';
+  // Fonts go along only when the set changes (they can be large).
+  const fontsIfChanged = () => {
+    const fonts = collectThemeFonts(theme);
+    const key = fonts.map(f => f.family + f.weight + f.style + f.data.length).join('|');
+    if (key === fontKey) return undefined;
+    fontKey = key;
+    return fonts;
+  };
+
   let paused = false;
   let pausedAt = 0;
   let start = performance.now();
@@ -686,6 +816,11 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
     const dt = last ? Math.min(0.25, (now - last) / 1000) : 0;
     last = now;
     const st = getState();
+    if (now - themeAt > 500) {
+      themeAt = now;
+      theme = readLiveTheme(outBox);
+    }
+    const fonts = now === themeAt ? fontsIfChanged() : undefined;
     const info = {
       t: (now - start) / 1000,
       dt,
@@ -698,7 +833,9 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
       events,
       params: st.params,
       input: st.input,
+      theme,
     };
+    if (fonts) info.fonts = fonts;
     wheel = 0;
     events = [];
     session
@@ -750,7 +887,15 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
   loadKept(keepKey)
     .then(kept => {
       if (stopped) throw null;
-      return session.attach(offscreen, { width, height, params: st.params, input: st.input, kept });
+      return session.attach(offscreen, {
+        width,
+        height,
+        params: st.params,
+        input: st.input,
+        kept,
+        theme,
+        fonts: fontsIfChanged(),
+      });
     })
     .then(() => {
       if (stopped) return;
