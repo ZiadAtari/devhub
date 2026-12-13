@@ -71,6 +71,13 @@ describe('script tools: canvas and live results', () => {
     expect(src).not.toMatch(/\bnew Function\b|\beval\(/);
   });
 
+  it('builds worker source that parses', () => {
+    // A template-literal escape slip once shipped a worker that could not start; parse it to be sure.
+    expect(
+      () => new Function(buildWorkerSource('return { live: { width: 8, height: 8, frame() {} } };')),
+    ).not.toThrow();
+  });
+
   it('normalizes image and live results', () => {
     const bmp = { width: 4, height: 2 };
     expect(normalizeScriptResult({ image: bmp, caption: 'hi', pixelated: 1 })).toEqual({
@@ -140,6 +147,52 @@ describe('script tools: canvas and live results', () => {
     w2.reply({ type: 'live-error', error: 'boom' });
     await expect(f2).rejects.toThrow('boom');
     expect(stop2).toHaveBeenCalled();
+  });
+});
+
+describe('script tools: live outputs', () => {
+  it('passes a cursor, a file to save, an image to copy and an image to keep back from a frame', async () => {
+    const w = fakeWorker();
+    const s = createLiveSession(w, () => true, vi.fn());
+    const png = new Blob(['x'], { type: 'image/png' });
+    const f = s.frame({ t: 0 });
+    w.reply({
+      type: 'frame-done',
+      hud: '',
+      cursor: 'none',
+      download: { name: 'a.png', blob: png },
+      copy: png,
+      keep: png,
+    });
+    await expect(f).resolves.toEqual({
+      hud: '',
+      stop: false,
+      cursor: 'none',
+      download: { name: 'a.png', blob: png },
+      copy: png,
+      keep: png,
+    });
+    const g = s.frame({ t: 1 });
+    w.reply({ type: 'frame-done', hud: '', download: { name: 'a.png', blob: 'not a blob' }, copy: {}, keep: null });
+    await expect(g).resolves.toEqual({ hud: '', stop: false, keep: null });
+  });
+
+  it('makes saved file names safe and gives them the right extension', async () => {
+    const { safeLiveFileName } = await import('../src/core/custom-tools.js');
+    expect(safeLiveFileName('paint-1.png', 'image/png')).toBe('paint-1.png');
+    expect(safeLiveFileName('../../etc/pa:ss', 'image/png')).toBe('etc-pa-ss.png');
+    expect(safeLiveFileName('', 'image/jpeg', 'Paint')).toBe('Paint.jpg');
+    expect(safeLiveFileName('photo.jpeg', 'image/jpeg')).toBe('photo.jpeg');
+    expect(safeLiveFileName('notes.txt', 'text/plain')).toBe('notes.txt');
+  });
+
+  it('allows large live tools up to the script size limit', async () => {
+    const { MAX_SCRIPT_CODE_CHARS } = await import('../src/core/tool-schema.js');
+    const base = { schemaVersion: 1, id: 'big', name: 'Big', mode: 'script' };
+    expect(validateCustomTool({ ...base, code: 'return 1;' + ' '.repeat(100000) }).ok).toBe(true);
+    const tooBig = validateCustomTool({ ...base, code: 'x'.repeat(MAX_SCRIPT_CODE_CHARS + 1) });
+    expect(tooBig.ok).toBe(false);
+    expect(tooBig.error).toMatch(/256 KB/);
   });
 });
 

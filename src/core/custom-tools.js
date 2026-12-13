@@ -6,7 +6,7 @@ import Hub from './hub.js';
 import { $, $$, esc, hlJSON, debounce } from './util.js';
 import { icon, ICONS } from './icons.js';
 import { toast, download, confirmDialog } from './ui.js';
-import { store, data } from './storage.js';
+import { store, data, idb } from './storage.js';
 import { renderCheatSheet, cheatPaletteSource } from '../lib/cheats-ui.js';
 import {
   PIPELINE_OPS,
@@ -396,7 +396,10 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
       $('.ct-scr-actions', el).hidden = res.kind === 'live';
       if (res.kind === 'live') {
         lastCopyText = res.live.caption || '';
-        live = startLiveView(outBox, res, () => ({ params: { ...params }, input: inp.value }));
+        live = startLiveView(outBox, res, () => ({ params: { ...params }, input: inp.value }), {
+          keepKey: preview ? '' : spec.id,
+          name: spec.name,
+        });
         return;
       }
       lastCopyText = renderScriptResult(outBox, res);
@@ -434,11 +437,70 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   };
 }
 
-const LIVE_KEYS_TO_CAPTURE = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'PageUp', 'PageDown']);
+const LIVE_KEYS_TO_CAPTURE = new Set([
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  ' ',
+  'PageUp',
+  'PageDown',
+  'Tab',
+]);
+// Ctrl/Cmd shortcuts a focused live canvas takes for itself (undo, redo, save, copy). Ctrl+V stays native
+// so the paste event can hand pasted images to the tool.
+const LIVE_MOD_KEYS = new Set(['z', 'y', 's', 'c']);
+const LIVE_CURSORS = new Set(
+  'auto default none crosshair pointer grab grabbing move text cell copy not-allowed zoom-in zoom-out ew-resize ns-resize nwse-resize nesw-resize'.split(
+    ' ',
+  ),
+);
+const LIVE_MAX_FILE_BYTES = 32 * 1024 * 1024;
+const LIVE_MAX_EVENTS = 400;
+
+// What a live tool keeps between visits (one image per tool, local to this browser, never synced).
+export const liveKeepKey = id => 'tool-keep:' + id;
+async function loadKept(keepKey) {
+  if (!keepKey || typeof indexedDB === 'undefined') return null;
+  try {
+    const v = await idb.get(liveKeepKey(keepKey));
+    return typeof Blob !== 'undefined' && v instanceof Blob ? v : null;
+  } catch (e) {
+    return null;
+  }
+}
+export function deleteKeptToolImage(id) {
+  if (!id || typeof indexedDB === 'undefined') return;
+  idb.del(liveKeepKey(id)).catch(() => {});
+}
+
+// A file name a live tool asked to save, made safe for every OS.
+export function safeLiveFileName(name, type, fallback = 'devhub-image') {
+  const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[type] || '';
+  let n = String(name || '')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')
+    .replace(/^[.\s-]+|[.\s]+$/g, '')
+    .slice(0, 100);
+  if (!n) n = fallback;
+  if (ext && !new RegExp('\\.' + ext + '$', 'i').test(n) && !(ext === 'jpg' && /\.jpeg$/i.test(n))) n += '.' + ext;
+  return n;
+}
+
+function saveBlob(name, blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
 
 // Shows a live script tool: hands a canvas to the worker and drives it one frame per animation frame,
-// passing pointer, wheel and keyboard state plus the current fields and input.
-function startLiveView(outBox, res, getState) {
+// passing pointer, wheel and keyboard state plus the current fields and input. A frame may answer with
+// a cursor, a file to save, an image to copy, or an image to keep for the next visit.
+function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) {
   const { width, height, fps, pixelated, caption } = res.live;
   const session = res.session;
   outBox.innerHTML = `<div class="ct-canvas-wrap ct-live"><canvas class="ct-canvas${pixelated ? ' pixelated' : ''}" width="${width}" height="${height}" tabindex="0" aria-label="Live tool canvas. Click to focus, then use the mouse and keyboard."></canvas></div>
@@ -454,6 +516,7 @@ function startLiveView(outBox, res, getState) {
   const hud = $('.ct-live-hud', outBox);
   let stopped = false;
   let raf = 0;
+  let onPaste = null;
 
   const showError = err => {
     if (!outBox.isConnected) return;
@@ -468,6 +531,7 @@ function startLiveView(outBox, res, getState) {
     if (stopped) return;
     stopped = true;
     cancelAnimationFrame(raf);
+    if (onPaste) document.removeEventListener('paste', onPaste);
     session.stop();
   };
   if (typeof canvas.transferControlToOffscreen !== 'function') {
@@ -478,13 +542,16 @@ function startLiveView(outBox, res, getState) {
     return { stop, stopped: true };
   }
 
-  const mouse = { x: 0, y: 0, down: false, buttons: 0, inside: false };
+  const mouse = { x: 0, y: 0, down: false, buttons: 0, inside: false, pressure: 0 };
   const keys = new Set();
   let wheel = 0;
   let events = [];
   const push = ev => {
-    if (events.length < 200) events.push(ev);
+    if (events.length < LIVE_MAX_EVENTS) events.push(ev);
   };
+  const mods = e => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
+  // A pen reports real pressure; a mouse reports 0.5 while pressed, which tools read as "normal".
+  const pressure = e => (e.pointerType === 'mouse' ? (e.buttons ? 0.5 : 0) : e.pressure || 0);
   const pos = e => {
     const r = canvas.getBoundingClientRect();
     const scale = Math.min(r.width / width, r.height / height) || 1;
@@ -497,13 +564,23 @@ function startLiveView(outBox, res, getState) {
     try {
       canvas.setPointerCapture(e.pointerId);
     } catch (_) {}
-    Object.assign(mouse, pos(e), { down: true, buttons: e.buttons, inside: true });
-    push({ type: 'down', x: mouse.x, y: mouse.y, button: e.button });
+    Object.assign(mouse, pos(e), { down: true, buttons: e.buttons, inside: true, pressure: pressure(e) });
+    push({ type: 'down', x: mouse.x, y: mouse.y, button: e.button, pressure: mouse.pressure, ...mods(e) });
   });
-  canvas.addEventListener('pointermove', e => Object.assign(mouse, pos(e), { buttons: e.buttons, inside: true }));
+  canvas.addEventListener('pointermove', e => {
+    Object.assign(mouse, pos(e), { buttons: e.buttons, inside: true, pressure: pressure(e) });
+    // While a button is held, every sampled point is passed on so strokes stay smooth at any frame rate.
+    if (e.buttons) {
+      const list = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+      for (const c of list.length ? list : [e]) {
+        const p = pos(c);
+        push({ type: 'move', x: p.x, y: p.y, buttons: e.buttons, pressure: pressure(c) });
+      }
+    }
+  });
   canvas.addEventListener('pointerup', e => {
-    Object.assign(mouse, pos(e), { down: false, buttons: e.buttons });
-    push({ type: 'up', x: mouse.x, y: mouse.y, button: e.button });
+    Object.assign(mouse, pos(e), { down: false, buttons: e.buttons, pressure: 0 });
+    push({ type: 'up', x: mouse.x, y: mouse.y, button: e.button, ...mods(e) });
   });
   canvas.addEventListener('pointerleave', () => {
     mouse.inside = false;
@@ -518,15 +595,79 @@ function startLiveView(outBox, res, getState) {
     { passive: false },
   );
   canvas.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.altKey) return;
+    if (e.ctrlKey || e.metaKey) {
+      const k = e.key.toLowerCase();
+      if (!LIVE_MOD_KEYS.has(k)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      push({ type: 'key', key: k, ctrl: true, shift: e.shiftKey, repeat: e.repeat });
+      return;
+    }
     if (LIVE_KEYS_TO_CAPTURE.has(e.key)) e.preventDefault();
     e.stopPropagation();
-    if (!e.repeat) push({ type: 'key', key: e.key });
+    // Held keys repeat (marked repeat: true) so text entry and nudging feel native.
+    push({ type: 'key', key: e.key, shift: e.shiftKey, repeat: e.repeat });
     keys.add(e.key);
   });
   canvas.addEventListener('keyup', e => keys.delete(e.key));
   canvas.addEventListener('blur', () => keys.clear());
   canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  // Images pasted (Ctrl+V with the canvas focused) or dropped on the canvas reach the tool as
+  // { type: 'image', bitmap, name, x, y } events.
+  const takeImages = async (files, at) => {
+    for (const f of files) {
+      if (!f || !/^image\//.test(f.type) || f.size > LIVE_MAX_FILE_BYTES) continue;
+      try {
+        const bitmap = await createImageBitmap(f);
+        push({ type: 'image', bitmap, name: f.name || '', ...at });
+      } catch (_) {
+        toast(`Could not read ${f.name || 'that image'}`);
+      }
+    }
+  };
+  onPaste = e => {
+    if (document.activeElement !== canvas) return;
+    const files = [...(e.clipboardData?.files || [])];
+    if (!files.length) return;
+    e.preventDefault();
+    takeImages(files, { x: mouse.x, y: mouse.y, source: 'paste' });
+  };
+  document.addEventListener('paste', onPaste);
+  canvas.addEventListener('dragover', e => {
+    if ([...(e.dataTransfer?.items || [])].some(i => i.kind === 'file')) e.preventDefault();
+  });
+  canvas.addEventListener('drop', e => {
+    const files = [...(e.dataTransfer?.files || [])];
+    if (!files.length) return;
+    e.preventDefault();
+    canvas.focus();
+    takeImages(files, { ...pos(e), source: 'drop' });
+  });
+
+  const handleOutput = r => {
+    if (typeof r.cursor === 'string' && LIVE_CURSORS.has(r.cursor) && canvas.style.cursor !== r.cursor) {
+      canvas.style.cursor = r.cursor;
+    }
+    if (r.download && r.download.blob.size <= LIVE_MAX_FILE_BYTES) {
+      const file = safeLiveFileName(r.download.name, r.download.blob.type, name || 'devhub-image');
+      saveBlob(file, r.download.blob);
+      toast(`Saved ${file}`);
+    }
+    if (r.copy) {
+      const blob = r.copy;
+      const ok = typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write;
+      (ok ? navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]) : Promise.reject())
+        .then(() => toast('Image copied'))
+        .catch(() => toast('This browser would not copy the image. Save it instead.'));
+    }
+    if (r.keep !== undefined && keepKey && typeof indexedDB !== 'undefined') {
+      const k = liveKeepKey(keepKey);
+      const job = r.keep && r.keep.size <= LIVE_MAX_FILE_BYTES ? idb.set(k, r.keep) : idb.del(k);
+      job.catch(() => {});
+    }
+  };
 
   let paused = false;
   let pausedAt = 0;
@@ -572,6 +713,7 @@ function startLiveView(outBox, res, getState) {
           fpsT = n;
         }
         if (hud.textContent !== r.hud) hud.textContent = r.hud;
+        handleOutput(r);
         if (r.stop) {
           stop();
           fpsChip.textContent = 'finished';
@@ -604,8 +746,12 @@ function startLiveView(outBox, res, getState) {
   });
 
   const st = getState();
-  session
-    .attach(canvas.transferControlToOffscreen(), { width, height, params: st.params, input: st.input })
+  const offscreen = canvas.transferControlToOffscreen();
+  loadKept(keepKey)
+    .then(kept => {
+      if (stopped) throw null;
+      return session.attach(offscreen, { width, height, params: st.params, input: st.input, kept });
+    })
     .then(() => {
       if (stopped) return;
       start = performance.now();
@@ -789,6 +935,7 @@ export const customTools = {
     if (!id || !registeredSpecs.has(id)) return false;
     const items = readRawItems().filter(x => x && x.id !== id);
     this.revokeTrust(id);
+    deleteKeptToolImage(id);
     const pins = Hub.store.get('pins', []);
     if (pins.includes(id)) {
       Hub.store.set(

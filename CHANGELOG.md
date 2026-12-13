@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Live script tools can save and copy images, take pasted or dropped images, and remember their work.
+
+- A live frame can return `download` (save a PNG, JPEG or WebP, or any Blob, with a safe file name), `copy` (copy an image to the clipboard), `keep` (one image per tool kept in this browser and handed back as `info.kept` next time) and `cursor`.
+- Smoother input: every sampled pointer point while a button is held arrives as a `move` event with pen pressure, `down`/`up` carry Shift/Ctrl/Alt, held keys repeat, and Ctrl/Cmd+Z, Y, S and C go to the focused canvas instead of the page.
+- Images pasted into a focused live canvas or dropped on it reach the tool as `image` events with an `ImageBitmap`.
+- Script tools can be up to 256 KB (was 64 KB).
+- Deleting a custom tool also deletes the image it kept.
+
 ## 1.2.0
 
 Script tools can draw, animate and take mouse and keyboard input, and get slider and colour fields.

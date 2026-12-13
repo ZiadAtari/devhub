@@ -3,6 +3,8 @@
    synchronous SHA-256 helper for runtime custom tools. Zero DOM imports.
    ============================================================================= */
 
+// Live script tools are whole little apps (Paint, Neon Lab), so their source gets real room.
+export const MAX_SCRIPT_CODE_CHARS = 262144;
 export const TOOL_SCHEMA_VERSION = 1;
 export const CUSTOM_TOOL_MODES = ['template', 'reference', 'pipeline', 'script'];
 export const FIELD_TYPES = ['text', 'textarea', 'select', 'checkbox', 'number', 'range', 'color'];
@@ -431,7 +433,7 @@ export function validateCustomTool(raw, opts = {}) {
   if (mode === 'script') {
     const code = typeof obj.code === 'string' ? obj.code : '';
     if (!code.trim()) return { ok: false, error: 'Script tool code cannot be empty' };
-    if (code.length > 65536) return { ok: false, error: 'Script code exceeds 64 KB limit' };
+    if (code.length > MAX_SCRIPT_CODE_CHARS) return { ok: false, error: 'Script code exceeds 256 KB limit' };
     const pRes = validateFields(obj.params, 20, 'params');
     if (!pRes.ok) return pRes;
     return {

@@ -54,6 +54,15 @@ const __isCanvas = v => typeof OffscreenCanvas !== 'undefined' && v instanceof O
 const __clampDim = (n, d) => Math.max(16, Math.min(${MAX_CANVAS_PX}, Math.round(Number(n) || d)));
 let __live = null;
 let __liveCtx = null;
+// Live results may hand back an OffscreenCanvas or a Blob to save, copy or keep; DevHub only ever sees a Blob.
+const __toBlob = async (v, type) => {
+  if (typeof Blob !== 'undefined' && v instanceof Blob) return v;
+  if (__isCanvas(v)) {
+    const t = ['image/png', 'image/jpeg', 'image/webp'].includes(type) ? type : 'image/png';
+    return v.convertToBlob({ type: t, quality: 0.92 });
+  }
+  return null;
+};
 const __errMsg = err => (err && err.message ? err.message : String(err));
 self.onmessage = async function(ev) {
   const msg = ev.data || {};
@@ -72,7 +81,20 @@ self.onmessage = async function(ev) {
     try {
       const r = await __live.frame(__liveCtx, msg.info || {});
       const hud = typeof r === 'string' ? r : r && r.hud != null ? String(r.hud) : '';
-      self.postMessage({ type: 'frame-done', hud: hud.slice(0, 300), stop: Boolean(r && r.stop) });
+      const done = { type: 'frame-done', hud: hud.slice(0, 300), stop: Boolean(r && r.stop) };
+      if (r && typeof r === 'object') {
+        if (typeof r.cursor === 'string') done.cursor = r.cursor.slice(0, 40);
+        if (r.download && typeof r.download === 'object') {
+          const blob = await __toBlob(r.download.blob || r.download.canvas, r.download.type);
+          if (blob) done.download = { name: String(r.download.name || ''), blob };
+        }
+        if (r.copy) {
+          const blob = await __toBlob(r.copy.blob || r.copy.canvas || r.copy, 'image/png');
+          if (blob) done.copy = blob;
+        }
+        if (r.keep !== undefined) done.keep = r.keep === null ? null : (await __toBlob(r.keep, 'image/png')) || null;
+      }
+      self.postMessage(done);
     } catch (err) {
       self.postMessage({ type: 'live-error', error: __errMsg(err) });
     }
@@ -182,6 +204,8 @@ export function buildWorkerSource(code) {
   return `${SANDBOX_PREFIX}\n${String(code || '')}\n${SANDBOX_SUFFIX}`;
 }
 
+const isBlob = v => typeof Blob !== 'undefined' && v instanceof Blob;
+
 // Drives a live script tool: attach a transferred OffscreenCanvas, then ask for one frame at a time.
 // Only one request is in flight; a frame that overruns its budget stops the worker.
 export function createLiveSession(w, isCurrent, stopWorker, frameTimeoutMs = LIVE_FRAME_TIMEOUT_MS) {
@@ -227,7 +251,14 @@ export function createLiveSession(w, isCurrent, stopWorker, frameTimeoutMs = LIV
     const data = (ev && ev.data) || {};
     if (data.type === 'live-error') fail(data.error || 'Live script failed');
     else if (data.type === 'attached') settle('resolve', {});
-    else if (data.type === 'frame-done') settle('resolve', { hud: data.hud || '', stop: Boolean(data.stop) });
+    else if (data.type === 'frame-done') {
+      const out = { hud: data.hud || '', stop: Boolean(data.stop) };
+      if (typeof data.cursor === 'string') out.cursor = data.cursor;
+      if (data.download && isBlob(data.download.blob)) out.download = data.download;
+      if (isBlob(data.copy)) out.copy = data.copy;
+      if (data.keep === null || isBlob(data.keep)) out.keep = data.keep;
+      settle('resolve', out);
+    }
   };
   w.onerror = ev => {
     if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
