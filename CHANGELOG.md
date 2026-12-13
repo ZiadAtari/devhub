@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
+
+Script tools can draw, animate and take mouse and keyboard input, and get slider and colour fields.
 
 ### Script tools can draw and animate
 
