@@ -177,6 +177,16 @@ describe('script tools: live outputs', () => {
     await expect(g).resolves.toEqual({ hud: '', stop: false, keep: null });
   });
 
+  it('reads the active theme for live tools without throwing', async () => {
+    const { readLiveTheme, collectThemeFonts } = await import('../src/core/custom-tools.js');
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const th = readLiveTheme(el);
+    expect(typeof th.dark).toBe('boolean');
+    expect(Array.isArray(collectThemeFonts(th))).toBe(true);
+    el.remove();
+  });
+
   it('makes saved file names safe and gives them the right extension', async () => {
     const { safeLiveFileName } = await import('../src/core/custom-tools.js');
     expect(safeLiveFileName('paint-1.png', 'image/png')).toBe('paint-1.png');

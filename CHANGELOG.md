@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
-Live script tools can save and copy images, take pasted or dropped images, and remember their work.
+Live script tools can save and copy images, take pasted or dropped images, remember their work, and match the active theme or Style Pack.
 
+- Live tools get the active theme in `info.theme` (colours as hex, radii in px, font stacks, re-read about twice a second so switching theme or pack restyles a running tool). Fonts a Style Pack bundles are loaded into the tool's worker, so canvas text can use them.
 - A live frame can return `download` (save a PNG, JPEG or WebP, or any Blob, with a safe file name), `copy` (copy an image to the clipboard), `keep` (one image per tool kept in this browser and handed back as `info.kept` next time) and `cursor`.
 - Smoother input: every sampled pointer point while a button is held arrives as a `move` event with pen pressure, `down`/`up` carry Shift/Ctrl/Alt, held keys repeat, and Ctrl/Cmd+Z, Y, S and C go to the focused canvas instead of the page.
 - Images pasted into a focused live canvas or dropped on it reach the tool as `image` events with an `ImageBitmap`.
