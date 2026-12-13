@@ -4889,6 +4889,176 @@
               }
             }
           }
+        },
+        "glass": {
+          "type": "object",
+          "description": "Liquid glass: refraction through a generated displacement map (Chromium), frosted glass elsewhere, solid under reduced transparency.",
+          "properties": {
+            "targets": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "app",
+                  "sidebar",
+                  "brand",
+                  "brand.logo",
+                  "brand.name",
+                  "nav.group",
+                  "nav.item",
+                  "tabbar",
+                  "tab",
+                  "topbar",
+                  "canvas",
+                  "panel",
+                  "card",
+                  "slot",
+                  "slot.head",
+                  "slot.title",
+                  "slot.notch",
+                  "stage.title",
+                  "clock",
+                  "smart-input",
+                  "button",
+                  "button.primary",
+                  "button.ghost",
+                  "button.danger",
+                  "input",
+                  "code",
+                  "chip",
+                  "segment",
+                  "kbd",
+                  "modal",
+                  "menu",
+                  "toast"
+                ]
+              }
+            },
+            "refraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 120,
+              "description": "displacement strength in px"
+            },
+            "aberration": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 24,
+              "description": "chromatic aberration spread in px"
+            },
+            "bevel": {
+              "type": "number",
+              "minimum": 2,
+              "maximum": 64,
+              "description": "rim band that bends light, in px"
+            },
+            "frost": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 12,
+              "description": "blur after refraction, in px"
+            },
+            "saturate": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 3
+            },
+            "brightness": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 1.5
+            },
+            "specular": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "rim highlight strength"
+            },
+            "fallbackBlur": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 40,
+              "description": "blur in px where refraction is not supported"
+            },
+            "opaque": {
+              "type": "string",
+              "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+            },
+            "scrim": {
+              "type": "string",
+              "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+            },
+            "parts": {
+              "type": "object",
+              "description": "Per-part overrides of refraction, aberration, bevel, frost and specular.",
+              "propertyNames": {
+                "enum": [
+                  "app",
+                  "sidebar",
+                  "brand",
+                  "brand.logo",
+                  "brand.name",
+                  "nav.group",
+                  "nav.item",
+                  "tabbar",
+                  "tab",
+                  "topbar",
+                  "canvas",
+                  "panel",
+                  "card",
+                  "slot",
+                  "slot.head",
+                  "slot.title",
+                  "slot.notch",
+                  "stage.title",
+                  "clock",
+                  "smart-input",
+                  "button",
+                  "button.primary",
+                  "button.ghost",
+                  "button.danger",
+                  "input",
+                  "code",
+                  "chip",
+                  "segment",
+                  "kbd",
+                  "modal",
+                  "menu",
+                  "toast"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "refraction": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 120
+                  },
+                  "aberration": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 24
+                  },
+                  "bevel": {
+                    "type": "number",
+                    "minimum": 2,
+                    "maximum": 64
+                  },
+                  "frost": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 12
+                  },
+                  "specular": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
         }
       },
       "additionalProperties": false

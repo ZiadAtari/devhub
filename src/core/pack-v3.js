@@ -3,7 +3,7 @@
    - palette + colour expressions ({name}, mix(), alpha(), lighten(), darken())
    - components: whitelisted UI parts x whitelisted properties and states
    - assets (data: images) + layered zone backgrounds
-   - effects (glow, bloom, grain, vignette, backdrop blur)
+   - effects (glow, bloom, grain, vignette, backdrop blur, liquid glass refraction)
    - motion (durations, easing, hover lift, press depth, named animations)
    - brand (app name + image/text logo) and per-kit accent colours
    Pure: no DOM access, safe for Node tests. Validators collect warnings and drop
@@ -267,6 +267,8 @@ function validateGradient(raw, palette, warn, label) {
     let color = st;
     let pos;
     if (Array.isArray(st)) [color, pos] = st;
+    // Already-normalised stops ({ color, pos }), e.g. a stored pack being validated again on load.
+    else if (isObj(st)) [color, pos] = [st.color, st.pos];
     else if (typeof st === 'string') {
       const pm = /^(.*?)\s+(-?\d*\.?\d+(?:%|px|deg))$/s.exec(st.trim());
       if (pm && compileColor(pm[1], palette)) [color, pos] = [pm[1], pm[2]];
@@ -920,8 +922,60 @@ export function validateEffects(raw, palette, warn, label = 'effects') {
       };
       if (v.saturate !== undefined) e.saturate = round(clamp(Number(v.saturate) || 1, 0.5, 2));
       if (e.targets.length) out.backdrop = e;
+    } else if (k === 'glass') {
+      const targets = validateTargets(v.targets ?? ['modal', 'menu'], warn, `${l}.targets`);
+      if (!targets.length) {
+        warn(`${l} needs at least one target`);
+        continue;
+      }
+      const n = (key, def, lo, hi, d = 2) => {
+        if (v[key] === undefined) return def;
+        const x = Number(v[key]);
+        if (!Number.isFinite(x)) {
+          warn(`${l}.${key} must be a number (${lo}–${hi})`);
+          return def;
+        }
+        return round(clamp(x, lo, hi), d);
+      };
+      const e = {
+        targets,
+        refraction: n('refraction', 48, 0, 120, 1),
+        aberration: n('aberration', 6, 0, 24, 1),
+        bevel: n('bevel', 18, 2, 64, 1),
+        frost: n('frost', 0.5, 0, 12),
+        saturate: n('saturate', 1.8, 0.5, 3),
+        brightness: n('brightness', 1.02, 0.5, 1.5),
+        specular: n('specular', 0.5, 0, 1),
+        fallbackBlur: n('fallbackBlur', 20, 0, 40, 1),
+      };
+      if (v.opaque !== undefined && checkColor(v.opaque, palette, warn, `${l}.opaque`)) e.opaque = v.opaque.trim();
+      if (v.scrim !== undefined && checkColor(v.scrim, palette, warn, `${l}.scrim`)) e.scrim = v.scrim.trim();
+      if (v.parts !== undefined) {
+        // Per-part lens overrides, e.g. heavier frost on modals that sit over busy content.
+        if (!isObj(v.parts))
+          warn(`${l}.parts must be an object of part: { refraction, aberration, bevel, frost, specular }`);
+        else {
+          const parts = {};
+          for (const [part, o] of Object.entries(v.parts)) {
+            if (!targets.includes(part) || !isObj(o)) {
+              warn(`${l}.parts.${part}: not one of the glass targets`);
+              continue;
+            }
+            const sub = {};
+            const lim = { refraction: [0, 120], aberration: [0, 24], bevel: [2, 64], frost: [0, 12], specular: [0, 1] };
+            for (const [key, val] of Object.entries(o)) {
+              const x = Number(val);
+              if (!lim[key] || !Number.isFinite(x)) warn(`${l}.parts.${part}.${key} is not allowed`);
+              else sub[key] = round(clamp(x, lim[key][0], lim[key][1]));
+            }
+            if (Object.keys(sub).length) parts[part] = sub;
+          }
+          if (Object.keys(parts).length) e.parts = parts;
+        }
+      }
+      out.glass = e;
     } else {
-      warn(`${label}: unknown effect "${k}" (effects: glow, bloom, grain, vignette, backdrop)`);
+      warn(`${label}: unknown effect "${k}" (effects: glow, bloom, grain, vignette, backdrop, glass)`);
     }
   }
   return out;
@@ -1239,6 +1293,25 @@ export function buildV3Css(c, opts = {}) {
       rules.push(`${partSelector(t)}{backdrop-filter:${f};-webkit-backdrop-filter:${f}}`);
   }
 
+  if (fx.glass) {
+    // Frosted glass everywhere; Chromium upgrades it to refraction at runtime (liquid-glass.js).
+    const g = fx.glass;
+    const f = `blur(${g.fallbackBlur}px) saturate(${g.saturate})`;
+    const sel = g.targets.map(t => partSelector(t)).join(', ');
+    rules.push(`${sel}{backdrop-filter:${f};-webkit-backdrop-filter:${f}}`);
+    if (g.targets.includes('modal')) {
+      // The overlay's own blur would make it the modal's backdrop root, so the glass would only
+      // see a flat scrim. Drop it and lighten the scrim: the modal bends the page itself.
+      rules.push(
+        `${BOOST} .overlay{backdrop-filter:none;-webkit-backdrop-filter:none;background:${g.scrim ? compileColor(g.scrim, palette) : 'rgba(6, 8, 16, 0.4)'}}`,
+      );
+    }
+    const solid = g.opaque ? compileColor(g.opaque, palette) : 'var(--panel)';
+    rules.push(
+      `@media (prefers-reduced-transparency: reduce){${sel}{backdrop-filter:none;-webkit-backdrop-filter:none;background-color:${solid}}}`,
+    );
+  }
+
   // Motion.
   const interactive = [
     '.btn',
@@ -1285,3 +1358,13 @@ export function kitAccentTokens(kitAccents, palette) {
 }
 
 export const assetUrl = cssUrl;
+
+/** Plain (unboosted) selectors for a list of parts, for runtime effects that query the DOM. */
+export function partQuerySelectors(parts = []) {
+  return parts.flatMap(p => (COMPONENT_PARTS[p] ? COMPONENT_PARTS[p].sel.split(',').map(s => s.trim()) : []));
+}
+
+/** [{ part, sel }] for each part, in order (first match wins at runtime). */
+export function partQueryList(parts = []) {
+  return parts.filter(p => COMPONENT_PARTS[p]).map(part => ({ part, sel: partQuerySelectors([part]).join(', ') }));
+}
