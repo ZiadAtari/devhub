@@ -11,7 +11,8 @@ import {
   validateFontEntry,
 } from './theme-schema.js';
 import { deriveTokensFromSeed, hexToRgb, parseHex, pickOnColor, rgbaString } from './color-engine.js';
-import { assetUrl, buildV3Css, compileColor, evalHex, isColorExpr, kitAccentTokens } from './pack-v3.js';
+import { assetUrl, buildV3Css, compileColor, evalHex, isColorExpr, kitAccentTokens, partQueryList } from './pack-v3.js';
+import { startLiquidGlass, stopLiquidGlass } from './liquid-glass.js';
 
 const CONSENT_KEY = 'custom-css-consent';
 const SAFE_KEY = 'safe-style-mode';
@@ -779,4 +780,9 @@ export function paintCompiled(compiled, opts = {}) {
   const customRes =
     !safeMode && allowCustomCss && compiled.customCss ? buildScopedCustomCss(compiled.customCss) : { css: '' };
   setStyleTag('dh-pack-custom-css', customRes.css);
+
+  // Liquid glass refraction (runtime: needs element sizes for its displacement maps).
+  const glass = compiled.effects?.glass;
+  if (glass && !safeMode) startLiquidGlass(glass, partQueryList(glass.targets), { safeMode });
+  else stopLiquidGlass();
 }

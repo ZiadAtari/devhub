@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0
+
+Style Packs can be made of liquid glass.
+
+- New Style Pack v3 effect `effects.glass`: target surfaces refract whatever sits behind them. DevHub generates a Snell's-law displacement map for each surface size and uses it as an SVG `backdrop-filter`, with chromatic aberration, frost and a lit rim. Settings: `targets`, `refraction`, `aberration`, `bevel`, `frost`, `saturate`, `brightness`, `specular`, `fallbackBlur`, `opaque`, `scrim`, and per-part overrides in `parts`.
+- Refraction runs in Chromium browsers (Chrome, Edge). Other browsers get frosted glass, and `prefers-reduced-transparency` gets solid surfaces. Safe style mode turns it off.
+- When modals are glass, the overlay behind them no longer blurs, so the modal bends the page underneath instead of a flat scrim.
+- Fix: gradient backgrounds in pack components and zones were dropped when a stored pack was loaded again (after a reload or switching packs), so packs like Patchbay lost their gradient buttons and panels.
+
 ## 1.3.0
 
 Live script tools can save and copy images, take pasted or dropped images, remember their work, and match the active theme or Style Pack.
