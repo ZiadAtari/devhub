@@ -6,6 +6,9 @@
 
 export const SCRIPT_TIMEOUT_MS = 2000;
 export const MAX_SCRIPT_INPUT_CHARS = 2000000;
+// Live (animated) script tools: each frame must come back within this budget or the worker is stopped.
+export const LIVE_FRAME_TIMEOUT_MS = 1000;
+export const MAX_CANVAS_PX = 2048;
 
 const SANDBOX_PREFIX = `'use strict';
 for (const __k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'navigator']) {
@@ -36,19 +39,77 @@ const __helpers = {
     for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
     return new TextDecoder('utf-8', { fatal: true }).decode(b);
   },
+  canvas: (w, h) => {
+    if (typeof OffscreenCanvas === 'undefined') throw new Error('OffscreenCanvas is not available in this browser');
+    const c = (n, d) => Math.max(1, Math.min(${MAX_CANVAS_PX}, Math.round(Number(n) || d)));
+    return new OffscreenCanvas(c(w, 320), c(h, 200));
+  },
 };
 const __runUser = function(input, params, helpers) {
 `;
 
 const SANDBOX_SUFFIX = `
 };
+const __isCanvas = v => typeof OffscreenCanvas !== 'undefined' && v instanceof OffscreenCanvas;
+const __clampDim = (n, d) => Math.max(16, Math.min(${MAX_CANVAS_PX}, Math.round(Number(n) || d)));
+let __live = null;
+let __liveCtx = null;
+const __errMsg = err => (err && err.message ? err.message : String(err));
 self.onmessage = async function(ev) {
-  const { input, params } = ev.data || {};
+  const msg = ev.data || {};
+  if (msg.type === 'attach') {
+    try {
+      __liveCtx = msg.canvas.getContext(__live.context === 'webgl' || __live.context === 'webgl2' ? __live.context : '2d');
+      if (!__liveCtx) throw new Error('Could not create a ' + (__live.context || '2d') + ' context');
+      if (typeof __live.setup === 'function') await __live.setup(__liveCtx, msg.info || {});
+      self.postMessage({ type: 'attached' });
+    } catch (err) {
+      self.postMessage({ type: 'live-error', error: __errMsg(err) });
+    }
+    return;
+  }
+  if (msg.type === 'frame') {
+    try {
+      const r = await __live.frame(__liveCtx, msg.info || {});
+      const hud = typeof r === 'string' ? r : r && r.hud != null ? String(r.hud) : '';
+      self.postMessage({ type: 'frame-done', hud: hud.slice(0, 300), stop: Boolean(r && r.stop) });
+    } catch (err) {
+      self.postMessage({ type: 'live-error', error: __errMsg(err) });
+    }
+    return;
+  }
+  const { input, params } = msg;
   try {
-    const res = await __runUser(input, params || {}, __helpers);
+    let res = await __runUser(input, params || {}, __helpers);
+    if (__isCanvas(res)) res = { canvas: res };
+    if (res && typeof res === 'object' && __isCanvas(res.canvas)) {
+      const bitmap = res.canvas.transferToImageBitmap();
+      self.postMessage(
+        { ok: true, res: { image: bitmap, caption: res.caption != null ? String(res.caption) : '', pixelated: Boolean(res.pixelated) } },
+        [bitmap],
+      );
+      return;
+    }
+    if (res && typeof res === 'object' && res.live && typeof res.live === 'object' && typeof res.live.frame === 'function') {
+      __live = res.live;
+      self.postMessage({
+        ok: true,
+        res: {
+          live: {
+            width: __clampDim(__live.width, 480),
+            height: __clampDim(__live.height, 300),
+            fps: Math.max(1, Math.min(60, Math.round(Number(__live.fps) || 60))),
+            pixelated: Boolean(__live.pixelated),
+            wide: Boolean(__live.wide),
+            caption: __live.caption != null ? String(__live.caption).slice(0, 300) : '',
+          },
+        },
+      });
+      return;
+    }
     self.postMessage({ ok: true, res });
   } catch (err) {
-    self.postMessage({ ok: false, error: err && err.message ? err.message : String(err) });
+    self.postMessage({ ok: false, error: __errMsg(err) });
   }
 };
 `;
@@ -59,6 +120,23 @@ export function normalizeScriptResult(res) {
     return { kind: 'text', output: String(res) };
   }
   if (typeof res === 'object' && !Array.isArray(res)) {
+    if (res.image && typeof res.image === 'object') {
+      return { kind: 'image', image: res.image, caption: String(res.caption ?? ''), pixelated: Boolean(res.pixelated) };
+    }
+    if (res.live && typeof res.live === 'object' && Number(res.live.width) > 0 && Number(res.live.height) > 0) {
+      const { width, height, fps, pixelated, wide, caption } = res.live;
+      return {
+        kind: 'live',
+        live: {
+          width: +width,
+          height: +height,
+          fps: +fps || 60,
+          pixelated: Boolean(pixelated),
+          wide: Boolean(wide),
+          caption: String(caption ?? ''),
+        },
+      };
+    }
     if (typeof res.error === 'string' && res.error) {
       return { kind: 'error', error: res.error };
     }
@@ -104,7 +182,80 @@ export function buildWorkerSource(code) {
   return `${SANDBOX_PREFIX}\n${String(code || '')}\n${SANDBOX_SUFFIX}`;
 }
 
-export function createScriptRunner({ timeoutMs = SCRIPT_TIMEOUT_MS, workerFactory } = {}) {
+// Drives a live script tool: attach a transferred OffscreenCanvas, then ask for one frame at a time.
+// Only one request is in flight; a frame that overruns its budget stops the worker.
+export function createLiveSession(w, isCurrent, stopWorker, frameTimeoutMs = LIVE_FRAME_TIMEOUT_MS) {
+  let pending = null;
+  let dead = false;
+  let watchdog = null;
+  const settle = (fn, val) => {
+    clearTimeout(watchdog);
+    watchdog = null;
+    const p = pending;
+    pending = null;
+    if (p) p[fn](val);
+  };
+  const fail = msg => {
+    if (dead) return;
+    dead = true;
+    stopWorker();
+    settle('reject', new Error(msg));
+  };
+  const request = (message, transfer, kind) => {
+    if (dead) return Promise.reject(new Error('Live session has stopped'));
+    if (pending) return Promise.reject(new Error('A frame is already in flight'));
+    return new Promise((resolve, reject) => {
+      pending = { resolve, reject };
+      watchdog = setTimeout(
+        () =>
+          fail(
+            kind === 'attach'
+              ? `Live setup took longer than ${SCRIPT_TIMEOUT_MS} ms`
+              : `A frame took longer than ${frameTimeoutMs} ms, so the script was stopped`,
+          ),
+        kind === 'attach' ? SCRIPT_TIMEOUT_MS : frameTimeoutMs,
+      );
+      try {
+        w.postMessage(message, transfer || []);
+      } catch (e) {
+        fail(e && e.message ? e.message : 'Could not reach the script worker');
+      }
+    });
+  };
+  w.onmessage = ev => {
+    if (!isCurrent() || dead) return;
+    const data = (ev && ev.data) || {};
+    if (data.type === 'live-error') fail(data.error || 'Live script failed');
+    else if (data.type === 'attached') settle('resolve', {});
+    else if (data.type === 'frame-done') settle('resolve', { hud: data.hud || '', stop: Boolean(data.stop) });
+  };
+  w.onerror = ev => {
+    if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+    fail((ev && ev.message) || 'Live script error');
+  };
+  return {
+    attach: (canvas, info = {}) => request({ type: 'attach', canvas, info }, [canvas], 'attach'),
+    frame: info => request({ type: 'frame', info }, null, 'frame'),
+    get busy() {
+      return Boolean(pending);
+    },
+    get stopped() {
+      return dead;
+    },
+    stop() {
+      if (dead) return;
+      dead = true;
+      settle('reject', new Error('Live session has stopped'));
+      if (isCurrent()) stopWorker();
+    },
+  };
+}
+
+export function createScriptRunner({
+  timeoutMs = SCRIPT_TIMEOUT_MS,
+  frameTimeoutMs = LIVE_FRAME_TIMEOUT_MS,
+  workerFactory,
+} = {}) {
   let activeWorker = null;
   let activeUrl = null;
   let timer = null;
@@ -173,8 +324,18 @@ export function createScriptRunner({ timeoutMs = SCRIPT_TIMEOUT_MS, workerFactor
       w.onmessage = ev => {
         if (my !== gen) return;
         const ms = elapsed();
-        cleanup();
         const data = ev && ev.data ? ev.data : {};
+        if (data.ok && data.res && data.res.live) {
+          // Live tool: keep this worker running and hand the caller a session that drives its frames.
+          clearTimeout(timer);
+          timer = null;
+          const res = normalizeScriptResult(data.res);
+          if (res.kind === 'live') {
+            done({ ...res, session: createLiveSession(w, () => my === gen, cleanup, frameTimeoutMs), ms });
+            return;
+          }
+        }
+        cleanup();
         if (!data.ok) {
           done({ kind: 'error', error: data.error || 'Script failed', ms });
           return;

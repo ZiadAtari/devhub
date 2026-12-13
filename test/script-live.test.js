@@ -1,0 +1,175 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { validateCustomTool } from '../src/core/tool-schema.js';
+import {
+  buildWorkerSource,
+  normalizeScriptResult,
+  createLiveSession,
+  createScriptRunner,
+  LIVE_FRAME_TIMEOUT_MS,
+} from '../src/core/tool-worker.js';
+
+// A stand-in for the blob Worker: records what DevHub posts and lets the test answer.
+function fakeWorker() {
+  const w = {
+    posted: [],
+    terminated: false,
+    onmessage: null,
+    onerror: null,
+    postMessage(msg, transfer) {
+      w.posted.push({ msg, transfer });
+    },
+    terminate() {
+      w.terminated = true;
+    },
+    reply(data) {
+      w.onmessage?.({ data });
+    },
+  };
+  return w;
+}
+
+afterEach(() => vi.useRealTimers());
+
+describe('script tools: slider and colour fields', () => {
+  const base = { schemaVersion: 1, id: 'fx', name: 'FX', mode: 'script', code: 'return 1' };
+
+  it('keeps min/max/step on range and number params and fixes bad defaults', () => {
+    const res = validateCustomTool({
+      ...base,
+      params: [
+        { key: 'speed', type: 'range', min: 0, max: 3, step: 0.05, default: '1' },
+        { key: 'size', type: 'range' },
+        { key: 'n', type: 'number', min: '2', step: -1 },
+        { key: 'tint', type: 'color', default: '#38D9FF' },
+        { key: 'bad', type: 'color', default: 'red' },
+      ],
+    });
+    expect(res.ok).toBe(true);
+    const [speed, size, n, tint, bad] = res.tool.params;
+    expect(speed).toMatchObject({ type: 'range', min: 0, max: 3, step: 0.05, default: '1' });
+    expect(size).toMatchObject({ min: 0, max: 100, default: '0' });
+    expect(n).toMatchObject({ min: 2 });
+    expect(n.step).toBeUndefined();
+    expect(tint.default).toBe('#38D9FF');
+    expect(bad.default).toBe('#000000');
+  });
+
+  it('rejects a range whose max is not above its min', () => {
+    const res = validateCustomTool({ ...base, params: [{ key: 'r', type: 'range', min: 5, max: 5 }] });
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/max greater than min/);
+  });
+});
+
+describe('script tools: canvas and live results', () => {
+  it('exposes a canvas helper and the live protocol in the worker source without eval', () => {
+    const src = buildWorkerSource('return 1;');
+    expect(src).toContain('canvas: (w, h)');
+    expect(src).toContain("msg.type === 'attach'");
+    expect(src).toContain("msg.type === 'frame'");
+    expect(src).toContain('transferToImageBitmap');
+    expect(src).not.toMatch(/\bnew Function\b|\beval\(/);
+  });
+
+  it('normalizes image and live results', () => {
+    const bmp = { width: 4, height: 2 };
+    expect(normalizeScriptResult({ image: bmp, caption: 'hi', pixelated: 1 })).toEqual({
+      kind: 'image',
+      image: bmp,
+      caption: 'hi',
+      pixelated: true,
+    });
+    expect(normalizeScriptResult({ live: { width: 320, height: 200, fps: 30, wide: true } })).toEqual({
+      kind: 'live',
+      live: { width: 320, height: 200, fps: 30, pixelated: false, wide: true, caption: '' },
+    });
+  });
+
+  it('keeps the worker alive for a live result and hands back a session', () => {
+    const w = fakeWorker();
+    const runner = createScriptRunner({ workerFactory: () => w });
+    const done = vi.fn();
+    runner.run({ code: 'x', input: '', params: { a: 1 } }, done);
+    w.reply({ ok: true, res: { live: { width: 100, height: 50, fps: 60 } } });
+    expect(done).toHaveBeenCalledTimes(1);
+    const res = done.mock.calls[0][0];
+    expect(res.kind).toBe('live');
+    expect(res.live).toMatchObject({ width: 100, height: 50 });
+    expect(typeof res.session.frame).toBe('function');
+    expect(w.terminated).toBe(false);
+    runner.cancel();
+    expect(w.terminated).toBe(true);
+  });
+
+  it('attaches a canvas, runs one frame at a time and returns the HUD text', async () => {
+    const w = fakeWorker();
+    const stop = vi.fn();
+    const s = createLiveSession(w, () => true, stop);
+    const canvas = { offscreen: true };
+    const attached = s.attach(canvas, { width: 10 });
+    expect(w.posted[0].msg).toMatchObject({ type: 'attach', canvas });
+    expect(w.posted[0].transfer).toEqual([canvas]);
+    w.reply({ type: 'attached' });
+    await attached;
+
+    const f = s.frame({ t: 0.5 });
+    expect(s.busy).toBe(true);
+    await expect(s.frame({ t: 0.6 })).rejects.toThrow(/already in flight/);
+    w.reply({ type: 'frame-done', hud: '42 stars' });
+    await expect(f).resolves.toEqual({ hud: '42 stars', stop: false });
+    expect(s.busy).toBe(false);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it('stops the worker when a frame overruns its budget or the script throws', async () => {
+    vi.useFakeTimers();
+    const w = fakeWorker();
+    const stop = vi.fn();
+    const s = createLiveSession(w, () => true, stop);
+    const f = s.frame({ t: 0 });
+    vi.advanceTimersByTime(LIVE_FRAME_TIMEOUT_MS + 1);
+    await expect(f).rejects.toThrow(/took longer than/);
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(s.stopped).toBe(true);
+    await expect(s.frame({ t: 1 })).rejects.toThrow(/stopped/);
+
+    const w2 = fakeWorker();
+    const stop2 = vi.fn();
+    const s2 = createLiveSession(w2, () => true, stop2);
+    const f2 = s2.frame({ t: 0 });
+    w2.reply({ type: 'live-error', error: 'boom' });
+    await expect(f2).rejects.toThrow('boom');
+    expect(stop2).toHaveBeenCalled();
+  });
+});
+
+describe('script tools: field rendering', () => {
+  it('renders sliders with a live value readout and colour pickers', async () => {
+    const { renderCustomToolView } = await import('../src/core/custom-tools.js');
+    const res = validateCustomTool({
+      schemaVersion: 1,
+      id: 'tpl-fields',
+      name: 'Tpl',
+      mode: 'template',
+      fields: [
+        { key: 'r', type: 'range', min: 1, max: 9, step: 2, default: '3' },
+        { key: 'c', type: 'color', default: '#ff6b35' },
+      ],
+      outputs: [{ template: '{{r}} {{c}}' }],
+    });
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    renderCustomToolView(res.tool, el, {}, { preview: true });
+    const range = el.querySelector('input[type="range"]');
+    expect(range.getAttribute('min')).toBe('1');
+    expect(range.getAttribute('max')).toBe('9');
+    expect(range.getAttribute('step')).toBe('2');
+    expect(el.querySelector('input[type="color"]').value).toBe('#ff6b35');
+    expect(el.querySelector('.ct-out-pre').textContent).toBe('3 #ff6b35');
+    range.value = '7';
+    range.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(el.querySelector('[data-ct-rv="r"]').textContent).toBe('7');
+    expect(el.querySelector('.ct-out-pre').textContent).toBe('7 #ff6b35');
+    el.remove();
+  });
+});

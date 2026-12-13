@@ -183,10 +183,12 @@ vite.config.js             virtual bundle composer + dynamic CSP + vite-plugin-s
 
 Click **Customize → Tools → New tool** (or press `Ctrl/Cmd+K` → **Create custom tool**) to build and preview custom tools right inside DevHub with zero CLI:
 
-- **Template Form:** Typed inputs (`text`, `textarea`, `select`, `number`, `checkbox`) rendered through `{{field}}` placeholders and filters (`lower`, `upper`, `kebab`, `camel`, `snake`, `url`, `base64`, `json`).
+- **Template Form:** Typed inputs (`text`, `textarea`, `select`, `number`, `range` slider, `color`, `checkbox`) rendered through `{{field}}` placeholders and filters (`lower`, `upper`, `kebab`, `camel`, `snake`, `url`, `base64`, `json`).
 - **Cheat Sheet / Lookup:** Searchable tables of internal commands or runbooks with `<placeholder>` fill-ins, indexed in `Ctrl/Cmd+K`.
 - **Text Pipeline:** Chained pure text transforms (`trim`, `replace`, `filter-lines`, `extract`, `sort`, `dedupe`, `base64`, `url`, `json-pretty/minify`, `split-join`).
 - **Sandboxed JS Script (Advanced):** Pure `(input, params, helpers) => result` transforms executed in an isolated `blob:` Web Worker with no DOM, storage, or network access, gated by local SHA-256 trust confirmation on import/sync.
+  - **Draw:** paint `helpers.canvas(width, height)` (an `OffscreenCanvas`) and return it (or `{ canvas, caption }`) to show an image.
+  - **Animate:** return `{ live: { width, height, fps, wide, context, setup(ctx, info), frame(ctx, info) } }`. DevHub hands the worker a real canvas (`2d`, `webgl` or `webgl2`) and calls `frame` once per animation frame with `{ t, dt, frame, mouse, wheel, keys, events, params, input }`. Return a string or `{ hud }` from `frame` to show a status line, or `{ stop: true }` to end. Editing fields or input while it runs updates `info.params` / `info.input` without a restart; **Run** restarts it. A frame that takes longer than 1 s stops the worker.
 
 Custom tools are stored in `DevHub.data` (so they sync and merge via `devhub-data.json` or remote adapters) and can be exported/imported as Tool Pack v1 JSON files.
 

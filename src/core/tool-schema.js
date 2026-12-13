@@ -5,7 +5,9 @@
 
 export const TOOL_SCHEMA_VERSION = 1;
 export const CUSTOM_TOOL_MODES = ['template', 'reference', 'pipeline', 'script'];
-const FIELD_TYPES = new Set(['text', 'textarea', 'select', 'checkbox', 'number']);
+export const FIELD_TYPES = ['text', 'textarea', 'select', 'checkbox', 'number', 'range', 'color'];
+const FIELD_TYPE_SET = new Set(FIELD_TYPES);
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 const ALLOWED_SVG_TAGS = new Set(['path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse']);
 const SAFE_FLAGS_RE = /^[imsu]*$/;
 const GLOBAL_SAFE_FLAGS_RE = /^[gimsu]*$/;
@@ -207,13 +209,30 @@ function validateFields(rawFields, maxCount, label = 'fields') {
     if (seen.has(key)) return { ok: false, error: `Duplicate field key "${key}"` };
     seen.add(key);
     const type = f.type || 'text';
-    if (!FIELD_TYPES.has(type)) return { ok: false, error: `Unsupported field type "${type}" on "${key}"` };
+    if (!FIELD_TYPE_SET.has(type)) return { ok: false, error: `Unsupported field type "${type}" on "${key}"` };
     const options = Array.isArray(f.options)
       ? f.options
           .map(o => String(o))
           .filter(Boolean)
           .slice(0, 100)
       : [];
+    const numAttr = n => (n === '' || n == null || !Number.isFinite(Number(n)) ? null : Number(n));
+    const bounds = {};
+    if (type === 'number' || type === 'range') {
+      for (const k of ['min', 'max', 'step']) {
+        const v = numAttr(f[k]);
+        if (v !== null) bounds[k] = v;
+      }
+      if (type === 'range') {
+        if (bounds.min === undefined) bounds.min = 0;
+        if (bounds.max === undefined) bounds.max = 100;
+        if (bounds.max <= bounds.min) return { ok: false, error: `Range field "${key}" needs max greater than min` };
+      }
+      if (bounds.step !== undefined && bounds.step <= 0) delete bounds.step;
+    }
+    let def = type === 'checkbox' ? Boolean(f.default) : String(f.default ?? '').slice(0, 4000);
+    if (type === 'color' && !HEX_COLOR_RE.test(def)) def = '#000000';
+    if (type === 'range' && numAttr(def) === null) def = String(bounds.min);
     fields.push({
       key,
       label:
@@ -221,7 +240,8 @@ function validateFields(rawFields, maxCount, label = 'fields') {
           .trim()
           .slice(0, 60) || key,
       type,
-      default: type === 'checkbox' ? Boolean(f.default) : String(f.default ?? '').slice(0, 4000),
+      default: def,
+      ...bounds,
       placeholder: String(f.placeholder ?? '').slice(0, 120),
       options,
     });
