@@ -119,7 +119,9 @@ function makeStarter(mode) {
     code: [
       '// Available: input (string), params (object),',
       '// helpers: { lines, parseJson, prettyJson, b64Encode, b64Decode, urlEncode, urlDecode }',
-      '// Return a string, { output }, { kv: [[k,v]] }, { table: { cols, rows } }, or { findings }',
+      '// Return a string, { output }, { kv: [[k,v]] }, { table: { cols, rows } }, or { findings }.',
+      '// Draw: return helpers.canvas(w, h) after painting it. Animate: return { live: { width, height,',
+      '//   frame(ctx, { t, dt, mouse, keys, events, params, input }) { ... } } }',
       'const rows = helpers.lines(input).filter(Boolean);',
       'return rows.map(line => (params.prefix || "") + line.toUpperCase()).join("\\n");',
     ].join('\n'),
@@ -208,16 +210,18 @@ export function openToolBuilder(editIdOrMode = null, { onSaved } = {}) {
 
   const debouncedPreview = debounce(refreshValidationAndPreview, 150);
 
-  function renderModeEditor() {
-    if (draft.mode === 'template') {
-      const fields = draft.fields || [];
-      const outputs = draft.outputs || [];
-      const chips = fields
-        .filter(f => f.key)
-        .map(f => `<button type="button" class="tb-chip" data-tb-ins="${esc(f.key)}">{{${esc(f.key)}}}</button>`)
-        .join('');
-      return `<div class="tb-sec">
-        <div class="tb-sec-head"><h4>Form Fields</h4><div class="spacer"></div><button type="button" class="btn sm" id="tb-add-field">${icon('plus', 13)} Add field</button></div>
+  function fieldsEditorHtml(fields, title) {
+    const typeOpts = [
+      ['text', 'Text'],
+      ['textarea', 'Textarea'],
+      ['select', 'Select'],
+      ['number', 'Number'],
+      ['range', 'Slider'],
+      ['color', 'Colour'],
+      ['checkbox', 'Checkbox'],
+    ];
+    return `<div class="tb-sec">
+        <div class="tb-sec-head"><h4>${esc(title)}</h4><div class="spacer"></div><button type="button" class="btn sm" id="tb-add-field">${icon('plus', 13)} Add field</button></div>
         ${
           fields
             .map(
@@ -226,23 +230,31 @@ export function openToolBuilder(editIdOrMode = null, { onSaved } = {}) {
                 <input class="input sm mono" data-f-prop="key" value="${esc(f.key)}" placeholder="key" style="width:110px">
                 <input class="input sm" data-f-prop="label" value="${esc(f.label)}" placeholder="Label" style="flex:1;min-width:110px">
                 <select class="input sm" data-f-prop="type" style="width:105px">
-                  <option value="text"${f.type === 'text' ? ' selected' : ''}>Text</option>
-                  <option value="textarea"${f.type === 'textarea' ? ' selected' : ''}>Textarea</option>
-                  <option value="select"${f.type === 'select' ? ' selected' : ''}>Select</option>
-                  <option value="number"${f.type === 'number' ? ' selected' : ''}>Number</option>
-                  <option value="checkbox"${f.type === 'checkbox' ? ' selected' : ''}>Checkbox</option>
+                  ${typeOpts.map(([v, l]) => `<option value="${v}"${f.type === v ? ' selected' : ''}>${l}</option>`).join('')}
                 </select>
                 <button type="button" class="btn ghost sm icon" data-f-del="${i}" title="Remove field">${icon('trash', 13)}</button>
               </div>
               <div class="row" style="gap:6px;flex-wrap:wrap">
                 <input class="input sm" data-f-prop="default" value="${esc(f.type === 'checkbox' ? '' : f.default || '')}" placeholder="Default value" style="flex:1;min-width:110px">
                 ${f.type === 'select' ? `<input class="input sm" data-f-prop="options" value="${esc((f.options || []).join(', '))}" placeholder="Options (comma-separated)" style="flex:1.4;min-width:140px">` : ''}
+                ${f.type === 'number' || f.type === 'range' ? ['min', 'max', 'step'].map(k => `<input class="input sm mono" type="number" data-f-prop="${k}" value="${esc(f[k] ?? '')}" placeholder="${k}" style="width:70px">`).join('') : ''}
               </div>
             </div>`,
             )
             .join('') || '<div class="muted" style="font-size:12.5px">No fields yet. Add one above.</div>'
         }
-      </div>
+      </div>`;
+  }
+
+  function renderModeEditor() {
+    if (draft.mode === 'template') {
+      const fields = draft.fields || [];
+      const outputs = draft.outputs || [];
+      const chips = fields
+        .filter(f => f.key)
+        .map(f => `<button type="button" class="tb-chip" data-tb-ins="${esc(f.key)}">{{${esc(f.key)}}}</button>`)
+        .join('');
+      return `${fieldsEditorHtml(fields, 'Form Fields')}
       <div class="tb-sec">
         <div class="tb-sec-head"><h4>Output Templates</h4><div class="spacer"></div><button type="button" class="btn sm" id="tb-add-out">${icon('plus', 13)} Add tab</button></div>
         ${chips ? `<div class="tb-chips">${chips}</div>` : ''}
@@ -334,7 +346,7 @@ export function openToolBuilder(editIdOrMode = null, { onSaved } = {}) {
       </div>`;
     }
 
-    return `<div class="tb-sec">
+    return `${fieldsEditorHtml(draft.params || [], 'Parameters')}<div class="tb-sec">
       <div class="tb-sec-head"><h4>Sandboxed JS Transform</h4><span class="chip">Isolated blob worker</span></div>
       <label class="tb-field-lbl">Function body <code>(input, params, helpers) =&gt; result</code></label>
       <textarea class="input mono" id="tb-scr-code" rows="9" style="width:100%" spellcheck="false">${esc(draft.code || '')}</textarea>
@@ -345,13 +357,19 @@ export function openToolBuilder(editIdOrMode = null, { onSaved } = {}) {
     </div>`;
   }
 
+  // Template tools call their inputs "fields"; script tools call them "params". Both use the same editor.
+  function fieldList() {
+    if (draft.mode === 'script') return (draft.params = draft.params || []);
+    return (draft.fields = draft.fields || []);
+  }
+
   function syncSelectValues() {
     if (!draft) return;
-    if (draft.mode === 'template') {
+    if (draft.mode === 'template' || draft.mode === 'script') {
       $$('[data-f-idx]', m.box).forEach(card => {
         const i = Number(card.dataset.fIdx);
         const sel = $('[data-f-prop="type"]', card);
-        if (sel && draft.fields[i]) sel.value = draft.fields[i].type;
+        if (sel && fieldList()[i]) sel.value = fieldList()[i].type;
       });
     }
   }
@@ -558,7 +576,7 @@ export function openToolBuilder(editIdOrMode = null, { onSaved } = {}) {
 
       const fCard = t.closest('[data-f-idx]');
       if (fCard && t.dataset.fProp) {
-        const f = draft.fields[Number(fCard.dataset.fIdx)];
+        const f = fieldList()[Number(fCard.dataset.fIdx)];
         if (!f) return;
         const prop = t.dataset.fProp;
         if (prop === 'options')
@@ -603,7 +621,7 @@ export function openToolBuilder(editIdOrMode = null, { onSaved } = {}) {
       const t = e.target;
       const fCard = t.closest('[data-f-idx]');
       if (fCard && t.dataset.fProp === 'type') {
-        const f = draft.fields[Number(fCard.dataset.fIdx)];
+        const f = fieldList()[Number(fCard.dataset.fIdx)];
         if (f) {
           f.type = t.value;
           if (f.type === 'select' && (!f.options || !f.options.length)) f.options = ['option-1', 'option-2'];
@@ -644,9 +662,10 @@ export function openToolBuilder(editIdOrMode = null, { onSaved } = {}) {
         return;
       }
       if (t.closest('#tb-add-field')) {
-        draft.fields.push({
-          key: `field${draft.fields.length + 1}`,
-          label: `Field ${draft.fields.length + 1}`,
+        const list = fieldList();
+        list.push({
+          key: `field${list.length + 1}`,
+          label: `Field ${list.length + 1}`,
           type: 'text',
           default: '',
           placeholder: '',
@@ -655,7 +674,7 @@ export function openToolBuilder(editIdOrMode = null, { onSaved } = {}) {
       }
       const fDel = t.closest('[data-f-del]');
       if (fDel) {
-        draft.fields.splice(Number(fDel.dataset.fDel), 1);
+        fieldList().splice(Number(fDel.dataset.fDel), 1);
         return render();
       }
       if (t.closest('#tb-add-out')) {

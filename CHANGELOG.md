@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Script tools can draw and animate
+
+- Script tools can return a canvas: `helpers.canvas(w, h)` gives an `OffscreenCanvas`, and returning it shows the image.
+- New live mode: return `{ live: { width, height, frame(ctx, info) } }` and DevHub runs it every animation frame on a real canvas (2D, WebGL or WebGL2) inside the same sandboxed worker, with mouse, wheel and keyboard input, Pause and Fullscreen, an fps counter and a status line. Field and input edits reach the running tool without a restart. Each frame has a 1 s budget.
+- New field types for template and script tools: `range` (slider with min/max/step and a live value) and `color`. `number` fields accept min/max/step too.
+- Tool Builder: script tools now have a Parameters editor (same as template fields), and the field editor offers Slider and Colour.
+
 ## 1.1.2
 
 Style Pack schema v3, plus fixes for pack fields that were accepted but did nothing.

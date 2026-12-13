@@ -108,8 +108,18 @@ function renderFieldInputs(container, fields, values, onChange) {
       if (f.type === 'textarea') {
         return `<div class="ct-field"><label class="field-lbl">${esc(f.label)}</label><textarea class="input mono" rows="4" data-ct-f="${esc(f.key)}" placeholder="${esc(f.placeholder || '')}">${esc(val ?? '')}</textarea></div>`;
       }
+      const bounds = ['min', 'max', 'step']
+        .filter(k => f[k] !== undefined && f[k] !== null && f[k] !== '')
+        .map(k => ` ${k}="${esc(String(f[k]))}"`)
+        .join('');
+      if (f.type === 'range') {
+        return `<div class="ct-field ct-range"><label class="field-lbl">${esc(f.label)} <output class="ct-range-val" data-ct-rv="${esc(f.key)}">${esc(val ?? '')}</output></label><input type="range" class="ct-range-in" data-ct-f="${esc(f.key)}" value="${esc(val ?? '')}"${bounds}></div>`;
+      }
+      if (f.type === 'color') {
+        return `<div class="ct-field ct-color"><label class="field-lbl">${esc(f.label)}</label><input type="color" class="ct-color-in" data-ct-f="${esc(f.key)}" value="${esc(val || '#000000')}"></div>`;
+      }
       const typeAttr = f.type === 'number' ? 'number' : 'text';
-      return `<div class="ct-field"><label class="field-lbl">${esc(f.label)}</label><input type="${typeAttr}" class="input sm" data-ct-f="${esc(f.key)}" value="${esc(val ?? '')}" placeholder="${esc(f.placeholder || '')}"></div>`;
+      return `<div class="ct-field"><label class="field-lbl">${esc(f.label)}</label><input type="${typeAttr}" class="input sm" data-ct-f="${esc(f.key)}" value="${esc(val ?? '')}" placeholder="${esc(f.placeholder || '')}"${f.type === 'number' ? bounds : ''}></div>`;
     })
     .join('');
 
@@ -124,7 +134,11 @@ function renderFieldInputs(container, fields, values, onChange) {
     const k = target.dataset.ctF;
     if (!k) return;
     values[k] = target.type === 'checkbox' ? target.checked : target.value;
-    onChange();
+    if (target.type === 'range') {
+      const out = $(`[data-ct-rv="${CSS.escape(k)}"]`, container);
+      if (out) out.textContent = target.value;
+    }
+    onChange(k);
   };
   container.oninput = e => {
     if (e.target.dataset && e.target.dataset.ctF && e.target.tagName !== 'SELECT' && e.target.type !== 'checkbox') {
@@ -291,6 +305,17 @@ function renderScriptResult(outBox, res) {
       : '<div class="muted">No findings.</div>';
     return res.findings.map(f => `[${f.level}] ${f.msg}`).join('\n');
   }
+  if (res.kind === 'image') {
+    const bmp = res.image;
+    const w = bmp && bmp.width ? bmp.width : 0;
+    const h = bmp && bmp.height ? bmp.height : 0;
+    outBox.innerHTML = `<div class="ct-canvas-wrap"><canvas class="ct-canvas${res.pixelated ? ' pixelated' : ''}" width="${w}" height="${h}"></canvas></div>${res.caption ? `<div class="ct-canvas-cap">${esc(res.caption)}</div>` : ''}`;
+    try {
+      $('canvas', outBox).getContext('2d').drawImage(bmp, 0, 0);
+      bmp.close?.();
+    } catch (e) {}
+    return res.caption || '';
+  }
   if (res.kind === 'json') {
     outBox.innerHTML = `<pre class="code">${hlJSON(res.output)}</pre>`;
     return res.output;
@@ -338,7 +363,7 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
     <div class="panel">
       <div class="panel-head"><h3>Output</h3><div class="spacer"></div><span class="chip ct-ms" hidden></span></div>
       <div class="ct-scr-out"></div>
-      <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">
+      <div class="row ct-scr-actions" style="margin-top:10px;gap:6px;flex-wrap:wrap">
         <button type="button" class="btn sm primary ct-copy">${icon('copy', 14)} Copy</button>
         ${handoffButtonsHtml()}
       </div>
@@ -351,16 +376,37 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   const autoChk = $('.ct-auto', el);
   inp.value = initialInput;
 
+  let live = null;
+  const stopLive = () => {
+    if (live) live.stop();
+    live = null;
+  };
+
   const exec = () => {
+    stopLive();
     runner.run({ code: spec.code, input: inp.value, params }, res => {
-      if (!el.isConnected) return;
+      if (!el.isConnected) {
+        res.session?.stop();
+        return;
+      }
       msChip.hidden = typeof res.ms !== 'number';
       if (!msChip.hidden) msChip.textContent = `${res.ms} ms`;
+      $('.split', el)?.classList.toggle('ct-stack', res.kind === 'live' && res.live.wide);
+      // A live canvas has nothing to copy or send to another tool.
+      $('.ct-scr-actions', el).hidden = res.kind === 'live';
+      if (res.kind === 'live') {
+        lastCopyText = res.live.caption || '';
+        live = startLiveView(outBox, res, () => ({ params: { ...params }, input: inp.value }));
+        return;
+      }
       lastCopyText = renderScriptResult(outBox, res);
     });
   };
 
+  // A running live tool reads the latest fields and input on every frame, so edits don't restart it.
+  // Run (or Ctrl+Enter) always restarts the script from scratch.
   const debouncedExec = debounce(() => {
+    if (live && !live.stopped) return;
     if (autoChk.checked) exec();
   }, 180);
 
@@ -382,7 +428,202 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   }
 
   exec();
-  return () => runner.cancel();
+  return () => {
+    stopLive();
+    runner.cancel();
+  };
+}
+
+const LIVE_KEYS_TO_CAPTURE = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'PageUp', 'PageDown']);
+
+// Shows a live script tool: hands a canvas to the worker and drives it one frame per animation frame,
+// passing pointer, wheel and keyboard state plus the current fields and input.
+function startLiveView(outBox, res, getState) {
+  const { width, height, fps, pixelated, caption } = res.live;
+  const session = res.session;
+  outBox.innerHTML = `<div class="ct-canvas-wrap ct-live"><canvas class="ct-canvas${pixelated ? ' pixelated' : ''}" width="${width}" height="${height}" tabindex="0" aria-label="Live tool canvas. Click to focus, then use the mouse and keyboard."></canvas></div>
+    <div class="ct-live-bar">
+      <button type="button" class="btn ghost sm ct-live-pause">Pause</button>
+      <button type="button" class="btn ghost sm ct-live-full">${icon('maximize', 13)} Fullscreen</button>
+      <span class="chip ct-live-fps">starting…</span>
+      <span class="ct-live-hud mono"></span>
+    </div>${caption ? `<div class="ct-canvas-cap">${esc(caption)}</div>` : ''}`;
+  const canvas = $('canvas', outBox);
+  const pauseBtn = $('.ct-live-pause', outBox);
+  const fpsChip = $('.ct-live-fps', outBox);
+  const hud = $('.ct-live-hud', outBox);
+  let stopped = false;
+  let raf = 0;
+
+  const showError = err => {
+    if (!outBox.isConnected) return;
+    const box = document.createElement('div');
+    box.className = 'msg err ct-live-err';
+    box.textContent = (err && err.message) || String(err);
+    outBox.prepend(box);
+    fpsChip.textContent = 'stopped';
+    pauseBtn.disabled = true;
+  };
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    cancelAnimationFrame(raf);
+    session.stop();
+  };
+  if (typeof canvas.transferControlToOffscreen !== 'function') {
+    stop();
+    showError(
+      new Error('This browser cannot hand a canvas to a worker (OffscreenCanvas), so live tools cannot run here.'),
+    );
+    return { stop, stopped: true };
+  }
+
+  const mouse = { x: 0, y: 0, down: false, buttons: 0, inside: false };
+  const keys = new Set();
+  let wheel = 0;
+  let events = [];
+  const push = ev => {
+    if (events.length < 200) events.push(ev);
+  };
+  const pos = e => {
+    const r = canvas.getBoundingClientRect();
+    const scale = Math.min(r.width / width, r.height / height) || 1;
+    const ox = (r.width - width * scale) / 2;
+    const oy = (r.height - height * scale) / 2;
+    return { x: (e.clientX - r.left - ox) / scale, y: (e.clientY - r.top - oy) / scale };
+  };
+  canvas.addEventListener('pointerdown', e => {
+    canvas.focus();
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch (_) {}
+    Object.assign(mouse, pos(e), { down: true, buttons: e.buttons, inside: true });
+    push({ type: 'down', x: mouse.x, y: mouse.y, button: e.button });
+  });
+  canvas.addEventListener('pointermove', e => Object.assign(mouse, pos(e), { buttons: e.buttons, inside: true }));
+  canvas.addEventListener('pointerup', e => {
+    Object.assign(mouse, pos(e), { down: false, buttons: e.buttons });
+    push({ type: 'up', x: mouse.x, y: mouse.y, button: e.button });
+  });
+  canvas.addEventListener('pointerleave', () => {
+    mouse.inside = false;
+  });
+  canvas.addEventListener(
+    'wheel',
+    e => {
+      e.preventDefault();
+      wheel += e.deltaY;
+      push({ type: 'wheel', x: mouse.x, y: mouse.y, deltaY: e.deltaY });
+    },
+    { passive: false },
+  );
+  canvas.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (LIVE_KEYS_TO_CAPTURE.has(e.key)) e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) push({ type: 'key', key: e.key });
+    keys.add(e.key);
+  });
+  canvas.addEventListener('keyup', e => keys.delete(e.key));
+  canvas.addEventListener('blur', () => keys.clear());
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  let paused = false;
+  let pausedAt = 0;
+  let start = performance.now();
+  let last = 0;
+  let frameNo = 0;
+  let fpsCount = 0;
+  let fpsT = start;
+  const minGap = 1000 / fps - 2;
+
+  const tick = now => {
+    if (stopped) return;
+    if (!canvas.isConnected) return stop();
+    raf = requestAnimationFrame(tick);
+    if (paused || session.busy || (last && now - last < minGap)) return;
+    const dt = last ? Math.min(0.25, (now - last) / 1000) : 0;
+    last = now;
+    const st = getState();
+    const info = {
+      t: (now - start) / 1000,
+      dt,
+      frame: frameNo++,
+      width,
+      height,
+      mouse: { ...mouse },
+      wheel,
+      keys: [...keys],
+      events,
+      params: st.params,
+      input: st.input,
+    };
+    wheel = 0;
+    events = [];
+    session
+      .frame(info)
+      .then(r => {
+        if (stopped) return;
+        fpsCount++;
+        const n = performance.now();
+        if (n - fpsT >= 500) {
+          fpsChip.textContent = `${Math.round((fpsCount * 1000) / (n - fpsT))} fps`;
+          fpsCount = 0;
+          fpsT = n;
+        }
+        if (hud.textContent !== r.hud) hud.textContent = r.hud;
+        if (r.stop) {
+          stop();
+          fpsChip.textContent = 'finished';
+          pauseBtn.disabled = true;
+        }
+      })
+      .catch(err => {
+        if (stopped) return;
+        stop();
+        showError(err);
+      });
+  };
+
+  pauseBtn.addEventListener('click', () => {
+    paused = !paused;
+    const now = performance.now();
+    if (paused) pausedAt = now;
+    else {
+      start += now - pausedAt;
+      last = 0;
+    }
+    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+    fpsChip.textContent = paused ? 'paused' : fpsChip.textContent;
+  });
+  $('.ct-live-full', outBox).addEventListener('click', () => {
+    const wrap = $('.ct-canvas-wrap', outBox);
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else wrap.requestFullscreen?.().catch(() => {});
+    canvas.focus();
+  });
+
+  const st = getState();
+  session
+    .attach(canvas.transferControlToOffscreen(), { width, height, params: st.params, input: st.input })
+    .then(() => {
+      if (stopped) return;
+      start = performance.now();
+      fpsT = start;
+      raf = requestAnimationFrame(tick);
+    })
+    .catch(err => {
+      if (stopped) return;
+      stop();
+      showError(err);
+    });
+
+  return {
+    stop,
+    get stopped() {
+      return stopped;
+    },
+  };
 }
 
 export function renderCustomToolView(spec, el, ctx = {}, { preview = false } = {}) {
