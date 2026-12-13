@@ -14,6 +14,17 @@ function capEntry(id, label, level, detail = '', preview = '') {
   return { id, label, level, ...(detail ? { detail } : {}), ...(preview ? { preview } : {}) };
 }
 
+export function collectPackCustomCss(pack) {
+  if (!pack || typeof pack !== 'object') return '';
+  const parts = [];
+  if (typeof pack.customCss === 'string' && pack.customCss.trim()) parts.push(pack.customCss.trim());
+  for (const sc of ['dark', 'light']) {
+    const sCss = pack.schemes?.[sc]?.customCss;
+    if (typeof sCss === 'string' && sCss.trim()) parts.push(sCss.trim());
+  }
+  return parts.join('\n');
+}
+
 export function inspectPackCapabilities(pack) {
   if (!pack || typeof pack === 'string') {
     const id = typeof pack === 'string' ? pack : '';
@@ -32,7 +43,7 @@ export function inspectPackCapabilities(pack) {
   if (pack.workspace && typeof pack.workspace === 'object') {
     caps.push(capEntry('workspace', 'Workspace Defaults', 'standard', 'Shell, sidebar, or Home slot layout'));
   }
-  const css = typeof pack.customCss === 'string' ? pack.customCss.trim() : '';
+  const css = collectPackCustomCss(pack);
   let digest = '';
   if (css) {
     digest = sha256Hex(css);

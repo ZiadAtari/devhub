@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.0.1
+
+UI/UX polish, Style Pack & core reliability fixes, and comprehensive open-source documentation.
+
+### UI & UX Polish
+
+- **Global dropdowns:** Replaced cramped native `<select>` carets with a crisp, theme-aware inline SVG chevron and balanced padding across `select.input`, `.sm`, and Home layout controls (preserving backgrounds across material wells presets).
+- **Expanding search bars & suggestions:** Added a shared `src/lib/search-bar.js` control (`initSearchBox`, `attachSearchSuggestions`) with compact default widths, smooth focus-expand transitions, inline clear (`×`), and staggered animated filter/query chips across Tasks, JSON filter, Error & status codes, Cheat sheets, Logs, Routes, Profile viewer, Lockfile inspector, and Snippets.
+- **Customize → Tools declutter:** Unified the tools list chrome, replaced bright accent `Shown` buttons with calm status pills, revealed bulk actions contextually on selection, distinguished `Import tool` from `Export setup` / `Restore setup…`, and moved CLI `Build config` (`devhub.config.json`) under a plain-English collapsible **Advanced: Custom HTML build (CLI)** section.
+
+### Fixes
+
+- **Security, trust & sync:** Audited and fixed per-scheme `customCss` capability gating and stripping (`capabilities.js`, `pack-engine.js`, `customize-ui.js`, `themes.js`), remote sync retry recovery after transient `'error'` states (`connection.js`), `isLocalUrl(URL)` handling, `rest` URL validation without stranding Online mode, stale `dataBase` cleanup in `dataFile.unlink()`, and `Hub.exportBuildConfig()` fallback to `'system'` when a custom pack is active.
+- **Core shell & merge:** Redirected to Home when the active tool is removed, preserved hash `arg` on `Hub.reload()`, fixed stale split-pane headers and hidden-tool filtering plus Enter/Space keyboard tab activation (`workbench.js`), guarded non-ID arrays and escaped task prefixes in `mergeDocs()` / `mergeTasks()`, moved `tasks`/`git`/`snippets` Command Palette providers cleanly into `DevHub.register({ palette })`, cleaned up `Regex` tester `ResizeObserver` / worker URL disposal, fixed `new-tool --register` CRLF handling on Windows, fixed `filter-lines` `g`-flag statefulness and `Ctrl+Enter` / `ImageBitmap` transfers in sandboxed script tools, and updated `Tool Builder` starters and CLI help flags.
+- **Style engine & JSON Schema:** Preserved per-scheme v3 blocks across `extends` inheritance, allowed registered custom skins/shells in `appearance.js`, honored pack `materials.radius` presets when untouched, aligned stacked `micro-grid` layers in `pack-v3.js`, implemented `tactile` motion and `glow`/`bloom` `strength`, fixed Painter/Liquid Glass cache invalidation and `validateDesignDraft` external-asset warnings, and synced `schema/devhub-pack.schema.json` with runtime v3 validation.
+
+### Documentation
+
+- Added a complete open-source `docs/` suite with Mermaid architecture/sequence/flow diagrams covering [`docs/architecture.md`](docs/architecture.md), [`docs/storage-sync-security.md`](docs/storage-sync-security.md), [`docs/building-tools.md`](docs/building-tools.md), [`docs/building-themes.md`](docs/building-themes.md), [`docs/development-and-testing.md`](docs/development-and-testing.md), [`docs/README.md`](docs/README.md), and refreshed `README.md`.
+
 ## 2.0.0
 
 Unified Style Model, explicit CSS `@layer` cascade, extensible effect/material/capability plugins, and major Style Pack performance improvements.

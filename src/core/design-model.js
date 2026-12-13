@@ -107,11 +107,18 @@ export function resolvePackChain(pack, lookup, visited = new Set()) {
     const a = parent.schemes?.[name];
     const b = pack.schemes?.[name];
     if (!a && !b) return undefined;
-    return {
-      seed: a?.seed || b?.seed ? { ...(a?.seed || {}), ...(b?.seed || {}) } : undefined,
-      tokens: { ...(a?.tokens || {}), ...(b?.tokens || {}) },
-      overrides: { ...(a?.overrides || {}), ...(b?.overrides || {}) },
-    };
+    const merged = {};
+    if (a?.seed || b?.seed) merged.seed = { ...(a?.seed || {}), ...(b?.seed || {}) };
+    if (a?.tokens || b?.tokens) merged.tokens = { ...(a?.tokens || {}), ...(b?.tokens || {}) };
+    if (a?.overrides || b?.overrides) merged.overrides = { ...(a?.overrides || {}), ...(b?.overrides || {}) };
+    if (a?.palette || b?.palette) merged.palette = { ...(a?.palette || {}), ...(b?.palette || {}) };
+    if (b?.accent !== undefined) merged.accent = b.accent;
+    else if (a?.accent !== undefined) merged.accent = a.accent;
+    for (const key of SCHEME_LAYER_KEYS) {
+      const m = layerFor(key, a?.[key], b?.[key]);
+      if (m !== undefined) merged[key] = m;
+    }
+    return merged;
   };
   const mergedSchemes = {};
   for (const sName of ['dark', 'light']) {

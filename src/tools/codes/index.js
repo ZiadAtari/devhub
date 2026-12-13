@@ -4,6 +4,7 @@
    ============================================================================= */
 import DevHub from '../../core/hub.js';
 import { CATS } from './data.js';
+import { attachSearchSuggestions } from '../../lib/search-bar.js';
 import './codes.css';
 
 const { $, esc, icon, store } = DevHub;
@@ -49,7 +50,7 @@ DevHub.register({
     let cat = store.get('codes-cat', 'all'),
       q = ctx.input != null ? ctx.input.trim() : ctx.arg || '';
     if (q) cat = 'all';
-    el.innerHTML = `<div class="row" style="margin-bottom:14px"><div class="input-ic">${icon('search', 14)}<input class="input" id="cd-q" placeholder="Code or words: 502, ECONNRESET, 137, 23505, deadlock…" style="width:340px" spellcheck="false"></div>
+    el.innerHTML = `<div class="row" style="margin-bottom:14px"><div class="dh-search" style="--search-w:210px;--search-w-open:330px">${icon('search', 14)}<input class="input" id="cd-q" placeholder="Search codes…" autocomplete="off" spellcheck="false"></div>
       <div class="seg" id="cd-cat"><button data-v="all">All</button>${Object.entries(CATS)
         .map(([k, c]) => `<button data-v="${k}">${esc(c.name.split(' (')[0])}</button>`)
         .join('')}</div></div>
@@ -91,6 +92,12 @@ DevHub.register({
       draw();
     };
     qi.oninput = draw;
+    attachSearchSuggestions(qi, {
+      title: 'Examples',
+      mode: 'replace',
+      hideWhenTyping: true,
+      items: ['502', '429', 'ECONNRESET', '137', '23505', 'deadlock'],
+    });
     draw();
     qi.focus();
   },

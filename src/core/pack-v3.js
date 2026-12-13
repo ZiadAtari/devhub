@@ -455,7 +455,7 @@ function parseComponentKey(key) {
 export const ANIMATIONS = ['pulse', 'breathe', 'glow-pulse', 'blink', 'float', 'rise', 'sweep'];
 const CASES = { upper: 'uppercase', lower: 'lowercase', capitalize: 'capitalize', none: 'none' };
 const BORDER_RE = /^(\d*\.?\d+)(?:px)?\s+(solid|dashed|dotted|double|none)\s+(.+)$/s;
-const BLENDS = [
+export const BLENDS = [
   'normal',
   'multiply',
   'screen',
@@ -556,13 +556,20 @@ function compilePaint(layers, palette, assets, baseVar) {
   const blends = [];
   const atts = [];
   let color = '';
-  const push = (img, l, blend) => {
+  const push = (img, l, blend, layerCount = 1) => {
     imgs.push(img);
-    sizes.push(l.size === undefined ? 'auto' : typeof l.size === 'number' ? `${l.size}px` : l.size);
-    poss.push(l.position || '0 0');
-    reps.push(l.repeat || (l.image || l.pattern ? 'repeat' : 'no-repeat'));
-    blends.push(blend || 'normal');
-    atts.push(l.attachment || 'scroll');
+    const sz = l.size === undefined ? 'auto' : typeof l.size === 'number' ? `${l.size}px` : l.size;
+    const pos = l.position || '0 0';
+    const rep = l.repeat || (l.image || l.pattern ? 'repeat' : 'no-repeat');
+    const bl = blend || 'normal';
+    const att = l.attachment || 'scroll';
+    for (let n = 0; n < layerCount; n++) {
+      sizes.push(sz);
+      poss.push(pos);
+      reps.push(rep);
+      blends.push(bl);
+      atts.push(att);
+    }
   };
   for (const l of layers) {
     const op = l.opacity ?? 1;
@@ -581,7 +588,12 @@ function compilePaint(layers, palette, assets, baseVar) {
         op < 1 ? `color-mix(in srgb, ${col} ${round(op * 100, 1)}%, transparent)` : col,
       );
       if (g)
-        push(g.image, { ...l, size: g.size, position: l.position || g.pos, repeat: l.repeat || 'repeat' }, l.blend);
+        push(
+          g.image,
+          { ...l, size: g.size, position: l.position || g.pos, repeat: l.repeat || 'repeat' },
+          l.blend,
+          g.double ? 2 : 1,
+        );
     } else if (l.raw) {
       push(l.raw, l, l.blend);
     } else if (l.image && assets?.[l.image]) {

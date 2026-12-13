@@ -6,6 +6,7 @@ import { $ } from './util.js';
 import { icon } from './icons.js';
 import { store } from './storage.js';
 import { THEME_SCHEMA_VERSION, ALLOWED_TOKENS, validatePack, validateTheme } from './theme-schema.js';
+import { inspectPackCapabilities } from './capabilities.js';
 import { parseHex, rgbToHex } from './lib/color.js';
 import { clamp } from './lib/guards.js';
 import { evalHex } from './pack-v3.js';
@@ -563,8 +564,19 @@ export const themes = {
       deletePackAssets(pack.id);
     }
     const warnings = r.warnings || [];
-    if (opts.stripCustomCss) delete pack.customCss;
-    if (opts.trustCustomCss && pack.customCss) setCustomCssConsent(pack, true);
+    if (opts.stripCustomCss) {
+      delete pack.customCss;
+      if (pack.schemes) {
+        pack.schemes = { ...pack.schemes };
+        for (const sc of ['dark', 'light']) {
+          if (pack.schemes[sc]?.customCss) {
+            pack.schemes[sc] = { ...pack.schemes[sc] };
+            delete pack.schemes[sc].customCss;
+          }
+        }
+      }
+    }
+    if (opts.trustCustomCss && inspectPackCapabilities(pack).elevated.length) setCustomCssConsent(pack, true);
 
     const list = readCustom().filter(t => t.id !== pack.id);
     list.push(pack);

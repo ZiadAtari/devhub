@@ -17,6 +17,20 @@ DevHub.register({
   kit: 'work',
   desc: 'Branch names and commit messages from a ticket, and a commit message linter',
   keywords: 'git branch commit message conventional commits lint checkout semantic changelog',
+  palette() {
+    const a = DevHub.tasks && DevHub.tasks.active && DevHub.tasks.active();
+    return a
+      ? [
+          {
+            section: 'Working on ' + a.id,
+            label: `Branch name and commit message for ${a.id}`,
+            icon: 'diff',
+            kw: 'git branch commit message checkout',
+            run: () => DevHub.go('git', a.id),
+          },
+        ]
+      : [];
+  },
   render(el, ctx) {
     const T = DevHub.tasks;
     const open = T
@@ -144,19 +158,4 @@ DevHub.register({
       lin.focus();
     }
   },
-});
-
-DevHub.paletteSources.push(() => {
-  const a = DevHub.tasks && DevHub.tasks.active && DevHub.tasks.active();
-  return a
-    ? [
-        {
-          section: 'Working on ' + a.id,
-          label: `Branch name and commit message for ${a.id}`,
-          icon: 'diff',
-          kw: 'git branch commit message checkout',
-          run: () => DevHub.go('git', a.id),
-        },
-      ]
-    : [];
 });

@@ -482,7 +482,7 @@
     padding: 0 11px;
     border-radius: var(--radius);
     border: 1px solid var(--border2);
-    background: var(--panel);
+    background-color: var(--panel);
     outline: none;
     min-width: 0;
     transition:
@@ -500,8 +500,184 @@
     line-height: 1.5;
   }
   select.input {
-    padding-right: 6px;
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 0 32px 0 13px;
+    line-height: normal;
     cursor: pointer;
+    text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%239aa2b0' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 11px center;
+    background-size: 12px 12px;
+  }
+  [data-theme='light'] select.input {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%234e5563' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  }
+  select.input.sm {
+    padding: 0 28px 0 11px;
+    background-position: right 9px center;
+  }
+  .input-ic {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .input-ic .ic {
+    position: absolute;
+    left: 10px;
+    color: var(--faint);
+    pointer-events: none;
+  }
+  .input-ic .input {
+    padding-left: 31px;
+  }
+  .dh-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 0 1 var(--search-w, 200px);
+    width: var(--search-w, 200px);
+    max-width: 100%;
+    transition:
+      flex-basis 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+      width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .dh-search:focus-within,
+  .dh-search.has-val {
+    flex-basis: var(--search-w-open, 330px);
+    width: var(--search-w-open, 330px);
+  }
+  .dh-search.dh-search-full,
+  .dh-search.dh-search-full:focus-within,
+  .dh-search.dh-search-full.has-val {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+  .dh-search > .ic {
+    position: absolute;
+    left: 11px;
+    color: var(--faint);
+    pointer-events: none;
+    transition: color 0.16s ease;
+  }
+  .dh-search:focus-within > .ic {
+    color: var(--accent);
+  }
+  .dh-search > .input {
+    width: 100%;
+    padding-left: 33px;
+    padding-right: 28px;
+  }
+  .dh-search-clr {
+    position: absolute;
+    right: 6px;
+    width: 20px;
+    height: 20px;
+    border: 0;
+    padding: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--faint);
+    font-size: 15px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 0.14s ease,
+      background-color 0.14s ease,
+      color 0.14s ease;
+  }
+  .dh-search.has-val .dh-search-clr {
+    opacity: 0.72;
+    pointer-events: auto;
+  }
+  .dh-search-clr:hover {
+    opacity: 1;
+    background: var(--hover);
+    color: var(--text);
+  }
+  .dh-sug {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: 100%;
+    max-width: min(500px, calc(100vw - 40px));
+    z-index: 40;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border2);
+    background: var(--panel);
+    box-shadow: var(--shadow);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-6px) scale(0.985);
+    transform-origin: top left;
+    transition:
+      opacity 0.16s ease,
+      transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 0.18s;
+  }
+  .dh-search.sug-open .dh-sug {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+    transition:
+      opacity 0.18s ease 0.09s,
+      transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) 0.09s,
+      visibility 0s linear 0s;
+  }
+  .dh-sug-head {
+    font-size: 10.5px;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--faint);
+    margin-bottom: 6px;
+  }
+  .dh-sug-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .dh-sug-chip {
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    color: var(--text);
+    border-radius: var(--radius-sm);
+    padding: 3px 8px;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition:
+      border-color 0.12s,
+      background-color 0.12s,
+      color 0.12s;
+  }
+  .dh-sug-chip code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .dh-sug-chip span {
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .dh-sug-chip:hover {
+    border-color: var(--accent);
+    background: var(--hover);
+  }
+  .dh-sug-chip.on {
+    border-color: var(--accent);
+    background: var(--accent-weak);
+    color: var(--text);
   }
   .input.sm {
     height: 30px;

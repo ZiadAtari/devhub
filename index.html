@@ -4,8 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!--
-  PRIVACY: the build adds a Content-Security-Policy here that blocks every network
-  request (fetch, XHR, websockets, remote images/fonts/scripts). See vite.config.js.
+  PRIVACY: Vite injects a build-time Content-Security-Policy matching the chosen connection mode
+  ('none' on offline presets, explicit origins on allowlist, or HTTPS/localhost on full with runtime
+  Offline-by-default blocking). See scripts/config.mjs and vite.config.js.
 -->
     <meta name="referrer" content="no-referrer" />
     <title>DevHub</title>

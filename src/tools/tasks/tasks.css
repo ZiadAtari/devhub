@@ -6,23 +6,6 @@
   flex-wrap: wrap;
   margin-bottom: 16px;
 }
-.search {
-  position: relative;
-  flex: 0 1 300px;
-  min-width: 180px;
-}
-.search .ic {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--faint);
-  pointer-events: none;
-}
-.search .input {
-  width: 100%;
-  padding-left: 32px;
-}
 .board {
   display: grid;
   grid-template-columns: repeat(5, minmax(200px, 1fr));

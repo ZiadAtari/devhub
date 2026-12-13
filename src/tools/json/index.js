@@ -4,6 +4,7 @@
 import DevHub from '../../core/hub.js';
 import { parseLossless, sortLossless, stringifyLossless, inexactNumbers } from './lossless.js';
 import { query, formatPath, toValue } from './query.js';
+import { attachSearchSuggestions } from '../../lib/search-bar.js';
 import './json.css';
 
 const { $, $$, esc, icon, copy, hlJSON } = DevHub;
@@ -293,7 +294,7 @@ DevHub.register({
         <div class="seg" id="j-view"><button data-v="text">Text</button><button data-v="tree">Tree</button></div>
         <span id="j-tree-tools" class="row" hidden><button class="btn sm" data-act="expand">Expand all</button><button class="btn sm" data-act="collapse">Collapse all</button></span>
         <div class="spacer"></div><button class="btn" data-copy="#j-ed">${icon('copy')} Copy</button><button class="btn ghost" data-act="clear">Clear</button></div>
-      <div class="j-q"><span class="j-q-ic">${icon('search', 14)}</span><input class="input mono" id="j-q" spellcheck="false" autocomplete="off" placeholder="Filter: $.items[*].name, .items[].name, $..id, $.users[?(@.age > 30)], $.items | length">
+      <div class="dh-search dh-search-full j-q"><span class="j-q-ic">${icon('search', 14)}</span><input class="input mono" id="j-q" spellcheck="false" autocomplete="off" placeholder="Filter JSON…">
         <span class="j-q-info faint" id="j-q-info"></span></div>
       <div class="j-main">
         <div class="j-text" id="j-text"><pre class="j-gut" id="j-gut" aria-hidden="true"></pre><textarea class="input mono json-ed" id="j-ed" wrap="off" spellcheck="false" placeholder='Paste JSON here, e.g. {"hello": "world"}'></textarea></div>
@@ -305,6 +306,18 @@ DevHub.register({
     const ed = $('#j-ed', el),
       gut = $('#j-gut', el),
       qIn = $('#j-q', el);
+    attachSearchSuggestions(qIn, {
+      title: 'Query examples',
+      mode: 'replace',
+      hideWhenTyping: true,
+      items: [
+        { token: '$.items[*].name', desc: 'map field' },
+        { token: '$..id', desc: 'nested ids' },
+        { token: '$.users[?(@.age > 30)]', desc: 'filter' },
+        { token: '$.items | length', desc: 'count' },
+        { token: '$.items | keys', desc: 'keys' },
+      ],
+    });
     const ind = () => (indent === 'tab' ? '\t' : +indent);
     const lines = t => {
       let n = 1,

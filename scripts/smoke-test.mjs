@@ -654,6 +654,7 @@ await page.click('#cu-sel-show');
   : fail('select all + show did not restore tool');
 await page.fill('#cu-tl-q', '');
 const [pfDl] = await Promise.all([page.waitForEvent('download'), page.click('#cu-pf-exp')]);
+await page.click('#cu-adv-build > summary');
 const [cfgDl] = await Promise.all([page.waitForEvent('download'), page.click('#cu-cfg-exp')]);
 pfDl && cfgDl ? ok('exports profile and devhub.config.json') : fail('customize exports missing');
 await page.keyboard.press('Escape');

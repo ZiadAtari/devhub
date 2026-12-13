@@ -3,6 +3,7 @@
    grouped by "shape", multi-line stack traces kept together, HTTP access logs.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { initSearchBox } from '../../lib/search-bar.js';
 import './logs.css';
 
 const { $, esc, icon, store } = DevHub;
@@ -272,7 +273,7 @@ DevHub.register({
             : ''
         }
         ${http.length ? httpPanel(http) : ''}
-        <div class="row lg-filter"><div class="input-ic">${icon('search', 14)}<input class="input sm" id="lg-q" placeholder="Filter lines…" value="${esc(st.q)}"></div><label class="check" style="font-size:13px"><input type="checkbox" id="lg-re" ${st.re ? 'checked' : ''}> Regex</label>
+        <div class="row lg-filter"><div class="dh-search" style="--search-w:210px;--search-w-open:310px">${icon('search', 14)}<input class="input sm" id="lg-q" placeholder="Filter lines…" value="${esc(st.q)}"></div><label class="check" style="font-size:13px"><input type="checkbox" id="lg-re" ${st.re ? 'checked' : ''}> Regex</label>
           ${st.lv.size || st.q ? `<button class="btn sm ghost" id="lg-reset">Reset filters</button>` : ''}<div class="spacer"></div><span class="faint" style="font-size:12.5px">${shown.length} shown${shown.length > 1500 ? ' (first 1500)' : ''}</span><button class="btn sm" id="lg-copy">${icon('copy', 13)} Copy shown</button></div>
         <div class="lg-lines">${shown
           .slice(0, 1500)
@@ -282,6 +283,7 @@ DevHub.register({
           )
           .join('')}</div>`;
       const qi = $('#lg-q', out);
+      initSearchBox(qi);
       qi.oninput = DevHub.debounce(() => {
         st.q = qi.value;
         draw();

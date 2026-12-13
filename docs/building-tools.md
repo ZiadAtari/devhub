@@ -1,0 +1,337 @@
+# Building Tools for DevHub
+
+DevHub supports **three levels of tool authoring**, letting you choose between zero-build portable JSON tools that work directly inside a single-file `DevHub.html` and full-DOM ESM modules compiled into custom or upstream builds.
+
+```mermaid
+flowchart TD
+  Q1{"Need full DOM, third-party npm libs,\nor custom Home Widgets?"}
+  Q1 -- "No (forms, runbooks, pipelines,\nsandboxed JS, 2D/WebGL graphics)" --> ZC["Option A: Zero-CLI Custom Tool\n(Tool Pack v1 JSON)\nStored in DevHub.data & synced"]
+  Q1 -- "Yes" --> Q2{"Private local tool or\nupstream contribution?"}
+  Q2 -- "Private / Team" --> BT["Option B: Build-Time Custom Tool\n(custom-tools/<id>/index.js)\nBundled via customTools[]"]
+  Q2 -- "Open-Source Built-in" --> BI["Option C: Built-in Tool\n(src/tools/<id>/index.js)\nRegistered in src/kits/catalog.js"]
+```
+
+---
+
+## Part 1 — Zero-CLI Custom Tools (Tool Pack v1 Schema)
+
+Source files: [`src/core/tool-schema.js`](../src/core/tool-schema.js), [`src/core/custom-tools.js`](../src/core/custom-tools.js), [`src/core/tool-builder-ui.js`](../src/core/tool-builder-ui.js), [`src/core/tool-worker.js`](../src/core/tool-worker.js).
+
+Zero-CLI custom tools live inside `DevHub.data['custom-tools']` (`{ items: [...] }`), participate automatically in 3-way sync and backups, and can be created, live-previewed, exported, and imported via **Customize → Tools → New tool** / **Import tool** (or `Ctrl/Cmd+K → Create custom tool`). Setting `runtimeCustomTools: false` in a build config (e.g. `minimal`) tree-shakes this runtime out.
+
+### 1.1 Envelope & Common Tool Schema
+
+`validateToolPack(raw)` accepts three JSON shapes:
+
+1. **Single tool export (`kind: 'devhub-tool'` or bare tool object):** Must include `schemaVersion: 1`, `id`, `name`, `mode`, etc.
+2. **Pack export (`kind: 'devhub-tool-pack'` or `{ schemaVersion: 1, tools: [...] }`):** `1–50` tools with unique IDs.
+3. **Built-in reference (`{ schemaVersion: 1, kind: 'devhub-builtin-tool', id, name }`):** Used by `Import tool` to re-enable a previously deleted built-in tool.
+
+**Common Tool Fields:**
+
+| Field           | Required | Rules & Limits                                                                                                                                                                                                                                                                                                          |
+| --------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion` | Yes      | Must be `1`.                                                                                                                                                                                                                                                                                                            |
+| `id`            | Yes      | `/^[a-z][a-z0-9-]{1,39}$/` (2–40 chars). Cannot equal `'home'` or a built-in ID. On import conflicts, suffixes `<id>-custom`, `<id>-custom-2`, etc.                                                                                                                                                                     |
+| `name`          | Yes      | String, 1–60 chars.                                                                                                                                                                                                                                                                                                     |
+| `mode`          | Yes      | `'template'` \| `'reference'` \| `'pipeline'` \| `'script'`.                                                                                                                                                                                                                                                            |
+| `group`         | No       | Sidebar group heading, max 40 chars (default `'Custom'`).                                                                                                                                                                                                                                                               |
+| `icon`          | No       | Built-in icon name (85 keys, unknown falls back to `'bolt'`) **or** sanitized inline SVG fragment starting with `<` (`<= 4096` chars; allows only `<path>`, `<circle>`, `<rect>`, `<line>`, `<polyline>`, `<polygon>`, `<ellipse>`; rejects comments, `on*`, `javascript:`, `data:`, `style=`, `href=`, `xlink:href=`). |
+| `desc`          | No       | Short description, max 200 chars.                                                                                                                                                                                                                                                                                       |
+| `keywords`      | No       | Extra search terms for `Ctrl/Cmd+K` and Home Tool Index, max 200 chars.                                                                                                                                                                                                                                                 |
+| `detect`        | No       | Paste-detection rule: `{ pattern (<=300 regex), flags (/^[imsu]*$/), what (<=60), label (<=80), priority (1..100, default 45) }`. Matches inputs `<= 20,000` chars at runtime.                                                                                                                                          |
+| `updated`       | No       | Finite epoch ms (auto-set on create/save for 3-way merge conflict resolution).                                                                                                                                                                                                                                          |
+
+---
+
+### 1.2 Mode: `'template'` (Forms + Filter Interpolation)
+
+Generates a live interactive form whose fields populate one or more live-updating output tabs (plus handoff buttons to other installed tools).
+
+- **`fields`** (optional, max 30): Array of `{ key, label?, type?, default?, placeholder?, options?, min?, max?, step? }`:
+  - `key`: `/^[a-zA-Z_][a-zA-Z0-9_-]{0,39}$/`, unique within tool.
+  - All 7 `FIELD_TYPES`:
+    - `'text'` (default): single-line text input (`default <= 4000` chars).
+    - `'textarea'`: multi-line input. Note: if launched via `DevHub.send()` or paste detection, `ctx.input` is injected automatically into the **first `text` or `textarea` field**.
+    - `'select'`: requires non-empty `options: string[]` (max 100); defaults to `options[0]` if `default` is missing.
+    - `'checkbox'`: boolean (`Boolean(default)`).
+    - `'number'`: numeric input with optional finite `min`, `max`, `step` (`> 0`).
+    - `'range'`: slider with `min` (default `0`), `max` (default `100`, must be `> min`), `step`.
+    - `'color'`: `#rrggbb` color picker (defaults to `'#000000'`).
+- **`outputs`**: `1–10` output definitions `{ label (<=40), template (string) }` (or top-level shorthand `template: string`).
+- **Template Syntax:** `{{ key }}`, `{{ key=fallback }}`, or `{{ key=fallback | filter1 | filter2 }}`. Fallback is used whenever `values[key]` is `undefined`, `null`, or `''`.
+- **All 9 Built-in `TEMPLATE_FILTERS`** (case-insensitive; chained left-to-right):
+  `trim` · `lower` · `upper` · `kebab` · `camel` · `snake` · `url` (`encodeURIComponent`) · `base64` (UTF-8 safe Base64) · `json` (`JSON.stringify(String(v))`)
+
+**Example (`template`):**
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "branch-helper",
+  "name": "Branch Helper",
+  "group": "Custom",
+  "icon": "git-branch",
+  "mode": "template",
+  "fields": [
+    { "key": "type", "label": "Prefix", "type": "select", "options": ["feat", "fix", "chore"], "default": "feat" },
+    { "key": "ticket", "label": "Ticket", "type": "text", "placeholder": "ENG-42" },
+    { "key": "title", "label": "Title", "type": "text", "placeholder": "Refresh OAuth tokens" }
+  ],
+  "outputs": [
+    {
+      "label": "Git Checkout",
+      "template": "git checkout -b {{type}}/{{ticket=work | lower}}-{{title=change | trim | kebab}}"
+    }
+  ]
+}
+```
+
+---
+
+### 1.3 Mode: `'reference'` (Searchable Cheat Sheet / Runbook)
+
+Renders a categorized, searchable command lookup table with live `<placeholder>` fill-ins (`src/lib/cheats-ui.js`) and automatic `Ctrl/Cmd+K` indexing (for queries `>= 3` characters).
+
+- **`sections`** (non-empty array): `{ id?, name (1..50), rows }`
+- **`rows`** (non-empty array per section): `{ title (1..120), command (or value, 1..2000), note? (<=240, supports backtick inline code) }`
+- **Fill-in tokens:** Wrap variables in `<name>` matching `/<([a-z][\w -]*)>/gi` (up to **8** unique tokens from currently visible rows appear as fill-in inputs above the sheet; click any command card to copy its filled value).
+
+---
+
+### 1.4 Mode: `'pipeline'` (Chained Text Transforms)
+
+Runs pure sequential text operations over pasted input (`sampleInput <= 50,000` chars) with live toggle pills for every step.
+
+- **`steps` (`1–30`):** `{ op, enabled?: true, ...params }`
+
+| Category              | Operation (`op`)                                                                           | Parameters & Exact Behavior                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Whitespace & Case** | `trim`, `lower`, `upper`, `title`, `kebab`, `camel`, `snake`                               | Standard transforms (`title` capitalizes each word's leading `[a-z]`).                                                                |
+| **Line Ordering**     | `sort`, `sort-desc`, `dedupe`, `reverse-lines`, `strip-blank`, `number-lines`              | Split on `/\r?\n/`. `dedupe` keeps first occurrence; `number-lines` prefixes `1. `, `2. `, …                                          |
+| **Per-Line Affix**    | `prefix-suffix`                                                                            | `prefix` (`''`), `suffix` (`''`) prepended/appended to each line.                                                                     |
+| **Search & Filter**   | `replace`                                                                                  | `find`, `replace`, `regex` (`false`), `flags` (`'g'` default; `'g'` forced in regex mode).                                            |
+|                       | `filter-lines`                                                                             | `pattern`, `invert` (`false`), `regex` (`false`), `flags` (`/^[imsu]*$/`; `'g'` stripped automatically so `re.test` stays stateless). |
+|                       | `extract`                                                                                  | `pattern`, `flags` (`'g'` forced), `join` (`'\n'`). Emits capture group `1` if defined else full match (max 10,000 matches).          |
+| **Encoding & Data**   | `base64-encode`, `base64-decode`, `url-encode`, `url-decode`, `json-pretty`, `json-minify` | UTF-8 safe Base64 (`base64-decode` also normalizes URL-safe `-_`); 2-space pretty vs compact JSON.                                    |
+|                       | `split-join`                                                                               | `sep` (`','`; empty string `''` splits into Unicode code points `[...text]`), `join` (`'\n'`).                                        |
+
+---
+
+### 1.5 Mode: `'script'` (Sandboxed Web Worker + Live Canvas API)
+
+Executes JavaScript inside an ephemeral `blob:` Web Worker (`sandbox.js` + `tool-worker.js`) with **no DOM, storage, or network access**, protected by SHA-256 local trust consent on import/sync (`capabilities.js`).
+
+```mermaid
+sequenceDiagram
+  participant UI as "custom-tools.js"
+  participant Trust as "capabilities.js"
+  participant SB as "sandbox.js (blob: Worker)"
+  participant W as "tool-worker.js"
+
+  UI->>Trust: trustStore.isTrusted('tool', spec)
+  alt Untrusted on import or code changed
+    UI->>Trust: openCapabilityReview() (SHA-256 preview modal)
+    Trust-->>UI: User grants digest-pinned trust
+  end
+  UI->>SB: run({ code, input, params, meta })
+  SB->>W: Spawn blob: Worker (stub fetch/XHR/WS/ES/importScripts/navigator)
+  alt Sync / One-Shot Return
+    W-->>UI: { type: 'ok', result } (<= 2000ms) -> render text / JSON / kv / table / findings / ImageBitmap
+  else Live Canvas Mode ({ live: { ... } })
+    W-->>UI: { type: 'live', live } (Worker stays alive via keepAlive)
+    UI->>UI: canvas.transferControlToOffscreen() + load IDB kept Blob + read ThemeSnapshot
+    UI->>W: { type: 'attach', canvas, info } [transfer: OffscreenCanvas]
+    W-->>UI: { type: 'attached' } after setup(ctx, info) (<= 2000ms)
+    loop Every rAF matching target fps
+      UI->>W: { type: 'frame', info } [transfer: ImageBitmaps]
+      W-->>UI: { type: 'frame-done', hud, stop, cursor, download, copy, keep } (<= 1000ms)
+    end
+  end
+```
+
+#### Limits & Security Contract
+
+- **Max script code:** `262,144` chars (**256 KB**) | **Max runtime input:** `2,000,000` chars | **Max `params`:** 20 fields.
+- **Blocked worker globals:** `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `navigator` throw immediately inside the worker.
+- **Timeouts:** `2,000 ms` for one-shot scripts and live `setup()`; `1,000 ms` per live `frame()`.
+- **Max Canvas Size:** `2048 × 2048 px`; **Max File/Blob Transfers:** `32 MB` for image paste/drop, `download`, `copy`, and `keep`.
+- **Execution wrapper:** Your code executes inside `function(input, params, helpers) { ... }`. Returning a `Promise` is supported (`await`-ed by the runner); do not use bare top-level `await` outside an `async` function.
+
+#### `helpers` API & Return Shapes
+
+| Helper                                          | Signature & Behavior                                                              |
+| ----------------------------------------------- | --------------------------------------------------------------------------------- |
+| `helpers.lines(s)`                              | Split string into lines (`/\r?\n/`).                                              |
+| `helpers.parseJson(s)`                          | Strict `JSON.parse`.                                                              |
+| `helpers.prettyJson(v)`                         | `JSON.stringify(v, null, 2)`.                                                     |
+| `helpers.urlEncode(s)` / `helpers.urlDecode(s)` | Safe URI component helpers.                                                       |
+| `helpers.b64Encode(s)` / `helpers.b64Decode(s)` | UTF-8 safe Base64 helpers.                                                        |
+| `helpers.canvas(w = 320, h = 200)`              | Creates an `OffscreenCanvas` (dimensions clamped `1..2048`) for one-shot drawing. |
+
+**One-Shot Return Shapes:**
+
+- `string | number | boolean | null | undefined` → Monospace text `<pre>`
+- `{ error: string }` → Error banner
+- `{ output, lang? }` → Highlighted JSON if `lang === 'json'`, else plain `<pre>`
+- `{ kv: [[key, value], ...] }` → Two-column key-value grid
+- `{ table: { cols: string[], rows: any[][] } }` → HTML table (copies as TSV)
+- `{ findings: [{ level: 'err'|'warn'|'ok'|'info', msg }] }` → Diagnostic severity list
+- `OffscreenCanvas` or `{ canvas: OffscreenCanvas, caption?, pixelated? }` → Transfers an `ImageBitmap` to display crisp generated graphics
+- Any other object / array → Formatted, syntax-highlighted JSON
+
+#### Live Canvas API (`{ live: { ... } }`)
+
+Return `{ live: config }` to stream interactive `requestAnimationFrame` loops onto an `OffscreenCanvas`:
+
+| Property                       | Default / Bounds                       | Notes                                                                                      |
+| ------------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `width`, `height`              | `480 × 300` (`16..2048`)               | Backing pixel resolution of the canvas.                                                    |
+| `fps`                          | `60` (`1..60`)                         | Target frame rate; live UI adds Pause/Resume, Fullscreen, and FPS meter.                   |
+| `context`                      | `'2d'` (`'2d' \| 'webgl' \| 'webgl2'`) | Passed as `ctx` into `setup(ctx, info)` and `frame(ctx, info)`.                            |
+| `pixelated`, `wide`, `caption` | `false`, `false`, `''`                 | `wide: true` stacks editor & live view full-width; `caption` max 300 chars.                |
+| `setup(ctx, info)`             | Optional (async allowed)               | Called once after attach (`info = { width, height, params, input, kept, theme, fonts? }`). |
+| `frame(ctx, info)`             | Required (async allowed)               | Called every active animation frame (`info` below).                                        |
+
+**`info` passed to every `frame(ctx, info)` call:**
+
+- **Timing & Geometry:** `t` (elapsed active seconds), `dt` (seconds since last frame, clamped `<= 0.25`), `frame` (0-based integer), `width`, `height`.
+- **Input State:** `mouse` (`{ x, y, down, buttons, inside, pressure }` mapped inside canvas coordinates), `wheel` (accumulated `deltaY`), `keys` (`string[]` currently held).
+- **Event Queue (`info.events`, max 400/frame):**
+  - Pointer: `{ type: 'down' | 'up', x, y, button, pressure, shift, ctrl, alt }` and `{ type: 'move', x, y, buttons, pressure }` (from `getCoalescedEvents()` when buttons held).
+  - Wheel: `{ type: 'wheel', x, y, deltaY }`.
+  - Keyboard (when canvas focused): `{ type: 'key', key, ctrl?, shift, repeat }` (captures `Arrows`, `Space`, `PageUp`, `PageDown`, `Tab`, and `Ctrl/Cmd + Z/Y/S/C`; `Ctrl+V` triggers image paste).
+  - Pasted or dropped images (`<= 32 MB`): `{ type: 'image', bitmap (ImageBitmap), name, x, y, source: 'paste' | 'drop' }` (transferred directly to the worker—call `ev.bitmap.close()` once drawn).
+- **Live Parameters & Theme:** `params`, `input` (updated live without restarting `setup()`), `theme` (`ThemeSnapshot`: 15 `#rrggbb` colors + `radius`/`radiusSm`/`radiusLg` + `sans`/`mono`/`display` font stacks + `dark` boolean pushed on theme switch), and `fonts` (up to 8 pack WOFF2 faces automatically registered on `self.fonts` inside the worker so `ctx.font` can render pack typography!).
+
+**Return Value from `frame(ctx, info)`:**
+Return a string (sets HUD text, max 300 chars) or `{ hud?, stop?, cursor?, download?, copy?, keep? }`:
+
+- `stop: true` — Ends the loop cleanly (`finished`).
+- `cursor` — One of 19 allowlisted CSS cursors (`default`, `auto`, `pointer`, `crosshair`, `grab`, `grabbing`, `move`, `text`, `none`, resize cursors, etc.).
+- `download` — `{ name?, blob? | canvas?, type?: 'image/png' | 'image/jpeg' | 'image/webp' }` triggers OS-safe file download.
+- `copy` — `Blob | OffscreenCanvas | { blob } | { canvas }` writes PNG image to system clipboard.
+- `keep` — `Blob | OffscreenCanvas | null`: saves (or clears with `null`) one local-only persisted image per tool in scoped IndexedDB (`tool/<id>/keep`), returned next run as `info.kept` in `setup()`.
+
+**Keyboard Shortcut inside Script Mode:** Press `Ctrl/Cmd+Enter` anywhere inside the script tool to re-run immediately.
+
+---
+
+## Part 2 — Build-Time & Built-In Tools (Platform API v1)
+
+Source files: [`src/core/hub.js`](../src/core/hub.js), [`scripts/new-tool.mjs`](../scripts/new-tool.mjs), [`templates/tool/index.js`](../templates/tool/index.js), [`src/kits/catalog.js`](../src/kits/catalog.js).
+
+### 2.1 Scaffolding & Build-Time Custom Tools
+
+```sh
+# Private, gitignored custom tool (never conflicts with upstream pulls):
+npm run new-tool -- my-tool "My tool" --custom
+# Register in devhub.config.json ("customTools": ["./custom-tools/my-tool/index.js"]) or pass via CLI:
+npm run devhub -- build --custom-tools ./custom-tools/my-tool/index.js
+
+# Built-in contributor tool (creates src/tools/<id>/index.js and registers in catalog.js):
+npm run new-tool -- my-tool "My tool" --kit transform --register
+npm run devhub -- icons   # list all 85 built-in icon keys
+npm run dev
+```
+
+### 2.2 `DevHub.register(tool, opts)` Contract
+
+```js
+import DevHub from '../../core/hub.js';
+import './my-tool.css'; // Auto-wrapped in @layer tool by Vite!
+
+const { $, esc, icon, store, data, toast } = DevHub;
+
+DevHub.register({
+  id: 'my-tool',
+  kit: 'transform',
+  order: 900, // Built-ins use 0–99; ties break alphabetically
+  name: 'My tool',
+  group: 'Transform',
+  icon: 'bolt', // Built-in icon key or inline '<svg...>' / custom key via icons
+  // icons: { customBadge: '<path .../>' },
+  desc: 'One-line description',
+  keywords: 'extra search terms',
+
+  detect: {
+    // Optional priority paste classifier
+    priority: 50, // Lower runs first (default 50)
+    test: ({ raw, one, lines, json, hasMatch }) =>
+      one && raw.startsWith('demo:') && { what: 'a demo payload', label: 'Open in My tool' },
+  },
+
+  homeWidget: {
+    // Optional (or `homeWidgets: [...]`)
+    order: 40,
+    defaultSpan: 'third', // 'full' | 'wide' | 'mid' | 'third' | 'narrow'
+    title: 'My Widget',
+    onArg(arg) {
+      /* called if #/home/<arg> changes */
+    },
+    render(slot, { arg, go, esc, icon }) {
+      slot.innerHTML = `<div class="hm-slot-head">...</div>`;
+      return () => {
+        /* optional Home unmount cleanup */
+      };
+    },
+  },
+
+  palette(q) {
+    // Optional Ctrl+K items (hidden automatically if tool is hidden)
+    return [{ section: 'Actions', label: 'Run demo', icon: 'bolt', run: () => DevHub.go('my-tool') }];
+  },
+
+  onArg(arg) {
+    /* Optional in-place update when hash stays on #/my-tool/<arg> */
+  },
+
+  render(el, ctx) {
+    // ctx = { arg, input, actions, onKey }
+    // Always scope queries to `el` (`$('#my-id', el)`) so split-pane mode works cleanly!
+    el.innerHTML = `<div class="panel">...</div>`;
+    if (ctx.input != null) {
+      /* prefill from DevHub.send('my-tool', text) */
+    }
+    ctx.onKey(e => {
+      /* called for unmodified keys when no modal/input focused (no-op in split pane) */
+    });
+    return () => {
+      /* optional cleanup on tool exit / split close */
+    };
+  },
+});
+```
+
+### 2.3 Key Platform API (`window.DevHub`) & Conventions
+
+- **Navigation & Cross-Tool Handoff:**
+  - `DevHub.has(id)` — check if a tool is included in the current custom build before linking or showing cross-tool buttons.
+  - `DevHub.go(id, arg?)` — navigate to `#/<id>` (with optional encoded arg).
+  - `DevHub.send(id, text)` — safely sends `text` as one-shot `ctx.input` to tool `id` (shows an error toast and returns `false` if omitted from a build).
+  - `DevHub.current()`, `DevHub.reload()`, `DevHub.clearArg()`, `DevHub.detect(text)`.
+- **Data & Merge Conventions:**
+  - Save workspace data with `DevHub.data.set('my-tool', { items: [{ id, updated: Date.now(), ... }] })` so `mergeDocs()` reconciles edits across devices automatically item by item. Subscribe to external updates via `const off = DevHub.data.on('my-tool', ({ external }) => ...)` and return `off` as your `render()` cleanup.
+  - Save non-synced UI preferences with `DevHub.store.get/set`. Never store sensitive tool inputs (keys, passwords, pasted secrets).
+- **Split-Pane Safety:**
+  - Always pass `el` (`$('#id', el)`, `$$('.sel', el)`) rather than global `document.querySelector`.
+  - Avoid `data-copy="#my-id"` where possible or pair with unique scoped IDs; `ui.js` looks up `data-copy` selectors against `document`.
+  - Use `ctx.actions` (`#tb-actions` in primary, `#wb-split-actions` in split) for header action buttons.
+- **UI Primitives & Helpers exposed on `DevHub`:** `toast`, `copy`, `download`, `pickFile`, `modal`, `icon`, `$`, `$$`, `esc`, `debounce`, `isMac`, `utf8enc`, `toHex`, `fromHex`, `bytesToB64`, `b64ToBytes`, `b64url`, `bytesToText`, `randInt`, `hlJSON`, `relTime`, `pad2`, `todayStr`, `fmtDate`, `isTyping`.
+
+### 2.4 Shared Tree-Shakeable Libraries (`src/lib/`)
+
+Import only what your tool needs so unused libraries tree-shake cleanly out of lean custom builds:
+
+| Library                                                         | Key Exports & Role                                                                                                                                                                                                                                                     |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`src/lib/search-bar.js`](../src/lib/search-bar.js)             | `initSearchBox`, `attachSearchSuggestions` — expanding `.dh-search` bar with clear button and staggered chip tray (`append` & `replace` modes).                                                                                                                        |
+| [`src/lib/cheats-ui.js`](../src/lib/cheats-ui.js)               | `renderCheatSheet`, `cheatPaletteSource` — searchable cheat-sheet UI + `<placeholder>` form + `Ctrl+K` integration.                                                                                                                                                    |
+| [`src/lib/findings.js`](../src/lib/findings.js)                 | `md`, `summary`, `renderFindings` — diagnostic severity counters and cards (`err`, `warn`, `info`, `ok`).                                                                                                                                                              |
+| [`src/lib/diff.js`](../src/lib/diff.js)                         | `diffArrays` — Myers O(ND) diff with common prefix/suffix trimming and fallback cap.                                                                                                                                                                                   |
+| [`src/lib/editor.js`](../src/lib/editor.js)                     | `createEditor`, `wireMarkup` — WYSIWYG Slack/Jira/Markdown rich editor with `#ticket`, `@mention`, `:emoji` completion.                                                                                                                                                |
+| [`src/lib/markup.js`](../src/lib/markup.js)                     | `render`, `renderInline`, `toSlack`, `toJira`, `toMarkdown`, `toPlain`, `refsIn`, `mentionsIn`, `taskCount`, `toggleTask`, `htmlToMarkup`, `domToMarkup` — safe-by-construction markup parser & exporters.                                                             |
+| [`src/lib/formats.js`](../src/lib/formats.js)                   | `BigNum`, `parseJSON`, `flatten`, `parseCSV`/`writeCSV`, `parseXML`/`writeXML`, `parseEnv`/`writeEnv`, `parseQuery`/`writeQuery`, `parseLoose`, `writeMarkdown`, `writeSQL`, `FORMATS`, `guess` — multi-format parser/writer preserving big integers & exact decimals. |
+| [`src/lib/jsonc.js`](../src/lib/jsonc.js)                       | `stripJsonc`, `parseJsonc`, `errorPos`, `duplicateKeys` — comment/trailing-comma JSONC parser & diagnostics.                                                                                                                                                           |
+| [`src/lib/semver.js`](../src/lib/semver.js)                     | `parse`, `valid`, `compare`, `sort`, `parseRange`, `satisfies`, `maxSatisfying`, `minVersion`, `describe`, `inc` — `node-semver`-compatible engine.                                                                                                                    |
+| [`src/lib/node-cheats-data.js`](../src/lib/node-cheats-data.js) | `NODE_SHEETS` — shared Node.js / npm / semver cheat-sheet data.                                                                                                                                                                                                        |

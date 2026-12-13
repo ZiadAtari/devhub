@@ -4,6 +4,7 @@
    the code (regular expressions), so dynamic routes may be missed.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { initSearchBox } from '../../lib/search-bar.js';
 import '../../lib/findings.css';
 import './routes.css';
 
@@ -356,7 +357,7 @@ DevHub.register({
       const shown = routes.filter(r =>
         words.every(w => (r.method + ' ' + r.path + ' ' + r.handler).toLowerCase().includes(w)),
       );
-      out.innerHTML = `<div class="panel"><div class="row" style="margin-bottom:12px"><div class="input-ic">${icon('search', 14)}<input class="input sm" id="rt-q" placeholder="Filter" style="width:180px" value="${esc(q)}"></div><label class="faint" style="font-size:12.5px">Base URL</label><input class="input sm mono" id="rt-base" style="width:220px" value="${esc(base)}"><div class="spacer"></div><span class="chip">${routes.length} route${routes.length === 1 ? '' : 's'}</span>${dup.length ? `<span class="chip warn" title="${esc(dup.map(d => d.method + ' ' + d.path).join('\n'))}">${dup.length} defined twice</span>` : ''}<button class="btn sm" id="rt-md">${icon('copy', 13)} Copy as Markdown</button><button class="btn sm" id="rt-all">${icon('copy', 13)} Copy all curl</button></div>
+      out.innerHTML = `<div class="panel"><div class="row" style="margin-bottom:12px"><div class="dh-search" style="--search-w:160px;--search-w-open:260px">${icon('search', 14)}<input class="input sm" id="rt-q" placeholder="Filter routes…" value="${esc(q)}"></div><label class="faint" style="font-size:12.5px">Base URL</label><input class="input sm mono" id="rt-base" style="width:220px" value="${esc(base)}"><div class="spacer"></div><span class="chip">${routes.length} route${routes.length === 1 ? '' : 's'}</span>${dup.length ? `<span class="chip warn" title="${esc(dup.map(d => d.method + ' ' + d.path).join('\n'))}">${dup.length} defined twice</span>` : ''}<button class="btn sm" id="rt-md">${icon('copy', 13)} Copy as Markdown</button><button class="btn sm" id="rt-all">${icon('copy', 13)} Copy all curl</button></div>
         ${
           routes.length
             ? `<table class="tbl rt-tbl"><thead><tr><th>Method</th><th>Path</th><th>Handler</th><th>curl</th><th></th></tr></thead><tbody>${shown
@@ -370,6 +371,7 @@ DevHub.register({
         }
         ${notes.map(n => `<div class="faint" style="font-size:12.5px;margin-top:8px">${esc(n)}</div>`).join('')}</div>`;
       const qi = $('#rt-q', out);
+      initSearchBox(qi);
       qi.oninput = () => {
         q = qi.value;
         const pos = qi.selectionStart;

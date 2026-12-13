@@ -18,7 +18,7 @@ import {
   lowerPackToDesign,
 } from './design-model.js';
 import { buildFontCss, rescopeRootSelectors, buildScopedCustomCss, paintDesign } from './painter.js';
-import { trustStore } from './capabilities.js';
+import { inspectPackCapabilities, trustStore } from './capabilities.js';
 
 export {
   DEFAULT_MATERIALS,
@@ -50,7 +50,7 @@ export function setSafeStyleMode(on) {
 
 export function isCustomCssConsented(packOrId) {
   if (!packOrId) return false;
-  if (typeof packOrId === 'object' && !packOrId.customCss) return false;
+  if (typeof packOrId === 'object' && !inspectPackCapabilities(packOrId).digest) return false;
   return trustStore.isTrusted('pack', packOrId);
 }
 

@@ -179,7 +179,7 @@ export function compileDesignSections(design, opts = {}) {
     return { map, css: formatTokensCss(map) };
   });
 
-  const materialsKey = JSON.stringify([design.materials, design.typography, design.chrome, design.dynamic]);
+  const materialsKey = JSON.stringify([safeMode, design.materials, design.typography, design.chrome, design.dynamic]);
   const materialsCss = memoSection('materials', materialsKey, () => compileMaterialsCss(design, { safeMode }));
 
   const packKey = safeMode
@@ -190,8 +190,7 @@ export function compileDesignSections(design, opts = {}) {
         design.motion,
         design.palette,
         design.assets,
-        design.effects?.grain,
-        design.effects?.vignette,
+        design.effects,
       ]);
   const packCss = memoSection('pack', packKey, () => buildDesignPackCss(design, { safeMode }));
 

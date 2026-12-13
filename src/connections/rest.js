@@ -94,11 +94,17 @@ export const restAdapter = {
       <button class="btn sm primary" id="rs-save">Save &amp; connect</button>
       ${c.url ? '<button class="btn sm ghost" id="rs-clear">Clear settings</button>' : ''}
     </div>`;
+    const methodSel = $('#rs-method', el);
+    if (methodSel) methodSel.value = c.method === 'POST' ? 'POST' : 'PUT';
     $('#rs-save', el).onclick = async () => {
       const url = $('#rs-url', el).value.trim();
-      if (connection.isOffline() && connection.canToggleOnline()) connection.setOffline(false, false);
+      const wasOffline = connection.isOffline();
+      if (wasOffline && connection.canToggleOnline()) connection.setOffline(false, false);
       const check = connection.isHostAllowed(url);
-      if (!check.ok) return toast(check.reason, 'error');
+      if (!check.ok) {
+        if (wasOffline) connection.setOffline(true, false);
+        return toast(check.reason, 'error');
+      }
       setCfg({
         ...getCfg(),
         url,

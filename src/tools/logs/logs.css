@@ -130,21 +130,6 @@
 .lg-filter {
   margin: 16px 0 8px;
 }
-.input-ic {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-.input-ic .ic {
-  position: absolute;
-  left: 9px;
-  color: var(--faint);
-  pointer-events: none;
-}
-.input-ic .input {
-  padding-left: 30px;
-  width: 280px;
-}
 .lg-lines {
   background: var(--panel);
   border: 1px solid var(--border);

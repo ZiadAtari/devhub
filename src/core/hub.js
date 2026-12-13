@@ -206,7 +206,8 @@ const Hub = {
     if (changed && booted) {
       this.tools.sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000) || a.name.localeCompare(b.name));
       refreshNav();
-      if (current === 'home') Hub.reload();
+      if (current && !this.byId[current]) openTool('home');
+      else if (current === 'home') Hub.reload();
     }
   },
   go,
@@ -378,7 +379,7 @@ Hub.current = () => current;
 // Re-render the open tool (used when data changes underneath it, e.g. a newer data file was loaded).
 Hub.detect = t => detect(t);
 Hub.reload = () => {
-  if (current && !modalStack.length) openTool(current);
+  if (current && !modalStack.length) openTool(current, parseHash().arg);
 };
 Hub.clearArg = () => {
   try {
@@ -507,8 +508,14 @@ Hub.importProfile = raw => {
   if (current === 'home') Hub.reload();
 };
 
-Hub.exportBuildConfig = () =>
-  JSON.stringify(
+Hub.exportBuildConfig = () => {
+  const builtinThemes = themes
+    .list()
+    .filter(t => t.builtin)
+    .map(t => t.id);
+  const pref = themes.activePref();
+  const defaultTheme = pref === 'system' || builtinThemes.includes(pref) ? pref : 'system';
+  return JSON.stringify(
     {
       schemaVersion: 1,
       name: brandName(),
@@ -516,11 +523,8 @@ Hub.exportBuildConfig = () =>
       tools: Hub.visibleTools()
         .filter(t => t.id !== 'home' && !t.custom)
         .map(t => t.id),
-      themes: themes
-        .list()
-        .filter(t => t.builtin)
-        .map(t => t.id),
-      defaultTheme: themes.activePref(),
+      themes: builtinThemes,
+      defaultTheme,
       connection: {
         mode: connection.buildMode(),
         adapters: connection.policy().adapters,
@@ -531,6 +535,7 @@ Hub.exportBuildConfig = () =>
     null,
     2,
   );
+};
 
 /* ---- pinned tools + collapsible sidebar groups ---- */
 const pins = () => store.get('pins', []).filter(id => Hub.byId[id] && !isHidden(id));
@@ -875,12 +880,14 @@ function showKeys() {
     [mod + ' V', 'Paste anywhere to auto-detect and open the right tool'],
     ['[', 'Collapse or expand sidebar'],
     ['Alt S', 'Toggle split pane'],
+    ['Alt W', 'Close active workbench tab'],
     ['G  H', 'Go home'],
     ['P', 'Pin or unpin current tool'],
     ['?', 'Keyboard shortcuts'],
     ['Esc', 'Close dialog'],
     [mod + ' Enter', 'Run or format in tools'],
     ['N', 'New ticket (Tasks) or snippet (Snippets)'],
+    [mod + ' Shift Alt R', 'Restore safe style mode'],
   ];
   m.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>Keyboard shortcuts</b><div class="spacer"></div><button class="btn ghost sm icon" data-close title="Close" aria-label="Close">${icon('x')}</button></div>
     <div class="kv" style="grid-template-columns:90px 1fr;gap:10px 14px">${rows.map(([k, v]) => `<div><span class="kbd">${esc(k)}</span></div><div>${esc(v)}</div>`).join('')}</div></div>`;

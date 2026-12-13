@@ -478,7 +478,7 @@ export function startLiquidGlass(cfg, parts, opts = {}) {
     gen: 1,
     scanQueued: false,
     mq,
-    onMq: () => startLiquidGlass(cfg, parts, { safeMode: opts.safeMode }),
+    onMq: () => startLiquidGlass(state ? state.cfg : cfg, state ? state.allParts : parts, { safeMode: opts.safeMode }),
   };
   state = st;
   mq?.addEventListener?.('change', st.onMq);

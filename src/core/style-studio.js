@@ -136,7 +136,7 @@ export function validateDesignDraft(text) {
   };
   for (const k of DESIGN_BLOCKS) if (obj[k] !== undefined) probe[k] = obj[k];
   const extra = Object.keys(obj).filter(k => !DESIGN_BLOCKS.includes(k));
-  const r = validatePack(probe, { lenient: true });
+  const r = validatePack(probe, { lenient: true, externalAssets: true });
   if (!r.ok) return { ok: false, error: r.error };
   const design = {};
   for (const k of DESIGN_BLOCKS) if (r.pack[k] !== undefined) design[k] = r.pack[k];

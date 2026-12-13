@@ -1,5 +1,6 @@
 /* Shared cheat sheet renderer & palette helper. */
 import DevHub from '../core/hub.js';
+import { attachSearchSuggestions } from './search-bar.js';
 import './cheats.css';
 
 const { $, $$, esc, icon, store } = DevHub;
@@ -19,7 +20,7 @@ export function renderCheatSheet(el, ctx, sheets, prefKey) {
     }
   }
   if (ctx.arg && sheets[ctx.arg]) sheet = ctx.arg;
-  el.innerHTML = `<div class="row" style="margin-bottom:14px"><div class="input-ic">${icon('search', 14)}<input class="input" id="cs-q" style="width:300px" placeholder="Search all sheets: undo, port, logs, cors…"></div>
+  el.innerHTML = `<div class="row" style="margin-bottom:14px"><div class="dh-search" style="--search-w:200px;--search-w-open:320px">${icon('search', 14)}<input class="input" id="cs-q" placeholder="Search sheets…" autocomplete="off" spellcheck="false"></div>
       <div class="seg" id="cs-tabs">${Object.entries(sheets)
         .map(([k, [n]]) => `<button data-v="${k}">${esc(n)}</button>`)
         .join('')}</div></div>
@@ -65,22 +66,30 @@ export function renderCheatSheet(el, ctx, sheets, prefKey) {
         }),
     );
   }
+  const qi = $('#cs-q', el);
+  qi.value = q;
+  const searchCtrl = attachSearchSuggestions(qi, {
+    title: 'Popular topics',
+    mode: 'replace',
+    hideWhenTyping: true,
+    items: ['undo', 'port', 'logs', 'cors', 'rebase', 'docker'],
+  });
   $('#cs-tabs', el).onclick = e => {
     const b = e.target.closest('button');
     if (!b) return;
     sheet = b.dataset.v;
     store.set(prefKey, sheet);
     q = '';
-    $('#cs-q', el).value = '';
+    qi.value = '';
+    searchCtrl?.syncVal();
     draw();
   };
-  $('#cs-q', el).oninput = e => {
+  qi.oninput = e => {
     q = e.target.value;
     draw();
   };
-  $('#cs-q', el).value = q;
   draw();
-  $('#cs-q', el).focus();
+  qi.focus();
 }
 
 export const cheatPaletteSource =

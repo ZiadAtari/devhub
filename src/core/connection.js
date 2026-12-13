@@ -29,7 +29,7 @@ const origEventSource = hasWin && typeof window.EventSource === 'function' ? win
 const OFFLINE_ERR = 'DevHub is in Offline mode. Switch to Online to allow network requests.';
 
 function isLocalUrl(raw) {
-  const u = typeof raw === 'string' ? raw : raw && raw.url ? raw.url : '';
+  const u = typeof raw === 'string' ? raw : raw && (raw.url || raw.href) ? raw.url || raw.href : '';
   const s = String(u).trim().toLowerCase();
   return s.startsWith('blob:') || s.startsWith('data:');
 }
@@ -299,7 +299,7 @@ export const connection = {
       if (announce) toast('Offline mode is on — switch to Online to sync');
       return false;
     }
-    if (a.kind !== 'remote' || a.status() !== 'connected') return false;
+    if (a.kind !== 'remote' || (a.status() !== 'connected' && a.status() !== 'error')) return false;
     try {
       const text = await a.pull();
       const incoming = text ? parseDataFile(text) : null;
@@ -356,7 +356,8 @@ export const connection = {
     clearTimeout(pushTimer);
     pushTimer = null;
     const a = this.activeAdapter();
-    if (!a || a.kind !== 'remote' || a.status() !== 'connected' || this.isOffline()) return false;
+    if (!a || a.kind !== 'remote' || (a.status() !== 'connected' && a.status() !== 'error') || this.isOffline())
+      return false;
     try {
       const payload = data.serialize();
       await a.push(payload);
@@ -372,7 +373,7 @@ export const connection = {
 
   queueRemotePush() {
     const a = this.activeAdapter();
-    if (!a || a.kind !== 'remote' || a.status() !== 'connected' || this.isOffline()) return;
+    if (!a || a.kind !== 'remote' || (a.status() !== 'connected' && a.status() !== 'error') || this.isOffline()) return;
     clearTimeout(pushTimer);
     pushTimer = setTimeout(() => this.pushNow(true), 800);
   },
@@ -395,7 +396,8 @@ export const connection = {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         const a = this.activeAdapter();
-        if (a && a.kind === 'remote' && a.status() === 'connected' && !this.isOffline()) this.syncNow(true);
+        if (a && a.kind === 'remote' && (a.status() === 'connected' || a.status() === 'error') && !this.isOffline())
+          this.syncNow(true);
       } else if (pushTimer) {
         this.pushNow(true);
       }

@@ -284,7 +284,14 @@ export function createLiveSession(w, isCurrent, stopWorker, frameTimeoutMs = LIV
   };
   return {
     attach: (canvas, info = {}) => request({ type: 'attach', canvas, info }, [canvas], 'attach'),
-    frame: info => request({ type: 'frame', info }, null, 'frame'),
+    frame: info => {
+      const transfer = (info?.events || [])
+        .map(ev => ev && ev.bitmap)
+        .filter(
+          b => b && (typeof ImageBitmap === 'undefined' ? typeof b.close === 'function' : b instanceof ImageBitmap),
+        );
+      return request({ type: 'frame', info }, transfer, 'frame');
+    },
     get busy() {
       return Boolean(pending);
     },

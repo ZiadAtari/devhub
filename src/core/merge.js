@@ -63,7 +63,8 @@ export function mergeTicket(o, t) {
 }
 
 const idNum = (id, prefix) => {
-  const m = new RegExp('^' + prefix + '-(\\d+)$').exec(String(id || ''));
+  const escRe = String(prefix || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = new RegExp('^' + escRe + '-(\\d+)$').exec(String(id || ''));
   return m ? +m[1] : 0;
 };
 
@@ -87,8 +88,9 @@ export function mergeTasks(base, ours, theirs, notes = []) {
   };
 }
 
-// A value shaped like { items: [{ id }] } (Snippets) or a bare array of { id }.
-const isItemList = v => (Array.isArray(v) ? v : v && Array.isArray(v.items) ? v.items : null);
+// A value shaped like { items: [{ id }] } (Snippets) or a bare array of { id } objects.
+const isIdItemArray = arr => Array.isArray(arr) && arr.every(x => x && typeof x === 'object' && x.id != null);
+const isItemList = v => (isIdItemArray(v) ? v : v && isIdItemArray(v.items) ? v.items : null);
 
 /** Merge two data docs ({ savedAt, items }) against the last synced `base`.
     Returns { savedAt, items, merged: keys changed on both sides, notes: things worth telling the user }. */

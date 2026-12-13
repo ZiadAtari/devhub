@@ -251,6 +251,7 @@ function matcher() {
   const box = createSandbox({ source: WORKER_SRC, timeoutMs: RX_LIMIT, reuseUrl: true });
   return {
     cancel: () => box.cancel(),
+    dispose: () => box.dispose(),
     run(job, done) {
       box.run(job, {
         onMessage: done,
@@ -485,7 +486,8 @@ DevHub.register({
       hl.scrollLeft = text.scrollLeft;
     };
     text.addEventListener('scroll', sync);
-    new ResizeObserver(sync).observe(text);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
+    if (ro) ro.observe(text);
     $('#rx-flags', el).onclick = e => {
       const b = e.target.closest('button');
       if (!b) return;
@@ -527,7 +529,8 @@ DevHub.register({
     src.focus();
     return () => {
       document.removeEventListener('click', close);
-      runner.cancel();
+      if (ro) ro.disconnect();
+      runner.dispose();
     };
   },
 });

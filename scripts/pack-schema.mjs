@@ -16,6 +16,7 @@ import {
 import {
   ANIMATIONS,
   BACKGROUND_ZONES,
+  BLENDS,
   COMPONENT_PARTS,
   COMPONENT_STATES,
   KIT_IDS,
@@ -54,7 +55,23 @@ const gradient = {
         at: { type: 'string' },
         shape: enumOf(['circle', 'ellipse']),
         repeating: { type: 'boolean' },
-        stops: { type: 'array', minItems: 2, maxItems: 10, items: { oneOf: [color, { type: 'array' }] } },
+        stops: {
+          type: 'array',
+          minItems: 2,
+          maxItems: 10,
+          items: {
+            oneOf: [
+              color,
+              { type: 'array' },
+              {
+                type: 'object',
+                required: ['color'],
+                properties: { color, pos: { oneOf: [{ type: 'number' }, { type: 'string' }] } },
+                additionalProperties: false,
+              },
+            ],
+          },
+        },
       },
       additionalProperties: false,
     },
@@ -76,7 +93,7 @@ const layer = {
         size: { oneOf: [enumOf(['cover', 'contain', 'auto']), { type: 'number' }] },
         position: { type: 'string' },
         repeat: enumOf(['repeat', 'no-repeat', 'repeat-x', 'repeat-y', 'space', 'round']),
-        blend: { type: 'string' },
+        blend: enumOf(BLENDS),
         attachment: enumOf(['scroll', 'fixed', 'local']),
       },
       additionalProperties: false,
@@ -131,8 +148,11 @@ const props = {
   additionalProperties: false,
 };
 const partKeys = Object.keys(COMPONENT_PARTS);
-const parts = enumOf(partKeys);
+const parts = { oneOf: [enumOf(partKeys), { type: 'string', pattern: '^tool:[a-z][a-z0-9-]{0,31}$' }] };
+const partNamePattern = `^(${partKeys.map(p => p.replace('.', '\\.')).join('|')}|tool:[a-z][a-z0-9-]{0,31})$`;
+const targetList = { oneOf: [parts, { type: 'array', items: parts }] };
 const zones = enumOf(Object.keys(BACKGROUND_ZONES));
+const zoneList = { oneOf: [zones, { type: 'array', items: zones }] };
 const tokens = {
   type: 'object',
   propertyNames: enumOf(ALLOWED_TOKENS),
@@ -216,30 +236,33 @@ const defs = {
     properties: {
       glow: {
         type: 'object',
-        properties: { color, radius: num(0, 48), strength: num(0, 1), targets: { type: 'array', items: parts } },
+        properties: { color, radius: num(0, 48), strength: num(0, 1), targets: targetList },
       },
-      bloom: { type: 'object', properties: { color, radius: num(0, 48), targets: { type: 'array', items: parts } } },
+      bloom: {
+        type: 'object',
+        properties: { color, radius: num(0, 48), strength: num(0, 1), targets: targetList },
+      },
       grain: {
         type: 'object',
         properties: {
           opacity: num(0, 0.4),
           size: num(64, 512),
           frequency: num(0.2, 2),
-          blend: { type: 'string' },
-          zones: { type: 'array', items: zones },
+          blend: enumOf(BLENDS),
+          zones: zoneList,
         },
       },
-      vignette: { type: 'object', properties: { opacity: num(0, 0.9), color, zones: { type: 'array', items: zones } } },
+      vignette: { type: 'object', properties: { opacity: num(0, 0.9), color, zones: zoneList } },
       backdrop: {
         type: 'object',
-        properties: { blur: num(0, 40), saturate: num(0.5, 2), targets: { type: 'array', items: parts } },
+        properties: { blur: num(0, 40), saturate: num(0.5, 2), targets: targetList },
       },
       glass: {
         type: 'object',
         description:
           'Liquid glass: refraction through a generated displacement map (Chromium), frosted glass elsewhere, solid under reduced transparency.',
         properties: {
-          targets: { type: 'array', items: parts },
+          targets: targetList,
           refraction: num(0, 120, 'displacement strength in px'),
           aberration: num(0, 24, 'chromatic aberration spread in px'),
           bevel: num(2, 64, 'rim band that bends light, in px'),
@@ -258,7 +281,7 @@ const defs = {
           parts: {
             type: 'object',
             description: 'Per-part overrides of refraction, aberration, bevel, frost and specular.',
-            propertyNames: parts,
+            propertyNames: { pattern: partNamePattern },
             additionalProperties: {
               type: 'object',
               properties: {
@@ -302,7 +325,7 @@ const defs = {
           {
             type: 'object',
             description: 'Map of part to animation',
-            propertyNames: parts,
+            propertyNames: { pattern: partNamePattern },
             additionalProperties: animationRef,
           },
         ],

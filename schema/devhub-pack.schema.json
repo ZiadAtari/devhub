@@ -1363,6 +1363,29 @@
                                     },
                                     {
                                       "type": "array"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "color"
+                                      ],
+                                      "properties": {
+                                        "color": {
+                                          "type": "string",
+                                          "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                        },
+                                        "pos": {
+                                          "oneOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "string"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
                                     }
                                   ]
                                 }
@@ -1428,7 +1451,18 @@
                         ]
                       },
                       "blend": {
-                        "type": "string"
+                        "enum": [
+                          "normal",
+                          "multiply",
+                          "screen",
+                          "overlay",
+                          "soft-light",
+                          "hard-light",
+                          "color-dodge",
+                          "color-burn",
+                          "difference",
+                          "luminosity"
+                        ]
                       },
                       "attachment": {
                         "enum": [
@@ -1505,6 +1539,29 @@
                                       },
                                       {
                                         "type": "array"
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "color"
+                                        ],
+                                        "properties": {
+                                          "color": {
+                                            "type": "string",
+                                            "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                          },
+                                          "pos": {
+                                            "oneOf": [
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "string"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     ]
                                   }
@@ -1570,7 +1627,18 @@
                           ]
                         },
                         "blend": {
-                          "type": "string"
+                          "enum": [
+                            "normal",
+                            "multiply",
+                            "screen",
+                            "overlay",
+                            "soft-light",
+                            "hard-light",
+                            "color-dodge",
+                            "color-burn",
+                            "difference",
+                            "luminosity"
+                          ]
                         },
                         "attachment": {
                           "enum": [
@@ -1868,6 +1936,29 @@
                                         },
                                         {
                                           "type": "array"
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "color"
+                                          ],
+                                          "properties": {
+                                            "color": {
+                                              "type": "string",
+                                              "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                            },
+                                            "pos": {
+                                              "oneOf": [
+                                                {
+                                                  "type": "number"
+                                                },
+                                                {
+                                                  "type": "string"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
                                         }
                                       ]
                                     }
@@ -1933,7 +2024,18 @@
                             ]
                           },
                           "blend": {
-                            "type": "string"
+                            "enum": [
+                              "normal",
+                              "multiply",
+                              "screen",
+                              "overlay",
+                              "soft-light",
+                              "hard-light",
+                              "color-dodge",
+                              "color-burn",
+                              "difference",
+                              "luminosity"
+                            ]
                           },
                           "attachment": {
                             "enum": [
@@ -2010,6 +2112,29 @@
                                           },
                                           {
                                             "type": "array"
+                                          },
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "color"
+                                            ],
+                                            "properties": {
+                                              "color": {
+                                                "type": "string",
+                                                "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                              },
+                                              "pos": {
+                                                "oneOf": [
+                                                  {
+                                                    "type": "number"
+                                                  },
+                                                  {
+                                                    "type": "string"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            "additionalProperties": false
                                           }
                                         ]
                                       }
@@ -2075,7 +2200,18 @@
                               ]
                             },
                             "blend": {
-                              "type": "string"
+                              "enum": [
+                                "normal",
+                                "multiply",
+                                "screen",
+                                "overlay",
+                                "soft-light",
+                                "hard-light",
+                                "color-dodge",
+                                "color-burn",
+                                "difference",
+                                "luminosity"
+                              ]
                             },
                             "attachment": {
                               "enum": [
@@ -2376,6 +2512,29 @@
                                         },
                                         {
                                           "type": "array"
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "color"
+                                          ],
+                                          "properties": {
+                                            "color": {
+                                              "type": "string",
+                                              "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                            },
+                                            "pos": {
+                                              "oneOf": [
+                                                {
+                                                  "type": "number"
+                                                },
+                                                {
+                                                  "type": "string"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
                                         }
                                       ]
                                     }
@@ -2441,7 +2600,18 @@
                             ]
                           },
                           "blend": {
-                            "type": "string"
+                            "enum": [
+                              "normal",
+                              "multiply",
+                              "screen",
+                              "overlay",
+                              "soft-light",
+                              "hard-light",
+                              "color-dodge",
+                              "color-burn",
+                              "difference",
+                              "luminosity"
+                            ]
                           },
                           "attachment": {
                             "enum": [
@@ -2518,6 +2688,29 @@
                                           },
                                           {
                                             "type": "array"
+                                          },
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "color"
+                                            ],
+                                            "properties": {
+                                              "color": {
+                                                "type": "string",
+                                                "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                              },
+                                              "pos": {
+                                                "oneOf": [
+                                                  {
+                                                    "type": "number"
+                                                  },
+                                                  {
+                                                    "type": "string"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            "additionalProperties": false
                                           }
                                         ]
                                       }
@@ -2583,7 +2776,18 @@
                               ]
                             },
                             "blend": {
-                              "type": "string"
+                              "enum": [
+                                "normal",
+                                "multiply",
+                                "screen",
+                                "overlay",
+                                "soft-light",
+                                "hard-light",
+                                "color-dodge",
+                                "color-burn",
+                                "difference",
+                                "luminosity"
+                              ]
                             },
                             "attachment": {
                               "enum": [
@@ -2884,6 +3088,29 @@
                                         },
                                         {
                                           "type": "array"
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "color"
+                                          ],
+                                          "properties": {
+                                            "color": {
+                                              "type": "string",
+                                              "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                            },
+                                            "pos": {
+                                              "oneOf": [
+                                                {
+                                                  "type": "number"
+                                                },
+                                                {
+                                                  "type": "string"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
                                         }
                                       ]
                                     }
@@ -2949,7 +3176,18 @@
                             ]
                           },
                           "blend": {
-                            "type": "string"
+                            "enum": [
+                              "normal",
+                              "multiply",
+                              "screen",
+                              "overlay",
+                              "soft-light",
+                              "hard-light",
+                              "color-dodge",
+                              "color-burn",
+                              "difference",
+                              "luminosity"
+                            ]
                           },
                           "attachment": {
                             "enum": [
@@ -3026,6 +3264,29 @@
                                           },
                                           {
                                             "type": "array"
+                                          },
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "color"
+                                            ],
+                                            "properties": {
+                                              "color": {
+                                                "type": "string",
+                                                "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                              },
+                                              "pos": {
+                                                "oneOf": [
+                                                  {
+                                                    "type": "number"
+                                                  },
+                                                  {
+                                                    "type": "string"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            "additionalProperties": false
                                           }
                                         ]
                                       }
@@ -3091,7 +3352,18 @@
                               ]
                             },
                             "blend": {
-                              "type": "string"
+                              "enum": [
+                                "normal",
+                                "multiply",
+                                "screen",
+                                "overlay",
+                                "soft-light",
+                                "hard-light",
+                                "color-dodge",
+                                "color-burn",
+                                "difference",
+                                "luminosity"
+                              ]
                             },
                             "attachment": {
                               "enum": [
@@ -3392,6 +3664,29 @@
                                         },
                                         {
                                           "type": "array"
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "color"
+                                          ],
+                                          "properties": {
+                                            "color": {
+                                              "type": "string",
+                                              "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                            },
+                                            "pos": {
+                                              "oneOf": [
+                                                {
+                                                  "type": "number"
+                                                },
+                                                {
+                                                  "type": "string"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
                                         }
                                       ]
                                     }
@@ -3457,7 +3752,18 @@
                             ]
                           },
                           "blend": {
-                            "type": "string"
+                            "enum": [
+                              "normal",
+                              "multiply",
+                              "screen",
+                              "overlay",
+                              "soft-light",
+                              "hard-light",
+                              "color-dodge",
+                              "color-burn",
+                              "difference",
+                              "luminosity"
+                            ]
                           },
                           "attachment": {
                             "enum": [
@@ -3534,6 +3840,29 @@
                                           },
                                           {
                                             "type": "array"
+                                          },
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "color"
+                                            ],
+                                            "properties": {
+                                              "color": {
+                                                "type": "string",
+                                                "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                              },
+                                              "pos": {
+                                                "oneOf": [
+                                                  {
+                                                    "type": "number"
+                                                  },
+                                                  {
+                                                    "type": "string"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            "additionalProperties": false
                                           }
                                         ]
                                       }
@@ -3599,7 +3928,18 @@
                               ]
                             },
                             "blend": {
-                              "type": "string"
+                              "enum": [
+                                "normal",
+                                "multiply",
+                                "screen",
+                                "overlay",
+                                "soft-light",
+                                "hard-light",
+                                "color-dodge",
+                                "color-burn",
+                                "difference",
+                                "luminosity"
+                              ]
                             },
                             "attachment": {
                               "enum": [
@@ -3900,6 +4240,29 @@
                                         },
                                         {
                                           "type": "array"
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "color"
+                                          ],
+                                          "properties": {
+                                            "color": {
+                                              "type": "string",
+                                              "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                            },
+                                            "pos": {
+                                              "oneOf": [
+                                                {
+                                                  "type": "number"
+                                                },
+                                                {
+                                                  "type": "string"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
                                         }
                                       ]
                                     }
@@ -3965,7 +4328,18 @@
                             ]
                           },
                           "blend": {
-                            "type": "string"
+                            "enum": [
+                              "normal",
+                              "multiply",
+                              "screen",
+                              "overlay",
+                              "soft-light",
+                              "hard-light",
+                              "color-dodge",
+                              "color-burn",
+                              "difference",
+                              "luminosity"
+                            ]
                           },
                           "attachment": {
                             "enum": [
@@ -4042,6 +4416,29 @@
                                           },
                                           {
                                             "type": "array"
+                                          },
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "color"
+                                            ],
+                                            "properties": {
+                                              "color": {
+                                                "type": "string",
+                                                "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                              },
+                                              "pos": {
+                                                "oneOf": [
+                                                  {
+                                                    "type": "number"
+                                                  },
+                                                  {
+                                                    "type": "string"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            "additionalProperties": false
                                           }
                                         ]
                                       }
@@ -4107,7 +4504,18 @@
                               ]
                             },
                             "blend": {
-                              "type": "string"
+                              "enum": [
+                                "normal",
+                                "multiply",
+                                "screen",
+                                "overlay",
+                                "soft-light",
+                                "hard-light",
+                                "color-dodge",
+                                "color-burn",
+                                "difference",
+                                "luminosity"
+                              ]
                             },
                             "attachment": {
                               "enum": [
@@ -4425,6 +4833,29 @@
                                 },
                                 {
                                   "type": "array"
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "color"
+                                  ],
+                                  "properties": {
+                                    "color": {
+                                      "type": "string",
+                                      "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                    },
+                                    "pos": {
+                                      "oneOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "string"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 }
                               ]
                             }
@@ -4490,7 +4921,18 @@
                     ]
                   },
                   "blend": {
-                    "type": "string"
+                    "enum": [
+                      "normal",
+                      "multiply",
+                      "screen",
+                      "overlay",
+                      "soft-light",
+                      "hard-light",
+                      "color-dodge",
+                      "color-burn",
+                      "difference",
+                      "luminosity"
+                    ]
                   },
                   "attachment": {
                     "enum": [
@@ -4567,6 +5009,29 @@
                                   },
                                   {
                                     "type": "array"
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "color"
+                                    ],
+                                    "properties": {
+                                      "color": {
+                                        "type": "string",
+                                        "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+                                      },
+                                      "pos": {
+                                        "oneOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   }
                                 ]
                               }
@@ -4632,7 +5097,18 @@
                       ]
                     },
                     "blend": {
-                      "type": "string"
+                      "enum": [
+                        "normal",
+                        "multiply",
+                        "screen",
+                        "overlay",
+                        "soft-light",
+                        "hard-light",
+                        "color-dodge",
+                        "color-burn",
+                        "difference",
+                        "luminosity"
+                      ]
                     },
                     "attachment": {
                       "enum": [
@@ -4672,43 +5148,99 @@
               "maximum": 1
             },
             "targets": {
-              "type": "array",
-              "items": {
-                "enum": [
-                  "app",
-                  "sidebar",
-                  "brand",
-                  "brand.logo",
-                  "brand.name",
-                  "nav.group",
-                  "nav.item",
-                  "tabbar",
-                  "tab",
-                  "topbar",
-                  "canvas",
-                  "panel",
-                  "card",
-                  "slot",
-                  "slot.head",
-                  "slot.title",
-                  "slot.notch",
-                  "stage.title",
-                  "clock",
-                  "smart-input",
-                  "button",
-                  "button.primary",
-                  "button.ghost",
-                  "button.danger",
-                  "input",
-                  "code",
-                  "chip",
-                  "segment",
-                  "kbd",
-                  "modal",
-                  "menu",
-                  "toast"
-                ]
-              }
+              "oneOf": [
+                {
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "app",
+                        "sidebar",
+                        "brand",
+                        "brand.logo",
+                        "brand.name",
+                        "nav.group",
+                        "nav.item",
+                        "tabbar",
+                        "tab",
+                        "topbar",
+                        "canvas",
+                        "panel",
+                        "card",
+                        "slot",
+                        "slot.head",
+                        "slot.title",
+                        "slot.notch",
+                        "stage.title",
+                        "clock",
+                        "smart-input",
+                        "button",
+                        "button.primary",
+                        "button.ghost",
+                        "button.danger",
+                        "input",
+                        "code",
+                        "chip",
+                        "segment",
+                        "kbd",
+                        "modal",
+                        "menu",
+                        "toast"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^tool:[a-z][a-z0-9-]{0,31}$"
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "app",
+                          "sidebar",
+                          "brand",
+                          "brand.logo",
+                          "brand.name",
+                          "nav.group",
+                          "nav.item",
+                          "tabbar",
+                          "tab",
+                          "topbar",
+                          "canvas",
+                          "panel",
+                          "card",
+                          "slot",
+                          "slot.head",
+                          "slot.title",
+                          "slot.notch",
+                          "stage.title",
+                          "clock",
+                          "smart-input",
+                          "button",
+                          "button.primary",
+                          "button.ghost",
+                          "button.danger",
+                          "input",
+                          "code",
+                          "chip",
+                          "segment",
+                          "kbd",
+                          "modal",
+                          "menu",
+                          "toast"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^tool:[a-z][a-z0-9-]{0,31}$"
+                      }
+                    ]
+                  }
+                }
+              ]
             }
           }
         },
@@ -4724,44 +5256,105 @@
               "minimum": 0,
               "maximum": 48
             },
+            "strength": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
             "targets": {
-              "type": "array",
-              "items": {
-                "enum": [
-                  "app",
-                  "sidebar",
-                  "brand",
-                  "brand.logo",
-                  "brand.name",
-                  "nav.group",
-                  "nav.item",
-                  "tabbar",
-                  "tab",
-                  "topbar",
-                  "canvas",
-                  "panel",
-                  "card",
-                  "slot",
-                  "slot.head",
-                  "slot.title",
-                  "slot.notch",
-                  "stage.title",
-                  "clock",
-                  "smart-input",
-                  "button",
-                  "button.primary",
-                  "button.ghost",
-                  "button.danger",
-                  "input",
-                  "code",
-                  "chip",
-                  "segment",
-                  "kbd",
-                  "modal",
-                  "menu",
-                  "toast"
-                ]
-              }
+              "oneOf": [
+                {
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "app",
+                        "sidebar",
+                        "brand",
+                        "brand.logo",
+                        "brand.name",
+                        "nav.group",
+                        "nav.item",
+                        "tabbar",
+                        "tab",
+                        "topbar",
+                        "canvas",
+                        "panel",
+                        "card",
+                        "slot",
+                        "slot.head",
+                        "slot.title",
+                        "slot.notch",
+                        "stage.title",
+                        "clock",
+                        "smart-input",
+                        "button",
+                        "button.primary",
+                        "button.ghost",
+                        "button.danger",
+                        "input",
+                        "code",
+                        "chip",
+                        "segment",
+                        "kbd",
+                        "modal",
+                        "menu",
+                        "toast"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^tool:[a-z][a-z0-9-]{0,31}$"
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "app",
+                          "sidebar",
+                          "brand",
+                          "brand.logo",
+                          "brand.name",
+                          "nav.group",
+                          "nav.item",
+                          "tabbar",
+                          "tab",
+                          "topbar",
+                          "canvas",
+                          "panel",
+                          "card",
+                          "slot",
+                          "slot.head",
+                          "slot.title",
+                          "slot.notch",
+                          "stage.title",
+                          "clock",
+                          "smart-input",
+                          "button",
+                          "button.primary",
+                          "button.ghost",
+                          "button.danger",
+                          "input",
+                          "code",
+                          "chip",
+                          "segment",
+                          "kbd",
+                          "modal",
+                          "menu",
+                          "toast"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^tool:[a-z][a-z0-9-]{0,31}$"
+                      }
+                    ]
+                  }
+                }
+              ]
             }
           }
         },
@@ -4784,24 +5377,53 @@
               "maximum": 2
             },
             "blend": {
-              "type": "string"
+              "enum": [
+                "normal",
+                "multiply",
+                "screen",
+                "overlay",
+                "soft-light",
+                "hard-light",
+                "color-dodge",
+                "color-burn",
+                "difference",
+                "luminosity"
+              ]
             },
             "zones": {
-              "type": "array",
-              "items": {
-                "enum": [
-                  "canvas",
-                  "sidebar",
-                  "tabbar",
-                  "topbar",
-                  "stage",
-                  "panel",
-                  "slot",
-                  "slot-head",
-                  "card",
-                  "modal"
-                ]
-              }
+              "oneOf": [
+                {
+                  "enum": [
+                    "canvas",
+                    "sidebar",
+                    "tabbar",
+                    "topbar",
+                    "stage",
+                    "panel",
+                    "slot",
+                    "slot-head",
+                    "card",
+                    "modal"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "canvas",
+                      "sidebar",
+                      "tabbar",
+                      "topbar",
+                      "stage",
+                      "panel",
+                      "slot",
+                      "slot-head",
+                      "card",
+                      "modal"
+                    ]
+                  }
+                }
+              ]
             }
           }
         },
@@ -4818,21 +5440,39 @@
               "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
             },
             "zones": {
-              "type": "array",
-              "items": {
-                "enum": [
-                  "canvas",
-                  "sidebar",
-                  "tabbar",
-                  "topbar",
-                  "stage",
-                  "panel",
-                  "slot",
-                  "slot-head",
-                  "card",
-                  "modal"
-                ]
-              }
+              "oneOf": [
+                {
+                  "enum": [
+                    "canvas",
+                    "sidebar",
+                    "tabbar",
+                    "topbar",
+                    "stage",
+                    "panel",
+                    "slot",
+                    "slot-head",
+                    "card",
+                    "modal"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "canvas",
+                      "sidebar",
+                      "tabbar",
+                      "topbar",
+                      "stage",
+                      "panel",
+                      "slot",
+                      "slot-head",
+                      "card",
+                      "modal"
+                    ]
+                  }
+                }
+              ]
             }
           }
         },
@@ -4850,43 +5490,99 @@
               "maximum": 2
             },
             "targets": {
-              "type": "array",
-              "items": {
-                "enum": [
-                  "app",
-                  "sidebar",
-                  "brand",
-                  "brand.logo",
-                  "brand.name",
-                  "nav.group",
-                  "nav.item",
-                  "tabbar",
-                  "tab",
-                  "topbar",
-                  "canvas",
-                  "panel",
-                  "card",
-                  "slot",
-                  "slot.head",
-                  "slot.title",
-                  "slot.notch",
-                  "stage.title",
-                  "clock",
-                  "smart-input",
-                  "button",
-                  "button.primary",
-                  "button.ghost",
-                  "button.danger",
-                  "input",
-                  "code",
-                  "chip",
-                  "segment",
-                  "kbd",
-                  "modal",
-                  "menu",
-                  "toast"
-                ]
-              }
+              "oneOf": [
+                {
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "app",
+                        "sidebar",
+                        "brand",
+                        "brand.logo",
+                        "brand.name",
+                        "nav.group",
+                        "nav.item",
+                        "tabbar",
+                        "tab",
+                        "topbar",
+                        "canvas",
+                        "panel",
+                        "card",
+                        "slot",
+                        "slot.head",
+                        "slot.title",
+                        "slot.notch",
+                        "stage.title",
+                        "clock",
+                        "smart-input",
+                        "button",
+                        "button.primary",
+                        "button.ghost",
+                        "button.danger",
+                        "input",
+                        "code",
+                        "chip",
+                        "segment",
+                        "kbd",
+                        "modal",
+                        "menu",
+                        "toast"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^tool:[a-z][a-z0-9-]{0,31}$"
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "app",
+                          "sidebar",
+                          "brand",
+                          "brand.logo",
+                          "brand.name",
+                          "nav.group",
+                          "nav.item",
+                          "tabbar",
+                          "tab",
+                          "topbar",
+                          "canvas",
+                          "panel",
+                          "card",
+                          "slot",
+                          "slot.head",
+                          "slot.title",
+                          "slot.notch",
+                          "stage.title",
+                          "clock",
+                          "smart-input",
+                          "button",
+                          "button.primary",
+                          "button.ghost",
+                          "button.danger",
+                          "input",
+                          "code",
+                          "chip",
+                          "segment",
+                          "kbd",
+                          "modal",
+                          "menu",
+                          "toast"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^tool:[a-z][a-z0-9-]{0,31}$"
+                      }
+                    ]
+                  }
+                }
+              ]
             }
           }
         },
@@ -4895,43 +5591,99 @@
           "description": "Liquid glass: refraction through a generated displacement map (Chromium), frosted glass elsewhere, solid under reduced transparency.",
           "properties": {
             "targets": {
-              "type": "array",
-              "items": {
-                "enum": [
-                  "app",
-                  "sidebar",
-                  "brand",
-                  "brand.logo",
-                  "brand.name",
-                  "nav.group",
-                  "nav.item",
-                  "tabbar",
-                  "tab",
-                  "topbar",
-                  "canvas",
-                  "panel",
-                  "card",
-                  "slot",
-                  "slot.head",
-                  "slot.title",
-                  "slot.notch",
-                  "stage.title",
-                  "clock",
-                  "smart-input",
-                  "button",
-                  "button.primary",
-                  "button.ghost",
-                  "button.danger",
-                  "input",
-                  "code",
-                  "chip",
-                  "segment",
-                  "kbd",
-                  "modal",
-                  "menu",
-                  "toast"
-                ]
-              }
+              "oneOf": [
+                {
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "app",
+                        "sidebar",
+                        "brand",
+                        "brand.logo",
+                        "brand.name",
+                        "nav.group",
+                        "nav.item",
+                        "tabbar",
+                        "tab",
+                        "topbar",
+                        "canvas",
+                        "panel",
+                        "card",
+                        "slot",
+                        "slot.head",
+                        "slot.title",
+                        "slot.notch",
+                        "stage.title",
+                        "clock",
+                        "smart-input",
+                        "button",
+                        "button.primary",
+                        "button.ghost",
+                        "button.danger",
+                        "input",
+                        "code",
+                        "chip",
+                        "segment",
+                        "kbd",
+                        "modal",
+                        "menu",
+                        "toast"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^tool:[a-z][a-z0-9-]{0,31}$"
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "app",
+                          "sidebar",
+                          "brand",
+                          "brand.logo",
+                          "brand.name",
+                          "nav.group",
+                          "nav.item",
+                          "tabbar",
+                          "tab",
+                          "topbar",
+                          "canvas",
+                          "panel",
+                          "card",
+                          "slot",
+                          "slot.head",
+                          "slot.title",
+                          "slot.notch",
+                          "stage.title",
+                          "clock",
+                          "smart-input",
+                          "button",
+                          "button.primary",
+                          "button.ghost",
+                          "button.danger",
+                          "input",
+                          "code",
+                          "chip",
+                          "segment",
+                          "kbd",
+                          "modal",
+                          "menu",
+                          "toast"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^tool:[a-z][a-z0-9-]{0,31}$"
+                      }
+                    ]
+                  }
+                }
+              ]
             },
             "refraction": {
               "type": "number",
@@ -4998,39 +5750,47 @@
                 {
                   "type": "array",
                   "items": {
-                    "enum": [
-                      "app",
-                      "sidebar",
-                      "brand",
-                      "brand.logo",
-                      "brand.name",
-                      "nav.group",
-                      "nav.item",
-                      "tabbar",
-                      "tab",
-                      "topbar",
-                      "canvas",
-                      "panel",
-                      "card",
-                      "slot",
-                      "slot.head",
-                      "slot.title",
-                      "slot.notch",
-                      "stage.title",
-                      "clock",
-                      "smart-input",
-                      "button",
-                      "button.primary",
-                      "button.ghost",
-                      "button.danger",
-                      "input",
-                      "code",
-                      "chip",
-                      "segment",
-                      "kbd",
-                      "modal",
-                      "menu",
-                      "toast"
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "app",
+                          "sidebar",
+                          "brand",
+                          "brand.logo",
+                          "brand.name",
+                          "nav.group",
+                          "nav.item",
+                          "tabbar",
+                          "tab",
+                          "topbar",
+                          "canvas",
+                          "panel",
+                          "card",
+                          "slot",
+                          "slot.head",
+                          "slot.title",
+                          "slot.notch",
+                          "stage.title",
+                          "clock",
+                          "smart-input",
+                          "button",
+                          "button.primary",
+                          "button.ghost",
+                          "button.danger",
+                          "input",
+                          "code",
+                          "chip",
+                          "segment",
+                          "kbd",
+                          "modal",
+                          "menu",
+                          "toast"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^tool:[a-z][a-z0-9-]{0,31}$"
+                      }
                     ]
                   }
                 }
@@ -5041,40 +5801,7 @@
               "type": "object",
               "description": "Per-part overrides of refraction, aberration, bevel, frost and specular.",
               "propertyNames": {
-                "enum": [
-                  "app",
-                  "sidebar",
-                  "brand",
-                  "brand.logo",
-                  "brand.name",
-                  "nav.group",
-                  "nav.item",
-                  "tabbar",
-                  "tab",
-                  "topbar",
-                  "canvas",
-                  "panel",
-                  "card",
-                  "slot",
-                  "slot.head",
-                  "slot.title",
-                  "slot.notch",
-                  "stage.title",
-                  "clock",
-                  "smart-input",
-                  "button",
-                  "button.primary",
-                  "button.ghost",
-                  "button.danger",
-                  "input",
-                  "code",
-                  "chip",
-                  "segment",
-                  "kbd",
-                  "modal",
-                  "menu",
-                  "toast"
-                ]
+                "pattern": "^(app|sidebar|brand|brand\\.logo|brand\\.name|nav\\.group|nav\\.item|tabbar|tab|topbar|canvas|panel|card|slot|slot\\.head|slot\\.title|slot\\.notch|stage\\.title|clock|smart-input|button|button\\.primary|button\\.ghost|button\\.danger|input|code|chip|segment|kbd|modal|menu|toast|tool:[a-z][a-z0-9-]{0,31})$"
               },
               "additionalProperties": {
                 "type": "object",
@@ -5167,39 +5894,47 @@
                 ],
                 "properties": {
                   "target": {
-                    "enum": [
-                      "app",
-                      "sidebar",
-                      "brand",
-                      "brand.logo",
-                      "brand.name",
-                      "nav.group",
-                      "nav.item",
-                      "tabbar",
-                      "tab",
-                      "topbar",
-                      "canvas",
-                      "panel",
-                      "card",
-                      "slot",
-                      "slot.head",
-                      "slot.title",
-                      "slot.notch",
-                      "stage.title",
-                      "clock",
-                      "smart-input",
-                      "button",
-                      "button.primary",
-                      "button.ghost",
-                      "button.danger",
-                      "input",
-                      "code",
-                      "chip",
-                      "segment",
-                      "kbd",
-                      "modal",
-                      "menu",
-                      "toast"
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "app",
+                          "sidebar",
+                          "brand",
+                          "brand.logo",
+                          "brand.name",
+                          "nav.group",
+                          "nav.item",
+                          "tabbar",
+                          "tab",
+                          "topbar",
+                          "canvas",
+                          "panel",
+                          "card",
+                          "slot",
+                          "slot.head",
+                          "slot.title",
+                          "slot.notch",
+                          "stage.title",
+                          "clock",
+                          "smart-input",
+                          "button",
+                          "button.primary",
+                          "button.ghost",
+                          "button.danger",
+                          "input",
+                          "code",
+                          "chip",
+                          "segment",
+                          "kbd",
+                          "modal",
+                          "menu",
+                          "toast"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^tool:[a-z][a-z0-9-]{0,31}$"
+                      }
                     ]
                   },
                   "name": {
@@ -5244,40 +5979,7 @@
               "type": "object",
               "description": "Map of part to animation",
               "propertyNames": {
-                "enum": [
-                  "app",
-                  "sidebar",
-                  "brand",
-                  "brand.logo",
-                  "brand.name",
-                  "nav.group",
-                  "nav.item",
-                  "tabbar",
-                  "tab",
-                  "topbar",
-                  "canvas",
-                  "panel",
-                  "card",
-                  "slot",
-                  "slot.head",
-                  "slot.title",
-                  "slot.notch",
-                  "stage.title",
-                  "clock",
-                  "smart-input",
-                  "button",
-                  "button.primary",
-                  "button.ghost",
-                  "button.danger",
-                  "input",
-                  "code",
-                  "chip",
-                  "segment",
-                  "kbd",
-                  "modal",
-                  "menu",
-                  "toast"
-                ]
+                "pattern": "^(app|sidebar|brand|brand\\.logo|brand\\.name|nav\\.group|nav\\.item|tabbar|tab|topbar|canvas|panel|card|slot|slot\\.head|slot\\.title|slot\\.notch|stage\\.title|clock|smart-input|button|button\\.primary|button\\.ghost|button\\.danger|input|code|chip|segment|kbd|modal|menu|toast|tool:[a-z][a-z0-9-]{0,31})$"
               },
               "additionalProperties": {
                 "oneOf": [

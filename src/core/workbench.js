@@ -13,6 +13,7 @@ const MAX_TABS = 12;
 
 let splitCleanup = null;
 let mountedSplitId = null;
+let mountedPrimaryId = null;
 
 function validTool(id, Hub) {
   return !!(id && id !== 'home' && Hub && Hub.byId && Hub.byId[id]);
@@ -69,6 +70,7 @@ function cleanupSplit() {
     splitCleanup = null;
   }
   mountedSplitId = null;
+  mountedPrimaryId = null;
 }
 
 export const workbench = {
@@ -200,7 +202,33 @@ export const workbench = {
       return;
     }
 
+    if (mountedSplitId === sid && mountedPrimaryId === primaryId && inputText === undefined) {
+      pane.hidden = false;
+      resizer.hidden = false;
+      wb.classList.add('is-split');
+      applyRatio(readRatio());
+      return;
+    }
+
+    const tools = Hub.visibleTools().filter(x => x.id !== 'home' && x.id !== primaryId);
+    const bindSplitHeader = () => {
+      const pick = $('#wb-split-pick', head);
+      if (pick) {
+        pick.innerHTML = tools
+          .map(x => `<option value="${esc(x.id)}"${x.id === sid ? ' selected' : ''}>${esc(x.name)}</option>`)
+          .join('');
+        pick.value = sid;
+        pick.onchange = e => this.openSplit(e.target.value, primaryId, Hub);
+      }
+      const swap = $('#wb-split-swap', head);
+      if (swap) swap.onclick = () => this.swapPanes(primaryId, Hub);
+      const cls = $('#wb-split-close', head);
+      if (cls) cls.onclick = () => this.closeSplit(primaryId, Hub);
+      mountedPrimaryId = primaryId;
+    };
+
     if (mountedSplitId === sid && inputText === undefined) {
+      bindSplitHeader();
       pane.hidden = false;
       resizer.hidden = false;
       wb.classList.add('is-split');
@@ -210,22 +238,14 @@ export const workbench = {
 
     cleanupSplit();
     const t = Hub.byId[sid];
-    const tools = Hub.tools.filter(x => x.id !== 'home' && x.id !== primaryId);
 
     head.innerHTML = `<span class="split-ic">${icon(t.icon, 14)}</span>
-      <select class="input sm split-pick" id="wb-split-pick" aria-label="Split pane tool">
-        ${tools.map(x => `<option value="${esc(x.id)}"${x.id === sid ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}
-      </select>
+      <select class="input sm split-pick" id="wb-split-pick" aria-label="Split pane tool"></select>
       <div class="actions" id="wb-split-actions"></div>
       <div class="spacer"></div>
       <button type="button" class="btn ghost sm icon" id="wb-split-swap" title="Swap panes">${icon('swap', 14)}</button>
       <button type="button" class="btn ghost sm icon" id="wb-split-close" title="Close split pane (Alt+S)">${icon('x', 14)}</button>`;
-
-    $('#wb-split-pick', head).onchange = e => {
-      this.openSplit(e.target.value, primaryId, Hub);
-    };
-    $('#wb-split-swap', head).onclick = () => this.swapPanes(primaryId, Hub);
-    $('#wb-split-close', head).onclick = () => this.closeSplit(primaryId, Hub);
+    bindSplitHeader();
 
     const view = oldView.cloneNode(false);
     oldView.replaceWith(view);
@@ -240,6 +260,7 @@ export const workbench = {
       });
       if (typeof r === 'function') splitCleanup = r;
       mountedSplitId = t.id;
+      mountedPrimaryId = primaryId;
     } catch (e) {
       console.error(e);
       view.innerHTML = `<div class="msg err">This tool failed to load: ${esc(e.message)}</div>`;
@@ -327,6 +348,14 @@ export const workbench = {
       if (e.target.closest('#wb-studio-btn')) {
         if (Hub.openCustomize) Hub.openCustomize('themes');
       }
+    };
+
+    bar.onkeydown = e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tabEl = e.target.closest('.wb-tab[data-wb-go]');
+      if (!tabEl || e.target.closest('[data-wb-close]')) return;
+      e.preventDefault();
+      Hub.go(tabEl.dataset.wbGo);
     };
 
     bar.onauxclick = e => {

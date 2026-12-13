@@ -5,6 +5,7 @@
    constructor (count and self size). Everything stays in the page.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { initSearchBox } from '../../lib/search-bar.js';
 import '../../lib/findings.css';
 import './profile.css';
 
@@ -263,7 +264,7 @@ DevHub.register({
       const tops = topFunctions(data.root),
         sys = n => (tops.find(t => t.name === n) || { self: 0 }).self;
       out.innerHTML = `<div class="panel"><div class="nd-sum"><span class="chip">${esc(data.kind)}</span>${data.duration ? `<span class="chip">${fmtV(data.duration)} recorded</span>` : ''}${data.samples ? `<span class="chip">${data.samples.toLocaleString()} samples</span>` : ''}<span class="chip">${fmtV(data.root.total)} total</span>${data.unit === 'us' ? ['(idle)', '(garbage collector)', '(program)'].map(n => (sys(n) ? `<span class="chip${n === '(garbage collector)' && sys(n) / data.root.total > 0.1 ? ' warn' : ''}">${n.slice(1, -1)} ${pct(sys(n))}</span>` : '')).join('') : ''}</div>
-        <div class="row" style="margin-bottom:8px"><div class="input-ic">${icon('search', 14)}<input class="input sm" id="pf-q" placeholder="Highlight function or file" style="width:220px" value="${esc(search)}"></div><button class="btn sm ghost" id="pf-reset" ${focus ? '' : 'disabled'}>Reset zoom</button><div class="spacer"></div><span class="pf-key"><i class="k-app"></i>your code <i class="k-dep"></i>node_modules <i class="k-node"></i>Node internals <i class="k-sys"></i>GC / idle / program</span></div>
+        <div class="row" style="margin-bottom:8px"><div class="dh-search" style="--search-w:190px;--search-w-open:280px">${icon('search', 14)}<input class="input sm" id="pf-q" placeholder="Filter functions…" value="${esc(search)}"></div><button class="btn sm ghost" id="pf-reset" ${focus ? '' : 'disabled'}>Reset zoom</button><div class="spacer"></div><span class="pf-key"><i class="k-app"></i>your code <i class="k-dep"></i>node_modules <i class="k-node"></i>Node internals <i class="k-sys"></i>GC / idle / program</span></div>
         <div class="pf-wrap" id="pf-wrap"><canvas id="pf-cv"></canvas><div class="pf-tip" id="pf-tip" hidden></div></div>
         <div class="faint" style="font-size:12px;margin-top:6px">Wider means more ${data.unit === 'bytes' ? 'memory allocated' : 'time'} in that function and what it calls. Click a frame to zoom in.</div></div>
         <div class="panel"><div class="panel-head"><h3>Hot functions</h3><div class="spacer"></div><div class="seg" id="pf-sort"><button data-v="self" class="${sortBy === 'self' ? 'on' : ''}">Self</button><button data-v="total" class="${sortBy === 'total' ? 'on' : ''}">Total</button></div></div>
@@ -275,7 +276,9 @@ DevHub.register({
               `<tr class="click" data-fn="${esc(t.name)}"><td class="mono" style="text-align:right;white-space:nowrap">${fmtV(t.self)} <span class="faint">${pct(t.self)}</span></td><td class="mono" style="text-align:right;white-space:nowrap">${fmtV(t.total)} <span class="faint">${pct(t.total)}</span></td><td class="mono"><span class="pf-dot k-${cat(t)}"></span>${esc(t.name)}</td><td class="mono faint" style="font-size:12px" title="${esc(t.url)}">${t.url ? esc(shortUrl(t.url)) + ':' + t.line : ''}</td></tr>`,
           )
           .join('')}</tbody></table></div></div>`;
-      $('#pf-q', out).oninput = e => {
+      const pfq = $('#pf-q', out);
+      initSearchBox(pfq);
+      pfq.oninput = e => {
         search = e.target.value.trim().toLowerCase();
         paint();
       };

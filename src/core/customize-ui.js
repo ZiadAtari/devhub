@@ -75,7 +75,7 @@ export function openCustomizeDialog(initialTab = 'themes') {
     selectedTools: new Set(),
     selectedPreset: null,
     savingPreset: false,
-    helpOpen: false,
+    advBuildOpen: false,
     tokOpen: false,
     openAdapterCfg: null,
     advancedSyncOpen: false,
@@ -328,8 +328,9 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
           if (warnings.length) showImportWarnings(th.name, warnings);
         };
 
-        if (res.pack.customCss) {
-          openCapabilityReview(inspectPackCapabilities(res.pack), {
+        const packCaps = inspectPackCapabilities(res.pack);
+        if (packCaps.elevated.length) {
+          openCapabilityReview(packCaps, {
             safeLabel: 'Import without custom CSS',
             trustLabel: 'Trust & enable custom CSS',
             onSafeAlternative: () => applyImported({ stripCustomCss: true }),
@@ -416,7 +417,7 @@ function renderToolsSection(body, { rerender, getState, modal: m }) {
   const opt = p =>
     `<option value="${esc(p.id)}"${curSelId === p.id ? ' selected' : ''}>${esc(p.name)} (${p.tools.length})${keyOfIds(p.tools) === curVisKey ? ' · active' : ''}</option>`;
 
-  body.innerHTML = `<div class="cust-tools-top"><input class="input sm" id="cu-tl-q" placeholder="Filter tools…" value="${esc(st.toolFilter)}">${hasBuilder ? `<button type="button" class="btn sm" id="cu-tool-imp">${icon('upload', 13)} Import tool…</button><button type="button" class="btn sm primary" id="cu-tool-new">${icon('plus', 13)} New tool</button>` : ''}</div><div class="cust-tools-presets"><span class="cust-presets-lbl">View preset</span><select class="input sm" id="cu-preset-sel">${!matched || curSelId === '__custom__' ? `<option value="__custom__"${curSelId === '__custom__' ? ' selected' : ''}>Custom (${visibleIds.length})</option>` : ''}<optgroup label="Built-in">${bPresets.map(opt).join('')}</optgroup>${cPresets.length ? `<optgroup label="Saved">${cPresets.map(opt).join('')}</optgroup>` : ''}</select><button class="btn sm" id="cu-preset-apply" ${curSelId === '__custom__' ? 'disabled' : ''}>Apply</button><button class="btn sm" id="cu-preset-save">${icon('plus', 13)} Save</button>${curSelObj && !curSelObj.builtin ? `<button class="btn sm ghost danger icon" id="cu-preset-del" title="Delete">${icon('trash', 13)}</button>` : ''}<button class="btn ghost sm icon" id="cu-help-toggle" aria-expanded="${st.helpOpen}" title="Info">${icon('info', 14)}</button></div>${st.helpOpen ? `<div class="panel cust-help"><div><b>View presets</b> toggle sidebar visibility (hidden tools stay in <span class="kbd">Ctrl+K</span>).${hasBuilder ? ' Use <b>New tool</b> to build zero-CLI tools stored with your data.' : ''}</div><div class="row" style="margin-top:6px;gap:6px"><code class="mono cust-cmd">npm run devhub -- build --config devhub.config.json</code><button class="btn ghost sm" id="cu-copy-cmd">${icon('copy', 12)}</button></div></div>` : ''}${st.savingPreset ? `<div class="row" style="margin-bottom:8px;gap:6px"><input class="input sm" id="cu-preset-name" style="flex:1;min-width:160px" placeholder="Preset name…"><button class="btn sm primary" id="cu-preset-save-ok">Save</button><button class="btn sm ghost" id="cu-preset-save-cancel">Cancel</button></div>` : ''}${
+  body.innerHTML = `<div class="cust-tools-top"><div class="input-ic cust-tl-search">${icon('search', 14)}<input class="input sm" id="cu-tl-q" placeholder="Filter tools…" value="${esc(st.toolFilter)}"></div>${hasBuilder ? `<button type="button" class="btn sm ghost" id="cu-tool-imp" title="Add a single custom or exported tool (.json)">${icon('upload', 13)} Import tool</button><button type="button" class="btn sm primary" id="cu-tool-new">${icon('plus', 13)} New tool</button>` : ''}</div><div class="cust-tools-presets"><span class="cust-presets-lbl">Preset</span><select class="input sm" id="cu-preset-sel">${!matched || curSelId === '__custom__' ? `<option value="__custom__"${curSelId === '__custom__' ? ' selected' : ''}>Custom (${visibleIds.length})</option>` : ''}<optgroup label="Built-in">${bPresets.map(opt).join('')}</optgroup>${cPresets.length ? `<optgroup label="Saved">${cPresets.map(opt).join('')}</optgroup>` : ''}</select><button class="btn sm" id="cu-preset-apply" ${curSelId === '__custom__' ? 'disabled' : ''}>Apply</button><button class="btn sm" id="cu-preset-save">${icon('plus', 13)} Save</button>${curSelObj && !curSelObj.builtin ? `<button class="btn sm ghost danger icon" id="cu-preset-del" title="Delete">${icon('trash', 13)}</button>` : ''}</div>${st.savingPreset ? `<div class="row" style="margin-bottom:8px;gap:6px"><input class="input sm" id="cu-preset-name" style="flex:1;min-width:160px" placeholder="Preset name…"><button class="btn sm primary" id="cu-preset-save-ok">Save</button><button class="btn sm ghost" id="cu-preset-save-cancel">Cancel</button></div>` : ''}${
     kitsOrder.length > 1
       ? `<div class="cust-kits"><button class="cust-kit${st.kitFilter === '' ? ' on' : ''}" data-kit-filter="">All</button>${kitsOrder
           .map(k => {
@@ -425,21 +426,31 @@ function renderToolsSection(body, { rerender, getState, modal: m }) {
           })
           .join('')}</div>`
       : ''
-  }<div class="cust-bulk"><label class="check"><input type="checkbox" id="cu-sel-all" ${allFSel ? 'checked' : ''} ${filtered.length ? '' : 'disabled'}> <span>All (${filtered.length})</span></label><div class="spacer"></div><button class="btn sm" id="cu-sel-show" ${selCount ? '' : 'disabled'}>${icon('eye', 13)} Show${selCount ? ` (${selCount})` : ''}</button><button class="btn sm" id="cu-sel-hide" ${selCount ? '' : 'disabled'}>${icon('eye-off', 13)} Hide${selCount ? ` (${selCount})` : ''}</button><button class="btn sm danger" id="cu-sel-del" ${selCount ? '' : 'disabled'}>${icon('trash', 13)} Delete${selCount ? ` (${selCount})` : ''}</button>${selCount ? '<button class="btn ghost sm" id="cu-sel-clr">Clear</button>' : ''}</div><div class="cust-tool-list">${
+  }<div class="cust-bulk"><label class="check"><input type="checkbox" id="cu-sel-all" ${allFSel ? 'checked' : ''} ${filtered.length ? '' : 'disabled'}> <span>Select all (${filtered.length})</span></label><div class="spacer"></div>${
+    selCount
+      ? `<button class="btn sm" id="cu-sel-show">${icon('eye', 13)} Show (${selCount})</button><button class="btn sm" id="cu-sel-hide">${icon('eye-off', 13)} Hide (${selCount})</button><button class="btn sm danger" id="cu-sel-del">${icon('trash', 13)} Delete (${selCount})</button><button class="btn ghost sm" id="cu-sel-clr">Clear</button>`
+      : `<span class="muted" id="cu-tl-count">${visibleIds.length} / ${tools.length} shown</span>`
+  }</div><div class="cust-tool-list">${
     filtered
       .map(t => {
         const hidden = Hub.isHidden(t.id),
           pinned = pins.includes(t.id),
           checked = st.selectedTools.has(t.id);
-        return `<div class="cust-tool${hidden ? ' off' : ''}${checked ? ' sel' : ''}" data-tl-row="${esc(t.id)}"><input type="checkbox" class="cust-tl-chk" data-tl-sel="${esc(t.id)}" ${checked ? 'checked' : ''}><div class="cust-tool-ic">${icon(t.icon, 14)}</div><div class="cust-tool-info"><b>${esc(t.name)}</b><span>${esc(t.group || '')}</span>${t.custom ? '<span class="cust-pair-tag">Custom</span>' : ''}</div>${t.custom && hasBuilder ? `<button type="button" class="btn ghost sm icon" data-tl-edit="${esc(t.id)}" title="Edit custom tool">${icon('sliders', 13)}</button>` : ''}${hasBuilder ? `<button type="button" class="btn ghost sm icon" data-tl-exp="${esc(t.id)}" title="Export tool JSON (import it to add the tool back after deleting)">${icon('download', 13)}</button>` : ''}<button class="btn ghost sm icon${pinned ? ' on' : ''}" data-tl-pin="${esc(t.id)}" title="${pinned ? 'Unpin' : 'Pin'}">${icon(pinned ? 'star-fill' : 'star', 13)}</button><button class="btn sm${hidden ? '' : ' primary'}" data-tl-vis="${esc(t.id)}">${icon(hidden ? 'eye-off' : 'eye', 13)} ${hidden ? 'Hidden' : 'Shown'}</button><button type="button" class="btn ghost sm icon danger" data-tl-del="${esc(t.id)}" title="Delete tool">${icon('trash', 13)}</button></div>`;
+        return `<div class="cust-tool${hidden ? ' off' : ''}${checked ? ' sel' : ''}" data-tl-row="${esc(t.id)}"><input type="checkbox" class="cust-tl-chk" data-tl-sel="${esc(t.id)}" ${checked ? 'checked' : ''}><div class="cust-tool-ic">${icon(t.icon, 14)}</div><div class="cust-tool-info"><b>${esc(t.name)}</b><span>${esc(t.group || '')}</span>${t.custom ? '<span class="cust-pair-tag">Custom</span>' : ''}</div><div class="cust-row-acts">${t.custom && hasBuilder ? `<button type="button" class="btn ghost sm icon" data-tl-edit="${esc(t.id)}" title="Edit custom tool">${icon('sliders', 13)}</button>` : ''}${hasBuilder ? `<button type="button" class="btn ghost sm icon" data-tl-exp="${esc(t.id)}" title="Export tool JSON (import it to add the tool back after deleting)">${icon('download', 13)}</button>` : ''}<button class="btn ghost sm icon${pinned ? ' on' : ''}" data-tl-pin="${esc(t.id)}" title="${pinned ? 'Unpin' : 'Pin'}">${icon(pinned ? 'star-fill' : 'star', 13)}</button><button type="button" class="btn ghost sm icon danger" data-tl-del="${esc(t.id)}" title="Delete tool">${icon('trash', 13)}</button></div><button type="button" class="cust-vis${hidden ? '' : ' on'}" data-tl-vis="${esc(t.id)}" aria-pressed="${!hidden}"><span class="cust-vis-dot"></span>${hidden ? 'Hidden' : 'Shown'}</button></div>`;
       })
       .join('') || '<div class="muted" style="padding:14px;text-align:center">No tools match.</div>'
-  }</div><div class="settings-foot"><button class="btn sm" id="cu-pf-exp">${icon('download', 13)} Export profile</button><button class="btn sm" id="cu-pf-imp">${icon('upload', 13)} Import…</button><button class="btn sm" id="cu-cfg-exp">${icon('code', 13)} Build config</button><div class="spacer"></div><span class="chip ok">${visibleIds.length} / ${tools.length}</span></div>`;
+  }</div><div class="settings-foot"><button class="btn sm" id="cu-pf-exp" title="Save theme, pins, layout & visible tools to restore in another browser">${icon('download', 13)} Export setup</button><button class="btn sm" id="cu-pf-imp" title="Restore a saved DevHub setup profile (.json) in this browser">${icon('upload', 13)} Restore setup…</button><div class="spacer"></div><span class="faint" style="font-size:11.5px">Preferences saved in this browser</span></div><details class="cust-adv-build" id="cu-adv-build"${st.advBuildOpen ? ' open' : ''}><summary>Advanced: Custom HTML build (CLI)</summary><div class="cust-adv-build-body"><p class="muted"><b>Export setup</b> transfers your preferences between browsers. <b>Build config</b> (<code>devhub.config.json</code>) is for compiling a smaller standalone <code>DevHub.html</code> from source with only your chosen tools.</p><div class="row" style="gap:6px;flex-wrap:wrap"><button type="button" class="btn sm" id="cu-cfg-exp">${icon('code', 13)} Download devhub.config.json</button><code class="mono cust-cmd">npm run devhub -- build --config devhub.config.json</code><button type="button" class="btn ghost sm icon" id="cu-copy-cmd" title="Copy command">${icon('copy', 12)}</button></div></div></details>`;
 
   const pSel = $('#cu-preset-sel', body);
   if (pSel) pSel.value = curSelId;
   const selAll = $('#cu-sel-all', body);
   if (selAll) selAll.indeterminate = fSelCount > 0 && !allFSel;
+  const advBuild = $('#cu-adv-build', body);
+  if (advBuild)
+    advBuild.addEventListener('toggle', () => {
+      st.advBuildOpen = advBuild.open;
+      if (advBuild.open) advBuild.scrollIntoView({ block: 'nearest' });
+    });
 
   const commitPreset = () => {
     const nmIn = $('#cu-preset-name', body);
@@ -552,10 +563,6 @@ function renderToolsSection(body, { rerender, getState, modal: m }) {
     };
     const delTool = t.closest('[data-tl-del]');
     if (delTool) return confirmDeleteTools([delTool.dataset.tlDel]);
-    if (t.closest('#cu-help-toggle')) {
-      st.helpOpen = !st.helpOpen;
-      return rerender();
-    }
     if (t.closest('#cu-copy-cmd')) return Hub.copy('npm run devhub -- build --config devhub.config.json');
     if (t.closest('#cu-preset-apply') && curSelObj) {
       Hub.setVisibleOnly(curSelObj.tools);

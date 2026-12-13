@@ -10,6 +10,9 @@
   padding-left: 32px;
   padding-right: 120px;
 }
+.j-q.has-val .input {
+  padding-right: 142px;
+}
 .j-q .input.bad {
   border-color: var(--err);
 }
@@ -18,16 +21,21 @@
   left: 11px;
   color: var(--faint);
   display: flex;
+  pointer-events: none;
 }
 .j-q-info {
   position: absolute;
   right: 11px;
   font-size: 12.5px;
-  max-width: 60%;
+  max-width: 55%;
   text-align: right;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: right 0.14s ease;
+}
+.j-q.has-val .j-q-info {
+  right: 32px;
 }
 .j-main {
   display: flex;

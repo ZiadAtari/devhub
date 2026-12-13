@@ -5,6 +5,7 @@
    searchable from Ctrl+K.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { initSearchBox } from '../../lib/search-bar.js';
 import './snippets.css';
 
 const { $, $$, esc, icon, store, data } = DevHub;
@@ -102,13 +103,34 @@ DevHub.register({
   kit: 'work',
   desc: 'Your commands, queries and code, with {{placeholders}}; searchable from Ctrl+K',
   keywords: 'snippets library commands cheat notes saved code templates placeholders bookmarks',
+  palette(q) {
+    return !q
+      ? [
+          {
+            section: 'Actions',
+            label: 'New snippet',
+            icon: 'snippet',
+            kw: 'add create snippet',
+            run: () => DevHub.go('snippets'),
+          },
+        ]
+      : load().map(s => ({
+          section: 'Snippets',
+          label: s.title || s.body.split('\n')[0].slice(0, 60),
+          hint: (s.tags || []).join(' '),
+          icon: 'snippet',
+          searchOnly: true,
+          kw: s.body.slice(0, 300) + ' ' + s.lang,
+          run: () => DevHub.go('snippets', s.id),
+        }));
+  },
   render(el, ctx) {
     let items = load(),
       sel = ctx.arg || store.get('snip-sel', items[0] && items[0].id),
       q = '',
       tag = '';
     const vals = {};
-    el.innerHTML = `<div class="sn-wrap"><div class="sn-side"><div class="row" style="gap:6px;margin-bottom:10px"><div class="input-ic" style="flex:1">${icon('search', 14)}<input class="input sm" id="sn-q" placeholder="Search  ( / )" style="width:100%"></div><button class="btn sm primary" id="sn-new" title="New snippet (N)">${icon('plus', 14)}</button></div>
+    el.innerHTML = `<div class="sn-wrap"><div class="sn-side"><div class="row" style="gap:6px;margin-bottom:10px"><div class="dh-search dh-search-full">${icon('search', 14)}<input class="input sm" id="sn-q" placeholder="Search snippets…"></div><button class="btn sm primary" id="sn-new" title="New snippet (N)">${icon('plus', 14)}</button></div>
         <div id="sn-tags" class="row" style="gap:4px;margin-bottom:8px"></div><div id="sn-list" class="sn-list"></div>
         <div class="row" style="gap:6px;margin-top:10px"><button class="btn sm ghost" id="sn-exp">${icon('download', 13)} Export</button><button class="btn sm ghost" id="sn-imp">${icon('upload', 13)} Import</button></div></div>
       <div id="sn-main"></div></div>`;
@@ -263,6 +285,7 @@ DevHub.register({
         drawList();
       }
     };
+    initSearchBox($('#sn-q', el));
     $('#sn-q', el).oninput = e => {
       q = e.target.value;
       drawList();
@@ -321,25 +344,3 @@ DevHub.register({
     return off;
   },
 });
-// Ctrl+K: search snippets and jump to them
-DevHub.paletteSources.push(q =>
-  !q
-    ? [
-        {
-          section: 'Actions',
-          label: 'New snippet',
-          icon: 'snippet',
-          kw: 'add create snippet',
-          run: () => DevHub.go('snippets'),
-        },
-      ]
-    : load().map(s => ({
-        section: 'Snippets',
-        label: s.title || s.body.split('\n')[0].slice(0, 60),
-        hint: (s.tags || []).join(' '),
-        icon: 'snippet',
-        searchOnly: true,
-        kw: s.body.slice(0, 300) + ' ' + s.lang,
-        run: () => DevHub.go('snippets', s.id),
-      })),
-);

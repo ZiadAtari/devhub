@@ -170,19 +170,19 @@ registerMaterialPreset(
   'wells',
   'recessed',
   [
-    '.input,textarea.input,.out,pre.code,.code-out,.seg{background:var(--input-bg,var(--panel));border-color:var(--border2);box-shadow:inset 0 1px 3px var(--well-shadow)}',
+    '.input,textarea.input,.out,pre.code,.code-out,.seg{background-color:var(--input-bg,var(--panel));border-color:var(--border2);box-shadow:inset 0 1px 3px var(--well-shadow)}',
     '.jump{box-shadow:inset 0 1px 3px rgba(0,0,0,0.42)}',
   ].join('\n'),
 );
 registerMaterialPreset(
   'wells',
   'underlined',
-  '.input:not(textarea){background:transparent;border-width:0 0 1.5px 0;border-radius:0;padding-left:2px}',
+  '.input:not(textarea){background-color:transparent;border-width:0 0 1.5px 0;border-radius:0;padding-left:2px}',
 );
 registerMaterialPreset(
   'wells',
   'terminal',
-  '.input,textarea.input,.out,pre.code,.code-out{background:color-mix(in srgb,var(--bg2) 85%,#000);border-color:color-mix(in srgb,var(--accent) 35%,var(--border2));font-family:var(--mono)}',
+  '.input,textarea.input,.out,pre.code,.code-out{background-color:color-mix(in srgb,var(--bg2) 85%,#000);border-color:color-mix(in srgb,var(--accent) 35%,var(--border2));font-family:var(--mono)}',
 );
 
 /* ---------- 6. Tabs ---------- */
@@ -234,6 +234,7 @@ registerMaterialPreset('indicator', 'none', '.hm-slot-notch{display:none}');
 
 /* ---------- 8. Motion Profiles ---------- */
 registerMaterialPreset('motion', 'instant', '*{transition-duration:0ms !important;animation-duration:0ms !important}');
+registerMaterialPreset('motion', 'tactile', '.btn,.nav-item,.tool-card,.wb-tab,.cust-kit{transition-duration:0.09s}');
 registerMaterialPreset('motion', 'smooth', '.btn,.nav-item,.tool-card{transition-duration:0.22s}');
 
 /* ---------- 9. Typography Voices ---------- */
@@ -363,7 +364,7 @@ const KIT_ACCENT_RULES = [
   ":root[data-kit-accents='true'][data-active-kit]:not([data-active-kit='']) { --accent-weak: color-mix(in srgb, var(--accent) 15%, transparent); --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }",
 ].join('\n');
 
-export function compileMaterialsCss(design = {}, _opts = {}) {
+export function compileMaterialsCss(design = {}, opts = {}) {
   const m = design.materials || {};
   const ty = design.typography || {};
   const ch = design.chrome || {};
@@ -392,6 +393,6 @@ export function compileMaterialsCss(design = {}, _opts = {}) {
   const out = [];
   if (parts.length) out.push(`@layer materials {\n${parts.join('\n')}\n}`);
   // Kit accents override `--accent` directly on `:root` in `@layer effects` (which cleanly beats `@layer pack` tokens).
-  if (dyn.kitAccents) out.push(`@layer effects {\n${KIT_ACCENT_RULES}\n}`);
+  if (dyn.kitAccents && !opts.safeMode) out.push(`@layer effects {\n${KIT_ACCENT_RULES}\n}`);
   return out.join('\n');
 }

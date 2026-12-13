@@ -6,6 +6,7 @@
 import DevHub from '../../core/hub.js';
 import * as semver from '../../lib/semver.js';
 import { parseLockfile, analyse } from './parse.js';
+import { initSearchBox } from '../../lib/search-bar.js';
 import '../../lib/findings.css';
 import './lockfile.css';
 
@@ -93,7 +94,7 @@ DevHub.register({
     function drawTab() {
       const box = $('#lk-tab', out);
       if (tab === 'why') {
-        box.innerHTML = `<div class="panel"><div class="input-ic" style="margin-bottom:12px">${icon('search', 14)}<input class="input mono" id="lk-q" list="lk-names" placeholder="Package name, e.g. debug" style="width:320px" spellcheck="false"><datalist id="lk-names">${[
+        box.innerHTML = `<div class="panel"><div class="dh-search" style="--search-w:210px;--search-w-open:330px;margin-bottom:12px">${icon('search', 14)}<input class="input mono" id="lk-q" list="lk-names" placeholder="Search packages…" spellcheck="false"><datalist id="lk-names">${[
           ...a.byName.keys(),
         ]
           .sort()
@@ -102,6 +103,7 @@ DevHub.register({
           .join('')}</datalist></div><div id="lk-why"></div></div>`;
         const qi = $('#lk-q', box);
         qi.value = q;
+        initSearchBox(qi);
         qi.oninput = DevHub.debounce(() => {
           q = lastName = qi.value.trim();
           why();

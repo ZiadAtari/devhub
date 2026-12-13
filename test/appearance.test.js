@@ -156,8 +156,11 @@ describe('appearance engine, theme packs & unified settings', () => {
     expect(document.querySelector('#cu-sel-all')).toBeTruthy();
     expect(document.querySelector('#cu-tl-all')).toBeNull();
     expect(document.querySelector('#cu-pf-exp')).toBeTruthy();
-    expect(document.querySelector('#cu-cfg-exp')).toBeTruthy();
-    document.querySelector('[data-tl-vis="regex"]').click();
+    expect(document.querySelector('#cu-adv-build #cu-cfg-exp')).toBeTruthy();
+    const visBtn = document.querySelector('[data-tl-vis="regex"]');
+    expect(visBtn.classList.contains('cust-vis')).toBe(true);
+    expect(visBtn.classList.contains('primary')).toBe(false);
+    visBtn.click();
     expect(Hub.isHidden('regex')).toBe(true);
     document.querySelector('#cu-sel-all').click();
     document.querySelector('#cu-sel-show').click();

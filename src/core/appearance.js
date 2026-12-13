@@ -145,8 +145,13 @@ function scheduleDraftSave(delay = 300) {
 function syncAppDataset(compiled) {
   if (typeof document === 'undefined') return;
   const d = document.documentElement.dataset;
+  const compiledRadius = typeof compiled?.materials?.radius === 'string' ? compiled.materials.radius : '';
   const wantRadius =
-    draft.skinOverride && typeof compiled?.materials?.radius === 'string' ? compiled.materials.radius : state.radius;
+    draft.skinOverride && compiledRadius
+      ? compiledRadius
+      : state.radius !== DEFAULT_APPEARANCE.radius
+        ? state.radius
+        : compiledRadius || state.radius;
   for (const [k, v] of [
     ['density', state.density],
     ['surface', state.surface],
@@ -175,8 +180,18 @@ const sanitizeApp = raw => {
   if (src.skin === 'linear' || src.skin === 'terminal' || src.skin === 'braun') src.skin = 'minimal';
   if (src.shell === 'dock' || src.shell === 'zen') src.shell = 'workbench';
   if (src.accent !== undefined && typeof src.accent !== 'string') delete src.accent;
-  const r = validateAppearance(src);
-  return { ...DEFAULT_APPEARANCE, ...(r.ok ? r.appearance : {}) };
+  const customSkin = typeof src.skin === 'string' && customSkins.some(s => s.id === src.skin) ? src.skin : '';
+  const customShell = typeof src.shell === 'string' && customShells.some(s => s.id === src.shell) ? src.shell : '';
+  const probe = { ...src };
+  if (customSkin) delete probe.skin;
+  if (customShell) delete probe.shell;
+  const r = validateAppearance(probe);
+  return {
+    ...DEFAULT_APPEARANCE,
+    ...(r.ok ? r.appearance : {}),
+    ...(customSkin ? { skin: customSkin } : {}),
+    ...(customShell ? { shell: customShell } : {}),
+  };
 };
 
 const sanitizeDraft = raw => {

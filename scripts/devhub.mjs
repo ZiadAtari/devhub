@@ -54,6 +54,7 @@ Build options:
   --custom-tools <paths>     Comma-separated relative paths to custom tool .js/.mjs files
   --exclude <a,b>            Comma-separated tool IDs to exclude
   --themes <a,b>             Comma-separated built-in theme IDs
+  --default-theme <id>       Default theme ("system" or a built-in theme ID)
   --connection <mode>        offline | allowlist | online
   --adapters <a,b>           file | gist | rest
   --hosts <origins>          Comma-separated allowed origins (for allowlist mode)

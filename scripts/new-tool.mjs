@@ -96,22 +96,25 @@ if (autoRegister) {
     `    entry: '/src/tools/${id}/index.js',`,
     `  },`,
   ].join('\n');
-  const toolsEndMarker = '\n};\n\nexport const THEMES';
-  if (!catalog.includes(toolsEndMarker)) {
+  const toolsEndRe = /(\r?\n\};\r?\n\r?\nexport const THEMES)/;
+  const endMatch = toolsEndRe.exec(catalog);
+  if (!endMatch) {
     console.error('Could not locate end of TOOLS in src/kits/catalog.js');
     process.exit(1);
   }
-  catalog = catalog.replace(toolsEndMarker, `\n${toolEntry}${toolsEndMarker}`);
+  const eol = catalog.includes('\r\n') ? '\r\n' : '\n';
+  catalog = catalog.replace(toolsEndRe, `\n${toolEntry}$1`.replace(/\r?\n/g, eol));
   writeFileSync('src/kits/catalog.js', catalog);
   console.log(
     `Created ${dir}/index.js and registered "${id}" in src/kits/catalog.js (kit: ${kit}, group: "${group}").`,
   );
 } else {
+  const key = id.includes('-') ? `'${id}'` : id;
   console.log(`Created ${dir}/index.js (kit: ${kit}, group: "${group}").`);
   console.log(
     `Next: register "${id}" in src/kits/catalog.js under KITS.${kit}.tools and TOOLS (or re-run with --register):`,
   );
   console.log(
-    `  ${id}: { id: '${id}', kit: '${kit}', name: '${name}', group: '${group}', desc: 'One-line description', entry: '/src/tools/${id}/index.js' },`,
+    `  ${key}: { id: '${id}', kit: '${kit}', name: '${name}', group: '${group}', desc: 'One-line description', entry: '/src/tools/${id}/index.js' },`,
   );
 }

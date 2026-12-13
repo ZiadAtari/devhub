@@ -384,7 +384,8 @@ export const dataFile = {
   },
 
   async init() {
-    if (!this.supported) return;
+    if (!this.supported || this._inited) return;
+    this._inited = true;
     // Pick up edits made elsewhere (another PC via OneDrive, another browser) when you come back to the tab,
     // and flush pending writes when you leave it. Added before anything can return early, so a file linked
     // later in the session (Create / Open existing data file) is kept in sync too.
@@ -518,6 +519,7 @@ export const dataFile = {
     this.timer = null;
     try {
       await idb.del('dataFile');
+      await idb.del('dataBase');
     } catch (e) {}
     this.set(null, 'none');
     toast('File unlinked. Data stays in this browser.');

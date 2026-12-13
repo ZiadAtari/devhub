@@ -399,8 +399,10 @@ export function validateCustomTool(raw, opts = {}) {
       if (!PIPELINE_OPS[op]) return { ok: false, error: `Unknown pipeline operation "${op}"` };
       if ((op === 'replace' || op === 'filter-lines' || op === 'extract') && (st.regex || op === 'extract')) {
         const pat = String(op === 'replace' ? st.find || '' : st.pattern || '');
-        const fl = String(st.flags || '');
-        if (!GLOBAL_SAFE_FLAGS_RE.test(fl)) return { ok: false, error: `Invalid regex flags "${fl}" in step ${i + 1}` };
+        const rawFl = String(st.flags || '');
+        const fl = op === 'filter-lines' ? rawFl.replace(/g/g, '') : rawFl;
+        if (!GLOBAL_SAFE_FLAGS_RE.test(fl))
+          return { ok: false, error: `Invalid regex flags "${rawFl}" in step ${i + 1}` };
         if (pat) {
           try {
             new RegExp(pat, fl);
@@ -409,7 +411,11 @@ export function validateCustomTool(raw, opts = {}) {
           }
         }
       }
-      steps.push({ ...st, op, enabled: st.enabled !== false });
+      const nextStep =
+        op === 'filter-lines' && st.flags !== undefined
+          ? { ...st, op, flags: String(st.flags).replace(/g/g, ''), enabled: st.enabled !== false }
+          : { ...st, op, enabled: st.enabled !== false };
+      steps.push(nextStep);
     }
     return {
       ok: true,
@@ -563,7 +569,8 @@ function applyPipelineStep(text, step) {
       const pat = String(step.pattern ?? '');
       if (!pat) return text;
       const invert = Boolean(step.invert);
-      const re = step.regex ? new RegExp(pat, String(step.flags || '')) : null;
+      const flags = String(step.flags || '').replace(/g/g, '');
+      const re = step.regex ? new RegExp(pat, flags) : null;
       return text
         .split(/\r?\n/)
         .filter(l => {

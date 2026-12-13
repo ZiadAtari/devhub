@@ -143,7 +143,16 @@ registerEffect({
   },
   vars(cfg, { palette, compileColor }) {
     const v = [`--fx-glow-radius:${cfg.radius}px`];
-    if (cfg.color) v.push(`--fx-glow-color:${compileColor(cfg.color, palette)}`);
+    const baseCol = cfg.color ? compileColor(cfg.color, palette) : 'var(--accent)';
+    if (cfg.strength !== undefined && cfg.strength < 1) {
+      const col =
+        cfg.strength <= 0
+          ? 'transparent'
+          : `color-mix(in srgb, ${baseCol} ${round(cfg.strength * 100, 1)}%, transparent)`;
+      v.push(`--fx-glow-color:${col}`);
+    } else if (cfg.color) {
+      v.push(`--fx-glow-color:${baseCol}`);
+    }
     return v;
   },
   css(cfg, { partSelector }) {
@@ -172,7 +181,16 @@ registerEffect({
   },
   vars(cfg, { palette, compileColor }) {
     const v = [`--fx-bloom-radius:${cfg.radius}px`];
-    if (cfg.color) v.push(`--fx-bloom-color:${compileColor(cfg.color, palette)}`);
+    const baseCol = cfg.color ? compileColor(cfg.color, palette) : 'var(--accent)';
+    if (cfg.strength !== undefined && cfg.strength < 1) {
+      const col =
+        cfg.strength <= 0
+          ? 'transparent'
+          : `color-mix(in srgb, ${baseCol} ${round(cfg.strength * 100, 1)}%, transparent)`;
+      v.push(`--fx-bloom-color:${col}`);
+    } else if (cfg.color) {
+      v.push(`--fx-bloom-color:${baseCol}`);
+    }
     return v;
   },
   css(cfg, { partSelector }) {

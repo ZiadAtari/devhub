@@ -10,6 +10,7 @@ import { openTicket, hooks, copyContext, editorOpts } from './ticket.js';
 import { taskCount } from '../../lib/markup.js';
 import { createEditor } from '../../lib/editor.js';
 import { modalStack } from '../../core/ui.js';
+import { attachSearchSuggestions } from '../../lib/search-bar.js';
 import { tasksHomeWidgets, tasksHomePalette } from './home-widget.js';
 
 const { $, $$, esc, icon, store, data, dataFile, toast, modal, download, go, todayStr } = DevHub;
@@ -122,8 +123,17 @@ function newTicket(fields) {
 }
 
 /* ---- search: free text plus qualifiers ---- */
-const SEARCH_HELP =
-  'is:blocked  is:working  is:open  is:done  is:subtask  has:subtasks  has:links  links:T-12  @name  #tag  p:1';
+const TASK_SEARCH_SUG = [
+  { token: 'is:blocked', desc: 'blocked' },
+  { token: 'is:open', desc: 'not done' },
+  { token: 'is:working', desc: 'in progress' },
+  { token: 'is:done', desc: 'completed' },
+  { token: 'has:subtasks', desc: 'parent' },
+  { token: 'has:links', desc: 'linked' },
+  { token: 'p:1', desc: 'urgent' },
+  { token: '@', desc: 'mention' },
+  { token: 'links:', desc: 'ticket ref' },
+];
 function matcher(q) {
   const words = [],
     tests = [];
@@ -195,7 +205,7 @@ DevHub.register({
   desc: 'Tickets, board and work log',
   keywords: 'tickets kanban todo board issues jira',
   homeWidgets: tasksHomeWidgets,
-  palette: tasksHomePalette,
+  palette: tasksPaletteSource,
   onArg(arg) {
     handleArg(arg);
   },
@@ -219,7 +229,7 @@ DevHub.register({
     ctx.actions.innerHTML = `<span id="tk-storage"></span><button class="btn primary" id="tk-new">${icon('plus')} New ticket <span class="kbd">N</span></button>`;
     el.innerHTML = `<div id="tk-banner"></div>
       <div class="toolbar">
-        <div class="search">${icon('search', 15)}<input class="input" id="tk-q" placeholder="Search…  try is:blocked, @name, links:T-1" spellcheck="false" title="${esc(SEARCH_HELP)}"></div>
+        <div class="dh-search" style="--search-w:190px;--search-w-open:340px">${icon('search', 15)}<input class="input" id="tk-q" placeholder="Search tickets…" spellcheck="false" autocomplete="off"></div>
         <select class="input" id="tk-pri"><option value="">All priorities</option>${Object.entries(PRI)
           .map(([k, v]) => `<option value="${k}">${v}</option>`)
           .join('')}</select>
@@ -234,6 +244,17 @@ DevHub.register({
     $('#tk-pri', el).value = U.pri;
     $('#tk-arch', el).checked = U.archived;
     $('#tk-q', el).value = U.q;
+    const searchCtrl = attachSearchSuggestions($('#tk-q', el), {
+      title: 'Filter shortcuts',
+      mode: 'append',
+      getItems: () => {
+        const topTags = [...new Set(DB.all().flatMap(t => t.tags))]
+          .sort()
+          .slice(0, 3)
+          .map(g => ({ token: '#' + g, desc: 'tag' }));
+        return [...TASK_SEARCH_SUG, ...topTags];
+      },
+    });
 
     function filtered() {
       const match = matcher(U.q);
@@ -333,6 +354,7 @@ DevHub.register({
     ui.search = q => {
       $('#tk-q', el).value = q;
       U.q = q;
+      searchCtrl?.syncVal();
       refresh();
     };
 
@@ -349,6 +371,7 @@ DevHub.register({
         e.stopPropagation();
         e.target.value = '';
         U.q = '';
+        searchCtrl?.syncVal();
         refresh();
       }
     });
@@ -680,8 +703,9 @@ DevHub.tasks = {
   blockers: t => DB.openBlockers(t),
   ref: id => DB.ref(id),
 };
-DevHub.paletteSources.push(q => {
+function tasksPaletteSource(q) {
   const acts = [
+    ...tasksHomePalette(q),
     {
       section: 'Actions',
       label: 'New ticket',
@@ -689,7 +713,6 @@ DevHub.paletteSources.push(q => {
       kw: 'create add task issue',
       run: () => go('tasks', 'new'),
     },
-    { section: 'Actions', label: 'Export full backup', icon: 'download', kw: 'backup save json', run: exportBackup },
   ];
   const a = DB.active();
   if (a)
@@ -740,7 +763,7 @@ DevHub.paletteSources.push(q => {
         run: () => go('tasks', t.id),
       })),
   );
-});
+}
 DB.load();
 const updateCount = () => DevHub.setNavCount('tasks', DB.stats().open);
 DB.listeners.add(updateCount);

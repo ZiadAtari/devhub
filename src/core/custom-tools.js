@@ -414,17 +414,17 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   $('.ct-copy', el).addEventListener('click', () => Hub.copy(lastCopyText));
   wireHandoff(el, () => lastCopyText);
 
-  if (ctx.onKey) {
-    ctx.onKey(e => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        exec();
-      }
-    });
-  }
+  const onKeyDown = e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      exec();
+    }
+  };
+  el.addEventListener('keydown', onKeyDown);
 
   exec();
   return () => {
+    el.removeEventListener('keydown', onKeyDown);
     stopLive();
     runner.cancel();
   };
@@ -521,6 +521,7 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
   let raf = 0;
   let onPaste = null;
   let offTheme = () => {};
+  let events = [];
 
   const showError = err => {
     if (!outBox.isConnected) return;
@@ -537,6 +538,8 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
     cancelAnimationFrame(raf);
     offTheme();
     if (onPaste) document.removeEventListener('paste', onPaste);
+    for (const ev of events) ev?.bitmap?.close?.();
+    events = [];
     session.stop();
   };
   if (typeof canvas.transferControlToOffscreen !== 'function') {
@@ -550,7 +553,6 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
   const mouse = { x: 0, y: 0, down: false, buttons: 0, inside: false, pressure: 0 };
   const keys = new Set();
   let wheel = 0;
-  let events = [];
   const push = ev => {
     if (events.length < LIVE_MAX_EVENTS) events.push(ev);
   };
