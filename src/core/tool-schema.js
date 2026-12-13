@@ -3,13 +3,14 @@
    synchronous SHA-256 helper for runtime custom tools. Zero DOM imports.
    ============================================================================= */
 
+import { HEX6_RE as HEX_COLOR_RE, isObj, isSafeSvgFragment } from './lib/guards.js';
+
 // Live script tools are whole little apps (Paint, Neon Lab), so their source gets real room.
 export const MAX_SCRIPT_CODE_CHARS = 262144;
 export const TOOL_SCHEMA_VERSION = 1;
 export const CUSTOM_TOOL_MODES = ['template', 'reference', 'pipeline', 'script'];
 export const FIELD_TYPES = ['text', 'textarea', 'select', 'checkbox', 'number', 'range', 'color'];
 const FIELD_TYPE_SET = new Set(FIELD_TYPES);
-const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 const ALLOWED_SVG_TAGS = new Set(['path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse']);
 const SAFE_FLAGS_RE = /^[imsu]*$/;
 const GLOBAL_SAFE_FLAGS_RE = /^[gimsu]*$/;
@@ -164,18 +165,8 @@ export function sanitizeIconValue(rawIcon, knownIcons = null) {
   const s = String(rawIcon).trim();
   if (!s) return { ok: true, icon: 'bolt' };
   if (s.startsWith('<')) {
-    if (s.length > 4096) return { ok: false, error: 'Custom SVG icon exceeds 4 KB limit' };
-    if (/<!--|on[a-z]+\s*=|javascript:|data:|style\s*=|href\s*=|xlink:href\s*=/i.test(s)) {
-      return { ok: false, error: 'Unsafe attributes or scripts are not allowed in custom SVG icons' };
-    }
-    const tags = [...s.matchAll(/<\/?([a-zA-Z][a-zA-Z0-9:-]*)/g)].map(m => m[1].toLowerCase());
-    if (!tags.length || tags.some(t => !ALLOWED_SVG_TAGS.has(t))) {
-      return {
-        ok: false,
-        error: 'Custom SVG icons may only contain basic shape tags (<path>, <circle>, <rect>, etc.)',
-      };
-    }
-    return { ok: true, icon: s };
+    const svgRes = isSafeSvgFragment(s, ALLOWED_SVG_TAGS);
+    return svgRes.ok ? { ok: true, icon: s } : svgRes;
   }
   if (!/^[a-z0-9-]+$/.test(s)) return { ok: false, error: `Invalid icon key "${s}"` };
   if (knownIcons && !knownIcons[s]) return { ok: true, icon: 'bolt' };
@@ -201,7 +192,7 @@ function validateFields(rawFields, maxCount, label = 'fields') {
   const fields = [];
   for (let i = 0; i < rawFields.length; i++) {
     const f = rawFields[i];
-    if (!f || typeof f !== 'object' || Array.isArray(f)) {
+    if (!isObj(f)) {
       return { ok: false, error: `${label}[${i}] must be an object` };
     }
     const key = String(f.key || '').trim();

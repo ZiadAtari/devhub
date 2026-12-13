@@ -11,6 +11,7 @@ import {
   oklchToHex,
 } from '../src/core/color-engine.js';
 import { sanitizeCustomCss, validateFontEntry, validatePack } from '../src/core/theme-schema.js';
+import { compileMaterialsCss } from '../src/core/material-presets.js';
 import {
   buildFontCss,
   buildScopedCustomCss,
@@ -312,7 +313,7 @@ describe('Style Packs v2, OKLCH color engine & Live Style Studio', () => {
 
     expect(appearance.getDraft().mixins.palette).toBe('solarized-light');
     expect(appearance.getDraft().mixins.materials).toBe('crt-phosphor');
-    expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#f8f4e8');
+    expect(document.getElementById('dh-pack-tokens')?.textContent).toContain('--bg:#f8f4e8');
     expect(document.documentElement.dataset.matEnclosure).toBe('wireframe');
 
     // Reopening Style Studio preserves selected dropdown values
@@ -326,7 +327,7 @@ describe('Style Packs v2, OKLCH color engine & Live Style Studio', () => {
     nextPal.value = 'braun-light';
     nextPal.dispatchEvent(new Event('change', { bubbles: true }));
     expect(appearance.getDraft().mixins.palette).toBe('braun-light');
-    expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#e9e3d5');
+    expect(document.getElementById('dh-pack-tokens')?.textContent).toContain('--bg:#e9e3d5');
 
     // Selecting Active pack ("") clears that layer cleanly
     const resetMat = reopened.querySelector('[data-st-mixin="materials"]');
@@ -524,17 +525,18 @@ describe('Style Packs v2, OKLCH color engine & Live Style Studio', () => {
       colorScheme: 'dark',
       tokens: { '--bg': '#111111', '--border-w': '3px', '--depth': '0.9', '--label-tracking': '0.2em' },
     };
+    const tokCss = () => document.getElementById('dh-pack-tokens')?.textContent || '';
     paintCompiled(compilePack(validatePack(base).pack, 'dark'));
-    const st = document.documentElement.style;
-    expect(st.getPropertyValue('--border-w')).toBe('3px');
-    expect(st.getPropertyValue('--depth')).toBe('0.9');
-    expect(st.getPropertyValue('--label-tracking')).toBe('0.2em');
+    expect(document.documentElement.style.getPropertyValue('--border-w')).toBe('');
+    expect(tokCss()).toContain('--border-w:3px');
+    expect(tokCss()).toContain('--depth:0.9');
+    expect(tokCss()).toContain('--label-tracking:0.2em');
 
     const withMats = { ...base, materials: { borders: 'bold', depth: 0.2 }, typography: { labelTracking: 0.1 } };
     paintCompiled(compilePack(validatePack(withMats).pack, 'dark'));
-    expect(st.getPropertyValue('--border-w')).toBe('2px');
-    expect(st.getPropertyValue('--depth')).toBe('0.2');
-    expect(st.getPropertyValue('--label-tracking')).toBe('0.1em');
+    expect(tokCss()).toContain('--border-w:2px');
+    expect(tokCss()).toContain('--depth:0.2');
+    expect(tokCss()).toContain('--label-tracking:0.1em');
   });
 
   it('applies chrome.density as the density default when a pack is picked', () => {
@@ -544,9 +546,54 @@ describe('Style Packs v2, OKLCH color engine & Live Style Studio', () => {
     expect(appearance.get().density).toBe('spacious');
   });
 
-  it('declares kit accents below <html> so inline pack tokens do not mask them', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/styles/materials.css'), 'utf8');
-    expect(css).toMatch(/\[data-kit-accents='true'\]\[data-active-kit='debug'\] body \{/);
-    expect(css).not.toMatch(/\[data-active-kit='debug'\] \{/);
+  it('declares kit accents directly on :root in @layer effects (above @layer pack tokens)', () => {
+    const css = compileMaterialsCss({ dynamic: { kitAccents: true } });
+    expect(css).toContain('@layer effects');
+    expect(css).toMatch(/:root\[data-kit-accents='true'\]\[data-active-kit='debug'\] \{/);
+    expect(css).not.toContain('body {');
+  });
+
+  it('skips rewriting unchanged style tags and attributes during incremental paintCompiled calls', () => {
+    const pack = validatePack({
+      schemaVersion: 3,
+      id: 'diff-paint',
+      name: 'Diff Paint',
+      colorScheme: 'dark',
+      tokens: { '--bg': '#101418', '--text': '#e8eaed', '--accent': '#6b8cff' },
+      fonts: [{ role: 'sans', family: 'DiffSans', dataUri: 'data:font/woff2;base64,d09GMgABAAAAAA==' }],
+      materials: { depth: 0.45 },
+      components: { card: { background: '#171c22' } },
+    }).pack;
+    const c1 = compilePack(pack, 'dark');
+    paintCompiled(c1);
+
+    const fontEl = document.getElementById('dh-pack-fonts');
+    const v3El = document.getElementById('dh-pack-v3');
+    const tokEl = document.getElementById('dh-pack-tokens');
+    expect(fontEl?.textContent).toContain('DiffSans');
+    expect(v3El?.textContent).toContain('#171c22');
+
+    let mutations = 0;
+    const obs = new MutationObserver(() => {
+      mutations++;
+    });
+    obs.observe(document.documentElement, { attributes: true });
+    obs.observe(fontEl, { childList: true, characterData: true, subtree: true });
+    obs.observe(v3El, { childList: true, characterData: true, subtree: true });
+
+    // Identical repaint touches neither style tags nor root attributes/styles
+    paintCompiled(c1);
+    obs.takeRecords();
+    expect(mutations).toBe(0);
+
+    // Changing only depth updates dh-pack-tokens while leaving dh-pack-fonts and dh-pack-v3 untouched
+    const c2 = compilePack({ ...pack, materials: { depth: 0.8 } }, 'dark');
+    paintCompiled(c2);
+    expect(tokEl?.textContent).toContain('--depth:0.8');
+    const fontAndV3Mut = obs
+      .takeRecords()
+      .filter(m => m.target === fontEl || m.target === v3El || fontEl.contains(m.target) || v3El.contains(m.target));
+    obs.disconnect();
+    expect(fontAndV3Mut).toHaveLength(0);
   });
 });

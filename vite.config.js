@@ -15,6 +15,18 @@ const CSP = buildCsp(resolved);
 const VIRTUAL_ID = 'virtual:devhub-bundle';
 const RESOLVED_VIRTUAL_ID = '\0' + VIRTUAL_ID;
 
+const devhubCssLayers = () => ({
+  name: 'devhub-css-layers',
+  transform(code, id) {
+    const clean = id.replace(/\\/g, '/').split('?')[0];
+    if (!clean.endsWith('.css') || clean.includes('/src/styles/') || /@layer\b/.test(code)) return null;
+    let layer = 'tool';
+    if (clean.includes('/src/lib/')) layer = 'primitives';
+    else if (clean.includes('/src/core/')) layer = 'app';
+    return { code: `@layer ${layer} {\n${code}\n}`, map: null };
+  },
+});
+
 const devhubComposer = () => ({
   name: 'devhub-composer',
   buildStart() {
@@ -70,7 +82,13 @@ export default defineConfig({
       connection: resolved.connection,
     }),
   },
-  plugins: [devhubComposer(), dynamicCsp(), viteSingleFile({ removeViteModuleLoader: true }), renameOutput()],
+  plugins: [
+    devhubCssLayers(),
+    devhubComposer(),
+    dynamicCsp(),
+    viteSingleFile({ removeViteModuleLoader: true }),
+    renameOutput(),
+  ],
   build: {
     target: 'es2020',
     outDir: 'dist',

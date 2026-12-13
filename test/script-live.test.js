@@ -177,14 +177,80 @@ describe('script tools: live outputs', () => {
     await expect(g).resolves.toEqual({ hud: '', stop: false, keep: null });
   });
 
-  it('reads the active theme for live tools without throwing', async () => {
+  it('reads the active theme snapshot and pack fonts and pushes updates via themes.onChange', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const { themes } = await import('../src/core/themes.js');
     const { readLiveTheme, collectThemeFonts } = await import('../src/core/custom-tools.js');
-    const el = document.createElement('div');
-    document.body.appendChild(el);
-    const th = readLiveTheme(el);
-    expect(typeof th.dark).toBe('boolean');
-    expect(Array.isArray(collectThemeFonts(th))).toBe(true);
-    el.remove();
+    themes.register(JSON.parse(readFileSync(resolve(process.cwd(), 'src/themes/dark.json'), 'utf8')));
+    themes.register(JSON.parse(readFileSync(resolve(process.cwd(), 'src/themes/light.json'), 'utf8')));
+    themes.init('dark');
+
+    const woff2B64 = 'd09GMgABAAAAAA==';
+    const ok = themes.importTheme(
+      {
+        schemaVersion: 2,
+        id: 'snap-pack',
+        name: 'Snap Pack',
+        colorScheme: 'dark',
+        schemes: {
+          dark: {
+            tokens: { '--bg': '#101218', '--accent': '#38bdf8' },
+          },
+        },
+        fonts: [
+          {
+            role: 'mono',
+            family: 'SnapMono',
+            dataUri: `data:font/woff2;base64,${woff2B64}`,
+            weight: '400',
+            style: 'normal',
+          },
+        ],
+        materials: { radius: { sm: 3, md: 7, lg: 12 } },
+      },
+      true,
+    );
+    expect(ok.id).toBe('snap-pack');
+
+    const snap = themes.snapshot();
+    for (const k of [
+      'bg',
+      'bg2',
+      'panel',
+      'panel2',
+      'text',
+      'muted',
+      'faint',
+      'border',
+      'border2',
+      'accent',
+      'accentWeak',
+      'onAccent',
+      'ok',
+      'warn',
+      'err',
+    ]) {
+      expect(snap.theme[k]).toMatch(/^#[0-9a-f]{6,8}$/);
+    }
+    expect(snap.theme.bg).toBe('#101218');
+    expect(snap.theme.accent).toBe('#38bdf8');
+    expect(snap.theme.radius).toBe(7);
+    expect(snap.theme.mono).toContain('SnapMono');
+    expect(snap.fonts).toEqual([{ family: 'SnapMono', data: woff2B64, weight: '400', style: 'normal' }]);
+
+    expect(readLiveTheme()).toEqual(snap.theme);
+    expect(collectThemeFonts()).toEqual(snap.fonts);
+
+    const events = [];
+    const off = themes.onChange(st => events.push(st.id));
+    themes.apply('light', true);
+    expect(events).toContain('light');
+    expect(readLiveTheme().dark).toBe(false);
+    off();
+    themes.apply('dark', true);
+    expect(events).toEqual(['light']);
+    themes.removeTheme('snap-pack');
   });
 
   it('makes saved file names safe and gives them the right extension', async () => {

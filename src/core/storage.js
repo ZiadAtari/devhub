@@ -31,7 +31,7 @@ const FILE_SCOPED = [
   /^home-layout$/,
   /^home-tools-filter$/,
   /^workbench-/,
-  /^custom-css-consent$/,
+  /^capability-trust$/,
   /^safe-style-mode$/,
 ];
 export const isFileScopedKey = k => FILE_SCOPED.some(re => re.test(k));
@@ -52,6 +52,19 @@ const MIGRATED_KEY = 'setup-scoped';
 export const store = {
   ns: 'devhub:',
   scope: undefined,
+  _listeners: new Set(),
+  onChange(fn) {
+    if (typeof fn !== 'function') return () => {};
+    this._listeners.add(fn);
+    return () => this._listeners.delete(fn);
+  },
+  _emit(k) {
+    for (const fn of this._listeners) {
+      try {
+        fn(k);
+      } catch (e) {}
+    }
+  },
   key(k) {
     if (this.scope === undefined) this.initScope();
     return this.scope && isFileScopedKey(k) ? `${this.ns}@${this.scope}:${k}` : this.ns + k;
@@ -60,6 +73,7 @@ export const store = {
   // opened afterwards (normally the one already in use), so later files start clean.
   initScope(scope = fileScopeId()) {
     this.scope = scope;
+    this._emit('*');
     if (!scope) return;
     try {
       if (localStorage.getItem(this.ns + MIGRATED_KEY)) return;
@@ -86,6 +100,7 @@ export const store = {
     try {
       localStorage.setItem(this.key(k), JSON.stringify(v));
       this.failed = false;
+      this._emit(k);
       return true;
     } catch (e) {
       // one warning per failure streak, not one per keystroke
@@ -102,45 +117,121 @@ export const store = {
   del(k) {
     try {
       localStorage.removeItem(this.key(k));
+      this._emit(k);
     } catch (e) {}
   },
 };
 
 /* ---- tiny IndexedDB key/value (used to remember a linked data file) ---- */
 export const idb = {
+  _db: null,
+  _dbPromise: null,
+  _clear() {
+    this._db = null;
+    this._dbPromise = null;
+  },
   open() {
-    return new Promise((res, rej) => {
-      const r = indexedDB.open('devhub', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('kv');
-      r.onsuccess = () => res(r.result);
-      r.onerror = () => rej(r.error);
+    if (this._dbPromise) return this._dbPromise;
+    this._dbPromise = new Promise((res, rej) => {
+      let r;
+      try {
+        r = indexedDB.open('devhub', 1);
+      } catch (e) {
+        this._dbPromise = null;
+        return rej(e);
+      }
+      r.onupgradeneeded = () => {
+        if (!r.result.objectStoreNames.contains('kv')) r.result.createObjectStore('kv');
+      };
+      r.onsuccess = () => {
+        const db = r.result;
+        this._db = db;
+        const drop = () => {
+          if (this._db === db) this._clear();
+        };
+        db.onclose = drop;
+        db.onversionchange = () => {
+          try {
+            db.close();
+          } catch (e) {}
+          drop();
+        };
+        res(db);
+      };
+      r.onerror = () => {
+        this._clear();
+        rej(r.error);
+      };
+      r.onblocked = () => {
+        this._clear();
+        rej(new Error('IndexedDB open blocked'));
+      };
     });
+    return this._dbPromise;
   },
-  async get(k) {
-    const db = await this.open();
-    return new Promise((res, rej) => {
-      const q = db.transaction('kv').objectStore('kv').get(k);
-      q.onsuccess = () => res(q.result);
-      q.onerror = () => rej(q.error);
-    });
+  reset() {
+    try {
+      this._db?.close();
+    } catch (e) {}
+    this._clear();
   },
-  async set(k, v) {
-    const db = await this.open();
-    return new Promise((res, rej) => {
-      const tx = db.transaction('kv', 'readwrite');
-      tx.objectStore('kv').put(v, k);
-      tx.oncomplete = () => res();
-      tx.onerror = () => rej(tx.error);
-    });
+  async _tx(mode, fn) {
+    const run = db =>
+      new Promise((res, rej) => {
+        const tx = db.transaction('kv', mode);
+        const st = tx.objectStore('kv');
+        if (mode === 'readonly') {
+          const q = fn(st);
+          q.onsuccess = () => res(q.result);
+          q.onerror = () => rej(q.error);
+        } else {
+          fn(st);
+          tx.oncomplete = () => res();
+          tx.onerror = () => rej(tx.error);
+        }
+      });
+    try {
+      return await run(await this.open());
+    } catch (e) {
+      if (e && (e.name === 'InvalidStateError' || e.name === 'TransactionInactiveError')) {
+        this._clear();
+        return await run(await this.open());
+      }
+      throw e;
+    }
   },
-  async del(k) {
-    const db = await this.open();
-    return new Promise((res, rej) => {
-      const tx = db.transaction('kv', 'readwrite');
-      tx.objectStore('kv').delete(k);
-      tx.oncomplete = () => res();
-      tx.onerror = () => rej(tx.error);
-    });
+  get(k) {
+    return this._tx('readonly', st => st.get(k));
+  },
+  set(k, v) {
+    return this._tx('readwrite', st => st.put(v, k));
+  },
+  del(k) {
+    return this._tx('readwrite', st => st.delete(k));
+  },
+  scopedKey(kind, id) {
+    if (store.scope === undefined) store.initScope();
+    return `${store.scope ? `@${store.scope}:` : ''}${kind}/${id}`;
+  },
+  async getScoped(kind, id, legacyKey) {
+    const key = this.scopedKey(kind, id);
+    const cur = await this.get(key);
+    if (cur !== undefined) return cur;
+    if (!legacyKey || legacyKey === key) return undefined;
+    const legacy = await this.get(legacyKey);
+    if (legacy !== undefined) {
+      await this.set(key, legacy).catch(() => {});
+      await this.del(legacyKey).catch(() => {});
+    }
+    return legacy;
+  },
+  setScoped(kind, id, v) {
+    return this.set(this.scopedKey(kind, id), v);
+  },
+  async delScoped(kind, id, legacyKey) {
+    const key = this.scopedKey(kind, id);
+    await this.del(key);
+    if (legacyKey && legacyKey !== key) await this.del(legacyKey);
   },
 };
 
@@ -155,8 +246,13 @@ export function parseDataFile(text) {
   } catch (e) {
     throw new Error('That file is not valid JSON');
   }
-  if (obj && obj.format === 2 && obj.data && typeof obj.data === 'object')
-    return { savedAt: +obj.savedAt || 0, items: obj.data };
+  if (obj && obj.format === 2 && obj.data && typeof obj.data === 'object') {
+    return {
+      savedAt: +obj.savedAt || 0,
+      items: obj.data,
+      ...(Array.isArray(obj.packs) ? { packs: obj.packs } : {}),
+    };
+  }
   if (obj && Array.isArray(obj.tasks)) return { savedAt: +obj.savedAt || 0, items: { tasks: obj } };
   throw new Error('That file is not a DevHub data file');
 }
@@ -242,19 +338,17 @@ export const data = {
       }),
     );
   },
-  serialize() {
-    return JSON.stringify(
-      {
-        app: 'devhub',
-        format: 2,
-        appVersion: VERSION,
-        savedAt: this.doc.savedAt,
-        exportedAt: new Date().toISOString(),
-        data: this.doc.items,
-      },
-      null,
-      2,
-    );
+  serialize(extra = {}) {
+    const payload = {
+      app: 'devhub',
+      format: 2,
+      appVersion: VERSION,
+      savedAt: this.doc.savedAt,
+      exportedAt: new Date().toISOString(),
+      data: this.doc.items,
+    };
+    if (Array.isArray(extra.packs) && extra.packs.length) payload.packs = extra.packs;
+    return JSON.stringify(payload, null, 2);
   },
 };
 

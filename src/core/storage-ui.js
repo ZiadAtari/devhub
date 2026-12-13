@@ -7,10 +7,12 @@ import { $, esc, todayStr } from './util.js';
 import { icon } from './icons.js';
 import { toast, modal, download, pickFile } from './ui.js';
 import { store, data, dataFile, parseDataFile } from './storage.js';
+import { themes } from './themes.js';
 import { VERSION } from './version.js';
 
-export function exportBackup() {
-  download(`devhub-backup-${todayStr()}.json`, data.serialize());
+export async function exportBackup() {
+  const packs = await themes.exportAllCustomPacks();
+  download(`devhub-backup-${todayStr()}.json`, data.serialize({ packs }));
   store.set('last-backup', Date.now());
   toast('Backup downloaded');
   dataFile.changed();
@@ -28,8 +30,21 @@ export async function importBackup() {
   if (!confirm(`Replace your current data with the data in ${f.name}?\n\nTip: export a backup first if you're unsure.`))
     return;
   data.replace(Object.assign({}, incoming, { savedAt: Date.now() }), true);
+  let restoredPacks = 0;
+  if (Array.isArray(incoming.packs)) {
+    for (const p of incoming.packs) {
+      try {
+        themes.importTheme(p, false, { trustCustomCss: false });
+        restoredPacks++;
+      } catch (e) {}
+    }
+  }
   dataFile.queueWrite();
-  toast('Imported ' + f.name);
+  toast(
+    restoredPacks
+      ? `Imported ${f.name} (${restoredPacks} style pack${restoredPacks === 1 ? '' : 's'})`
+      : 'Imported ' + f.name,
+  );
 }
 export const lastBackup = () => store.get('last-backup', (data.get('tasks') || {}).lastBackup || null);
 

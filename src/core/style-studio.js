@@ -3,11 +3,14 @@
    contrast, Material/Texture/Typography/Chrome craft, Photo Extractor, WOFF2
    Fonts, Layer Mixer, Undo/Redo, Before/After compare, Portable Export).
    ============================================================================= */
+import Hub from './hub.js';
 import { $, esc } from './util.js';
 import { icon } from './icons.js';
 import { toast, copy, download } from './ui.js';
 import { themes } from './themes.js';
 import { appearance } from './appearance.js';
+import { renderPackCard } from './pack-picker.js';
+import '../styles/style-studio.css';
 import {
   CHROME_OPTIONS,
   DYNAMIC_OPTIONS,
@@ -210,12 +213,7 @@ function renderPacksTab(compiled, list) {
         <span>Switch or Remix Installed Pack</span>
       </div>
       <div class="st-chips">
-        ${list
-          .map(
-            t =>
-              `<span class="st-chip-grp${t.id === compiled.packId ? ' on' : ''}"><button type="button" class="st-chip" data-st-pick-pack="${esc(t.id)}">${esc(t.name)}</button><button type="button" class="st-chip-del" data-st-del-pack="${esc(t.id)}" title="Delete ${esc(t.name)}" aria-label="Delete ${esc(t.name)}">${icon('trash', 11)}</button></span>`,
-          )
-          .join('')}
+        ${list.map(t => renderPackCard(t, { variant: 'chip', on: t.id === compiled.packId })).join('')}
       </div>
     </div>
   `;
@@ -510,13 +508,28 @@ function bindStudioEvents() {
     const t = e.target;
     const scheme = themes.activeScheme();
     if (t.dataset.stSeed) {
-      appearance.updateDraft('seed', { scheme, seed: { [t.dataset.stSeed]: t.value } }, { recordUndo: false });
+      appearance.updateDraft(
+        'seed',
+        { scheme, seed: { [t.dataset.stSeed]: t.value } },
+        { recordUndo: false, live: true },
+      );
       const strip = $('#st-contrast-strip', studioEl);
-      if (strip) strip.innerHTML = contrastHtml(appearance.compiled().tokens);
+      if (strip) {
+        const updateStrip = () => {
+          const c = themes.compiled() || appearance.compiled();
+          strip.innerHTML = contrastHtml(c.tokens);
+        };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(updateStrip);
+        else updateStrip();
+      }
       return;
     }
     if (t.dataset.stTok) {
-      appearance.updateDraft('schemeToken', { scheme, key: t.dataset.stTok, val: t.value }, { recordUndo: false });
+      appearance.updateDraft(
+        'schemeToken',
+        { scheme, key: t.dataset.stTok, val: t.value },
+        { recordUndo: false, live: true },
+      );
       return;
     }
     if (t.dataset.stRange) {
@@ -528,11 +541,11 @@ function bindStudioEvents() {
         appearance.updateDraft(
           'materials',
           { radius: { sm: Math.max(0, Math.round(v * 0.5)), md: v, lg: v + 2 } },
-          { recordUndo: false },
+          { recordUndo: false, live: true },
         );
       } else if (k === 'depth') {
         if (valEl) valEl.textContent = `${v}%`;
-        appearance.updateDraft('materials', { depth: Number((v / 100).toFixed(2)) }, { recordUndo: false });
+        appearance.updateDraft('materials', { depth: Number((v / 100).toFixed(2)) }, { recordUndo: false, live: true });
       } else if (k === 'texPitch' || k === 'texOp') {
         const curTex = (appearance.compiled().textures && appearance.compiled().textures[0]) || {
           zone: 'rail-top',
@@ -546,20 +559,20 @@ function bindStudioEvents() {
           ...(k === 'texPitch' ? { pitch: v } : { opacity: Number((v / 100).toFixed(2)) }),
         };
         if (valEl) valEl.textContent = k === 'texPitch' ? `${v}px` : `${v}%`;
-        appearance.updateDraft('textures', [next], { recordUndo: false });
+        appearance.updateDraft('textures', [next], { recordUndo: false, live: true });
       } else if (k === 'baseSize' || k === 'codeSize') {
         if (valEl) valEl.textContent = `${v}px`;
-        appearance.updateDraft('typography', { [k]: v }, { recordUndo: false });
+        appearance.updateDraft('typography', { [k]: v }, { recordUndo: false, live: true });
       } else if (k === 'sidebarWidth') {
         if (valEl) valEl.textContent = `${v}px`;
-        appearance.updateDraft('chrome', { sidebarWidth: v }, { recordUndo: false });
+        appearance.updateDraft('chrome', { sidebarWidth: v }, { recordUndo: false, live: true });
       }
       return;
     }
     if (t.id === 'st-logo-txt') {
-      appearance.updateDraft('chrome', { brandLogo: t.value.slice(0, 6) }, { recordUndo: false });
+      appearance.updateDraft('chrome', { brandLogo: t.value.slice(0, 6) }, { recordUndo: false, live: true });
     } else if (t.id === 'st-css-ed') {
-      appearance.updateDraft('customCss', t.value, { recordUndo: false });
+      appearance.updateDraft('customCss', t.value, { recordUndo: false, live: true });
     } else if (t.id === 'st-tok-q') {
       tokenFilter = t.value;
       const pos = t.selectionStart;
@@ -574,6 +587,7 @@ function bindStudioEvents() {
 
   studioEl.onchange = async e => {
     const t = e.target;
+    appearance.flushPending();
     if (t.dataset.stSeed || t.dataset.stTok) {
       renderStudio();
       return;
@@ -740,9 +754,7 @@ function bindStudioEvents() {
     }
     const pickPack = t.closest('[data-st-pick-pack]');
     if (pickPack) {
-      appearance.clearDraft(true);
-      const p = themes.apply(pickPack.dataset.stPickPack, true);
-      appearance.applyPackDefaults(p);
+      appearance.selectPack(pickPack.dataset.stPickPack);
       return renderStudio();
     }
     const matBtn = t.closest('[data-st-mat]');
@@ -859,4 +871,27 @@ export function openStyleStudio(initialTab = 'craft') {
   }
   renderStudio();
   return studioEl;
+}
+
+let studioFeatureInit = false;
+export function initStyleStudioFeature() {
+  Hub.openStyleStudio = openStyleStudio;
+  if (studioFeatureInit) return;
+  studioFeatureInit = true;
+  Hub.paletteSources.push(() => [
+    {
+      section: 'Actions',
+      label: 'Open Style Studio',
+      icon: 'sparkles',
+      kw: 'style studio theme pack builder colors materials textures fonts custom css',
+      run: () => openStyleStudio('craft'),
+    },
+    {
+      section: 'Actions',
+      label: 'Extract style pack from image…',
+      icon: 'palette',
+      kw: 'photo image palette extractor theme pack',
+      run: () => openStyleStudio('packs'),
+    },
+  ]);
 }

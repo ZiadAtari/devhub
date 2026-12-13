@@ -78,6 +78,8 @@ export function loadConfig(overrides = {}, env = process.env, rootDir = ROOT) {
     themes: Array.isArray(raw.themes) ? raw.themes.slice() : ['dark', 'light'],
     defaultTheme: raw.defaultTheme || 'system',
     runtimeCustomTools: raw.runtimeCustomTools !== false,
+    styleStudio: raw.styleStudio !== false,
+    liquidGlass: raw.liquidGlass !== false,
     connection: {
       mode: raw.connection?.mode || 'offline',
       adapters: Array.isArray(raw.connection?.adapters) ? raw.connection.adapters.slice() : ['file'],
@@ -231,6 +233,14 @@ export function validateAndResolveConfig(rawConfig, meta = {}) {
     throw new Error('runtimeCustomTools must be a boolean');
   }
   const runtimeCustomTools = rawConfig.runtimeCustomTools !== false;
+  if (rawConfig.styleStudio !== undefined && typeof rawConfig.styleStudio !== 'boolean') {
+    throw new Error('styleStudio must be a boolean');
+  }
+  const styleStudio = rawConfig.styleStudio !== false;
+  if (rawConfig.liquidGlass !== undefined && typeof rawConfig.liquidGlass !== 'boolean') {
+    throw new Error('liquidGlass must be a boolean');
+  }
+  const liquidGlass = rawConfig.liquidGlass !== false;
 
   if (!FILENAME_RE.test(filename)) {
     throw new Error(`Invalid output.filename "${filename}". Must be a safe .html filename without directories.`);
@@ -247,6 +257,8 @@ export function validateAndResolveConfig(rawConfig, meta = {}) {
     themes: [...themeSet],
     defaultTheme,
     runtimeCustomTools,
+    styleStudio,
+    liquidGlass,
     connection: {
       mode,
       adapters: [...adapterSet],
@@ -295,6 +307,16 @@ export function generateVirtualEntry(resolved) {
   if (resolved.runtimeCustomTools !== false) {
     lines.push("import { initCustomToolsFeature } from '/src/core/tool-builder-ui.js';");
     lines.push('initCustomToolsFeature();');
+  }
+
+  if (resolved.styleStudio !== false) {
+    lines.push("import { initStyleStudioFeature } from '/src/core/style-studio.js';");
+    lines.push('initStyleStudioFeature();');
+  }
+
+  if (resolved.liquidGlass !== false) {
+    lines.push("import { initLiquidGlassFeature } from '/src/core/liquid-glass.js';");
+    lines.push('initLiquidGlassFeature();');
   }
 
   return lines.join('\n') + '\n';

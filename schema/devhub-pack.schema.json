@@ -1293,9 +1293,9 @@
     },
     "components": {
       "type": "object",
-      "description": "Keys are \"part\" or \"part:state\". Parts: app, sidebar, brand, brand.logo, brand.name, nav.group, nav.item, tabbar, tab, topbar, canvas, panel, card, slot, slot.head, slot.title, slot.notch, stage.title, clock, smart-input, button, button.primary, button.ghost, button.danger, input, code, chip, segment, kbd, modal, menu, toast. States: hover, active, focus, on, disabled.",
+      "description": "Keys are \"part\", \"part:state\", or \"tool:<id>[:state]\". Parts: app, sidebar, brand, brand.logo, brand.name, nav.group, nav.item, tabbar, tab, topbar, canvas, panel, card, slot, slot.head, slot.title, slot.notch, stage.title, clock, smart-input, button, button.primary, button.ghost, button.danger, input, code, chip, segment, kbd, modal, menu, toast. States: hover, active, focus, on, disabled.",
       "propertyNames": {
-        "pattern": "^(app|sidebar|brand|brand\\.logo|brand\\.name|nav\\.group|nav\\.item|tabbar|tab|topbar|canvas|panel|card|slot|slot\\.head|slot\\.title|slot\\.notch|stage\\.title|clock|smart-input|button|button\\.primary|button\\.ghost|button\\.danger|input|code|chip|segment|kbd|modal|menu|toast)(:(hover|active|focus|on|disabled))?$"
+        "pattern": "^(app|sidebar|brand|brand\\.logo|brand\\.name|nav\\.group|nav\\.item|tabbar|tab|topbar|canvas|panel|card|slot|slot\\.head|slot\\.title|slot\\.notch|stage\\.title|clock|smart-input|button|button\\.primary|button\\.ghost|button\\.danger|input|code|chip|segment|kbd|modal|menu|toast|tool:[a-z][a-z0-9-]{0,31})(:(hover|active|focus|on|disabled))?$"
       },
       "additionalProperties": {
         "type": "object",
@@ -4986,6 +4986,56 @@
             "scrim": {
               "type": "string",
               "description": "Hex (#rgb/#rrggbb/#rrggbbaa), {paletteName}, var(--token), or mix(a, b, 40%) / alpha(a, .2) / lighten(a, 20%) / darken(a, 20%)"
+            },
+            "refract": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "overlays",
+                    "all"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "app",
+                      "sidebar",
+                      "brand",
+                      "brand.logo",
+                      "brand.name",
+                      "nav.group",
+                      "nav.item",
+                      "tabbar",
+                      "tab",
+                      "topbar",
+                      "canvas",
+                      "panel",
+                      "card",
+                      "slot",
+                      "slot.head",
+                      "slot.title",
+                      "slot.notch",
+                      "stage.title",
+                      "clock",
+                      "smart-input",
+                      "button",
+                      "button.primary",
+                      "button.ghost",
+                      "button.danger",
+                      "input",
+                      "code",
+                      "chip",
+                      "segment",
+                      "kbd",
+                      "modal",
+                      "menu",
+                      "toast"
+                    ]
+                  }
+                }
+              ],
+              "description": "Which glass targets use SVG displacement refraction (defaults to overlays: modal, menu, toast)"
             },
             "parts": {
               "type": "object",

@@ -6,14 +6,15 @@ import Hub from './hub.js';
 import { $, $$, esc, hlJSON, debounce } from './util.js';
 import { icon, ICONS } from './icons.js';
 import { toast, download, confirmDialog } from './ui.js';
-import { store, data, idb } from './storage.js';
+import { data, idb } from './storage.js';
+import { themes } from './themes.js';
+import { inspectToolCapabilities, renderCapabilityBadgesHtml, trustStore } from './capabilities.js';
 import { renderCheatSheet, cheatPaletteSource } from '../lib/cheats-ui.js';
 import {
   PIPELINE_OPS,
   TOOL_SCHEMA_VERSION,
   renderTemplate,
   runPipeline,
-  sha256Hex,
   slugifyToolId,
   validateCustomTool,
   validateToolPack,
@@ -21,7 +22,6 @@ import {
 import { createScriptRunner } from './tool-worker.js';
 
 export const CUSTOM_TOOLS_DATA_KEY = 'custom-tools';
-export const CUSTOM_TOOL_TRUST_KEY = 'custom-tool-trust';
 export const BUILTIN_TOOL_KIND = 'devhub-builtin-tool';
 
 // A tool JSON that points at a built-in tool ({ kind: 'devhub-builtin-tool', id }), or null.
@@ -53,15 +53,6 @@ function builtinIdSet() {
 function readRawItems() {
   const doc = data.get(CUSTOM_TOOLS_DATA_KEY, null);
   return doc && Array.isArray(doc.items) ? doc.items : [];
-}
-
-function readTrustMap() {
-  const m = store.get(CUSTOM_TOOL_TRUST_KEY, {});
-  return m && typeof m === 'object' && !Array.isArray(m) ? m : {};
-}
-
-function writeTrustMap(map) {
-  store.set(CUSTOM_TOOL_TRUST_KEY, map);
 }
 
 function toSheets(spec) {
@@ -327,9 +318,11 @@ function renderScriptResult(outBox, res) {
 function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   const trusted = preview || customTools.isTrusted(spec);
   if (!trusted) {
+    const manifest = inspectToolCapabilities(spec);
     el.innerHTML = `<div class="narrow"><div class="panel">
       <div class="panel-head"><h3>Review Sandboxed Script Before Running</h3><span class="chip warn">Untrusted</span></div>
       <p class="muted" style="margin:0 0 10px">This script tool arrived via import or sync. Scripts run inside an isolated Web Worker with no DOM, storage, or network access, but you should review the code before enabling it.</p>
+      ${renderCapabilityBadgesHtml(manifest)}
       <pre class="code" style="max-height:240px;margin-bottom:12px">${esc(spec.code)}</pre>
       <div class="row" style="gap:8px">
         <button type="button" class="btn sm primary ct-trust-run">${icon('shield', 14)} Trust &amp; enable script</button>
@@ -459,11 +452,12 @@ const LIVE_MAX_FILE_BYTES = 32 * 1024 * 1024;
 const LIVE_MAX_EVENTS = 400;
 
 // What a live tool keeps between visits (one image per tool, local to this browser, never synced).
-export const liveKeepKey = id => 'tool-keep:' + id;
+export const liveKeepKey = id => idb.scopedKey('tool', `${id}/keep`);
+const legacyKeepKey = id => 'tool-keep:' + id;
 async function loadKept(keepKey) {
   if (!keepKey || typeof indexedDB === 'undefined') return null;
   try {
-    const v = await idb.get(liveKeepKey(keepKey));
+    const v = await idb.getScoped('tool', `${keepKey}/keep`, legacyKeepKey(keepKey));
     return typeof Blob !== 'undefined' && v instanceof Blob ? v : null;
   } catch (e) {
     return null;
@@ -471,7 +465,7 @@ async function loadKept(keepKey) {
 }
 export function deleteKeptToolImage(id) {
   if (!id || typeof indexedDB === 'undefined') return;
-  idb.del(liveKeepKey(id)).catch(() => {});
+  idb.delScoped('tool', `${id}/keep`, legacyKeepKey(id)).catch(() => {});
 }
 
 // A file name a live tool asked to save, made safe for every OS.
@@ -486,121 +480,13 @@ export function safeLiveFileName(name, type, fallback = 'devhub-image') {
   return n;
 }
 
-// The active theme or Style Pack, as plain values a worker can draw with: colours as #rrggbb(aa),
-// radii in px and font stacks. Read from the tool's own element so scoped pack tokens apply.
-const LIVE_THEME_COLOURS = {
-  bg: '--bg',
-  bg2: '--bg2',
-  panel: '--panel',
-  panel2: '--panel2',
-  text: '--text',
-  muted: '--muted',
-  faint: '--faint',
-  border: '--border',
-  border2: '--border2',
-  accent: '--accent',
-  accentWeak: '--accent-weak',
-  onAccent: '--on-accent',
-  ok: '--ok',
-  warn: '--warn',
-  err: '--err',
-};
-let themeProbe = null;
-function cssColourToHex(value) {
-  if (!value) return '';
-  if (!themeProbe) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 1;
-    themeProbe = c.getContext('2d', { willReadFrequently: true });
-  }
-  if (!themeProbe) return '';
-  const p = themeProbe;
-  p.clearRect(0, 0, 1, 1);
-  p.fillStyle = '#010203';
-  p.fillStyle = value;
-  if (p.fillStyle === '#010203' && !/^#010203$/i.test(value)) return '';
-  p.fillRect(0, 0, 1, 1);
-  const [r, g, b, a] = p.getImageData(0, 0, 1, 1).data;
-  const h = n => n.toString(16).padStart(2, '0');
-  return '#' + h(r) + h(g) + h(b) + (a < 255 ? h(a) : '');
-}
-export function readLiveTheme(el) {
-  const out = {};
-  if (!el || typeof getComputedStyle !== 'function') return out;
-  const probe = document.createElement('span');
-  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:0;height:0';
-  el.appendChild(probe);
-  try {
-    for (const [k, v] of Object.entries(LIVE_THEME_COLOURS)) {
-      probe.style.color = `var(${v})`;
-      const raw = getComputedStyle(probe).color;
-      const hex = getComputedStyle(probe).getPropertyValue(v).trim() ? cssColourToHex(raw) : '';
-      if (hex) out[k] = hex;
-    }
-    for (const [k, v] of [
-      ['radius', '--radius'],
-      ['radiusSm', '--radius-sm'],
-      ['radiusLg', '--radius-lg'],
-    ]) {
-      probe.style.width = `var(${v}, 0px)`;
-      const px = parseFloat(getComputedStyle(probe).width);
-      if (Number.isFinite(px)) out[k] = px;
-    }
-    const cs = getComputedStyle(probe);
-    for (const [k, v] of [
-      ['sans', '--sans'],
-      ['mono', '--mono'],
-      ['display', '--display-font'],
-    ]) {
-      const f = cs.getPropertyValue(v).trim();
-      if (f) out[k] = f.slice(0, 300);
-    }
-    out.dark = document.documentElement.getAttribute('data-theme') === 'dark';
-  } finally {
-    probe.remove();
-  }
-  return out;
+// Theme snapshot helpers for live canvas tools (pushed directly from compiled theme state).
+export function readLiveTheme() {
+  return themes.snapshot().theme;
 }
 
-// Fonts a Style Pack bundles live in the page's @font-face rules, which a worker cannot see. Hand the
-// ones the theme's font stacks name to the worker as bytes; it adds them to its own font set.
-const LIVE_FONT_BYTES = 4 * 1024 * 1024;
-export function collectThemeFonts(theme) {
-  const wanted = new Set();
-  for (const k of ['sans', 'display', 'mono']) {
-    for (const part of String(theme[k] || '').split(',')) {
-      const fam = part.trim().replace(/^['"]|['"]$/g, '');
-      if (fam) wanted.add(fam.toLowerCase());
-    }
-  }
-  const out = [];
-  let total = 0;
-  for (const sheet of [...(document.styleSheets || [])]) {
-    let rules = [];
-    try {
-      rules = [...sheet.cssRules];
-    } catch (_) {
-      continue;
-    }
-    for (const r of rules) {
-      if (!r.style || r.constructor?.name !== 'CSSFontFaceRule') continue;
-      const family = r.style
-        .getPropertyValue('font-family')
-        .trim()
-        .replace(/^['"]|['"]$/g, '');
-      if (!wanted.has(family.toLowerCase())) continue;
-      const m = /url\(\s*['"]?data:[^;,]*;base64,([A-Za-z0-9+/=]+)/.exec(r.style.getPropertyValue('src'));
-      if (!m || total + m[1].length > LIVE_FONT_BYTES || out.length >= 8) continue;
-      total += m[1].length;
-      out.push({
-        family,
-        data: m[1],
-        weight: r.style.getPropertyValue('font-weight').trim() || 'normal',
-        style: r.style.getPropertyValue('font-style').trim() || 'normal',
-      });
-    }
-  }
-  return out;
+export function collectThemeFonts() {
+  return themes.snapshot().fonts;
 }
 
 function saveBlob(name, blob) {
@@ -634,6 +520,7 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
   let stopped = false;
   let raf = 0;
   let onPaste = null;
+  let offTheme = () => {};
 
   const showError = err => {
     if (!outBox.isConnected) return;
@@ -648,6 +535,7 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
     if (stopped) return;
     stopped = true;
     cancelAnimationFrame(raf);
+    offTheme();
     if (onPaste) document.removeEventListener('paste', onPaste);
     session.stop();
   };
@@ -780,24 +668,31 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
         .catch(() => toast('This browser would not copy the image. Save it instead.'));
     }
     if (r.keep !== undefined && keepKey && typeof indexedDB !== 'undefined') {
-      const k = liveKeepKey(keepKey);
-      const job = r.keep && r.keep.size <= LIVE_MAX_FILE_BYTES ? idb.set(k, r.keep) : idb.del(k);
+      const job =
+        r.keep && r.keep.size <= LIVE_MAX_FILE_BYTES
+          ? idb.setScoped('tool', `${keepKey}/keep`, r.keep)
+          : idb.delScoped('tool', `${keepKey}/keep`, legacyKeepKey(keepKey));
       job.catch(() => {});
     }
   };
 
-  // Re-read about twice a second, so switching theme or pack restyles a running tool.
-  let theme = readLiveTheme(outBox);
-  let themeAt = 0;
+  // Pushed ThemeSnapshot via themes.onChange (no DOM probing or polling).
+  let snap = themes.snapshot();
+  let theme = snap.theme;
   let fontKey = '';
-  // Fonts go along only when the set changes (they can be large).
-  const fontsIfChanged = () => {
-    const fonts = collectThemeFonts(theme);
-    const key = fonts.map(f => f.family + f.weight + f.style + f.data.length).join('|');
+  const fontsIfChanged = list => {
+    const key = list.map(f => f.family + f.weight + f.style + f.data.length).join('|');
     if (key === fontKey) return undefined;
     fontKey = key;
-    return fonts;
+    return list;
   };
+  let pendingFonts = fontsIfChanged(snap.fonts);
+  offTheme = themes.onChange(() => {
+    snap = themes.snapshot();
+    theme = snap.theme;
+    const nextFonts = fontsIfChanged(snap.fonts);
+    if (nextFonts) pendingFonts = nextFonts;
+  });
 
   let paused = false;
   let pausedAt = 0;
@@ -816,11 +711,8 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
     const dt = last ? Math.min(0.25, (now - last) / 1000) : 0;
     last = now;
     const st = getState();
-    if (now - themeAt > 500) {
-      themeAt = now;
-      theme = readLiveTheme(outBox);
-    }
-    const fonts = now === themeAt ? fontsIfChanged() : undefined;
+    const fonts = pendingFonts;
+    pendingFonts = undefined;
     const info = {
       t: (now - start) / 1000,
       dt,
@@ -894,7 +786,11 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
         input: st.input,
         kept,
         theme,
-        fonts: fontsIfChanged(),
+        fonts: (() => {
+          const f = pendingFonts;
+          pendingFonts = undefined;
+          return f;
+        })(),
       });
     })
     .then(() => {
@@ -1040,23 +936,16 @@ export const customTools = {
 
   isTrusted(spec) {
     if (!spec || spec.mode !== 'script') return true;
-    const map = readTrustMap();
-    return map[spec.id] === sha256Hex(spec.code);
+    return trustStore.isTrusted('tool', spec);
   },
 
   trustScript(spec) {
     if (!spec || spec.mode !== 'script') return;
-    const map = readTrustMap();
-    map[spec.id] = sha256Hex(spec.code);
-    writeTrustMap(map);
+    trustStore.grant('tool', spec);
   },
 
   revokeTrust(id) {
-    const map = readTrustMap();
-    if (Object.prototype.hasOwnProperty.call(map, id)) {
-      delete map[id];
-      writeTrustMap(map);
-    }
+    trustStore.revoke('tool', id);
   },
 
   save(rawSpec, { trust = true } = {}) {

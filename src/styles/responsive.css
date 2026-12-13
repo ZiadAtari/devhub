@@ -1,151 +1,153 @@
-@media (max-width: 900px) {
-  #workbench.is-split {
-    flex-direction: column;
+@layer responsive {
+  @media (max-width: 900px) {
+    #workbench.is-split {
+      flex-direction: column;
+    }
+    #split-resizer {
+      width: auto;
+      height: 5px;
+      cursor: row-resize;
+    }
+    #app {
+      grid-template-columns: 60px minmax(0, 1fr);
+    }
+    .brand {
+      padding: 2px 0 10px;
+      justify-content: center;
+    }
+    .brand span,
+    .brand .spacer,
+    .sidebar-toggle,
+    .nav-label,
+    .nav-item span,
+    .nav-count,
+    .jump span,
+    .jump .kbd,
+    .offline span,
+    #customize .cust-lbl {
+      display: none;
+    }
+    #customize {
+      width: 28px;
+      padding: 0;
+      justify-content: center;
+    }
+    .nav-item,
+    .jump {
+      justify-content: center;
+    }
+    .stats {
+      grid-template-columns: 1fr 1fr;
+    }
+    .io,
+    .grid2,
+    .checks {
+      grid-template-columns: 1fr;
+    }
+    .tk-fields {
+      grid-template-columns: 1fr 1fr;
+    }
+    #view {
+      padding: 16px;
+    }
+    #storage-status span span,
+    #version {
+      display: none;
+    }
+    .sidebar-foot,
+    .sidebar-foot2 {
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .sidebar-foot2 .spacer {
+      display: none;
+    }
+    .nav-group.closed .nav-items {
+      display: block;
+    }
+    #nav button.nav-label {
+      display: none;
+    }
   }
-  #split-resizer {
-    width: auto;
-    height: 5px;
-    cursor: row-resize;
-  }
-  #app {
-    grid-template-columns: 60px minmax(0, 1fr);
-  }
-  .brand {
-    padding: 2px 0 10px;
-    justify-content: center;
-  }
-  .brand span,
-  .brand .spacer,
-  .sidebar-toggle,
-  .nav-label,
-  .nav-item span,
-  .nav-count,
-  .jump span,
-  .jump .kbd,
-  .offline span,
-  #customize .cust-lbl {
-    display: none;
-  }
-  #customize {
-    width: 28px;
-    padding: 0;
-    justify-content: center;
-  }
-  .nav-item,
-  .jump {
-    justify-content: center;
-  }
-  .stats {
-    grid-template-columns: 1fr 1fr;
-  }
-  .io,
-  .grid2,
-  .checks {
-    grid-template-columns: 1fr;
-  }
-  .tk-fields {
-    grid-template-columns: 1fr 1fr;
-  }
-  #view {
-    padding: 16px;
-  }
-  #storage-status span span,
-  #version {
-    display: none;
-  }
-  .sidebar-foot,
-  .sidebar-foot2 {
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .sidebar-foot2 .spacer {
-    display: none;
-  }
-  .nav-group.closed .nav-items {
-    display: block;
-  }
-  #nav button.nav-label {
-    display: none;
-  }
-}
 
-/* Phones: nothing may push the page wider than the screen. */
-@media (max-width: 600px) {
-  .hm-track-tabs {
-    margin-left: 0;
+  /* Phones: nothing may push the page wider than the screen. */
+  @media (max-width: 600px) {
+    .hm-track-tabs {
+      margin-left: 0;
+    }
+    .field-row {
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .field-row .row {
+      flex-wrap: wrap;
+    }
+    .nd-wrap {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .panel:has(> .tbl) {
+      overflow-x: auto;
+    }
+    .topbar {
+      flex-wrap: wrap;
+      padding: 10px 16px;
+    }
+    .topbar .actions {
+      flex-wrap: wrap;
+      margin-left: 0;
+      max-width: 100%;
+    }
+    .sn-wrap,
+    .split,
+    .grid2 {
+      grid-template-columns: minmax(0, 1fr) !important;
+    } /* !important: some tools set columns inline */
+    .rx-pat {
+      flex-wrap: wrap;
+    }
+    .co-scale {
+      overflow-x: auto;
+    }
+    .panel,
+    .grid2 > *,
+    .split > * {
+      min-width: 0;
+    }
+    .panel-head {
+      flex-wrap: wrap;
+    }
+    .input-ic {
+      max-width: 100%;
+    }
+    .input-ic .input {
+      max-width: 100%;
+    }
+    .chip {
+      white-space: normal;
+    }
   }
-  .field-row {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .field-row .row {
-    flex-wrap: wrap;
-  }
-  .nd-wrap {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .panel:has(> .tbl) {
-    overflow-x: auto;
-  }
-  .topbar {
-    flex-wrap: wrap;
-    padding: 10px 16px;
-  }
-  .topbar .actions {
-    flex-wrap: wrap;
-    margin-left: 0;
-    max-width: 100%;
-  }
-  .sn-wrap,
-  .split,
-  .grid2 {
-    grid-template-columns: minmax(0, 1fr) !important;
-  } /* !important: some tools set columns inline */
-  .rx-pat {
-    flex-wrap: wrap;
-  }
-  .co-scale {
-    overflow-x: auto;
-  }
-  .panel,
-  .grid2 > *,
-  .split > * {
-    min-width: 0;
-  }
-  .panel-head {
-    flex-wrap: wrap;
-  }
-  .input-ic {
-    max-width: 100%;
-  }
-  .input-ic .input {
-    max-width: 100%;
-  }
-  .chip {
-    white-space: normal;
-  }
-}
-@media (max-width: 700px) {
-  .modal.cust-dlg.settings-dlg {
-    height: min(90vh, 680px);
-  }
-  .settings-shell {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .settings-rail {
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-    padding: 10px 12px;
-    gap: 8px;
-  }
-  .settings-nav {
-    flex-direction: row;
-    overflow-x: auto;
-    gap: 4px;
-  }
-  .settings-nav button {
-    width: auto;
-    white-space: nowrap;
+  @media (max-width: 700px) {
+    .modal.cust-dlg.settings-dlg {
+      height: min(90vh, 680px);
+    }
+    .settings-shell {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+    .settings-rail {
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 12px;
+      gap: 8px;
+    }
+    .settings-nav {
+      flex-direction: row;
+      overflow-x: auto;
+      gap: 4px;
+    }
+    .settings-nav button {
+      width: auto;
+      white-space: nowrap;
+    }
   }
 }

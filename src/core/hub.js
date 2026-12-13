@@ -10,6 +10,8 @@ import { VERSION, API_VERSION, BUILD } from './version.js';
 import { detect, registerDetector, unregisterDetectorsByTool } from './detect.js';
 import { themes, validateTheme } from './themes.js';
 import { setSafeStyleMode } from './pack-engine.js';
+import { assetUrl } from './pack-v3.js';
+import { registerPaintHook } from './painter.js';
 import { connection } from './connection.js';
 import { appearance, homeLayout } from './appearance.js';
 import { workbench } from './workbench.js';
@@ -17,6 +19,7 @@ import { workbench } from './workbench.js';
 const { $, $$, esc, isMac, isTyping } = util;
 
 let booted = false;
+let visBound = false;
 const REMOVED_TOOLS_KEY = 'removed-builtin-tools';
 const builtinArchive = new Map();
 
@@ -53,6 +56,7 @@ const Hub = {
   homeLayout,
   workbench,
   homeWidgets,
+  openStyleStudio: null,
   settingsSections: [],
   registerSettingsSection(sec) {
     if (!sec || !sec.id || !sec.label || typeof sec.render !== 'function') {
@@ -223,6 +227,41 @@ const Hub = {
 window.DevHub = Hub; // handy in the browser console
 
 const brandName = () => (BUILD && BUILD.name) || 'DevHub';
+
+registerPaintHook('brand', (design, { safeMode } = {}) => {
+  if (typeof document === 'undefined') return;
+  const ch = design.chrome || {};
+  const logoEl = document.querySelector('.brand .logo');
+  let wantLogoText = '';
+  if (logoEl) {
+    if (!logoEl.dataset.defaultLogo) logoEl.dataset.defaultLogo = logoEl.textContent || '</>';
+    wantLogoText = ch.brandLogo ? ch.brandLogo : logoEl.dataset.defaultLogo;
+  }
+  const brand = design.brand || {};
+  const nameEl = document.querySelector('.brand > span');
+  if (nameEl) {
+    if (nameEl.dataset.defaultName === undefined) nameEl.dataset.defaultName = nameEl.textContent || brandName();
+    const wantName = brand.name || nameEl.dataset.defaultName;
+    const wantHidden = Boolean(brand.hideName);
+    if (nameEl.textContent !== wantName) nameEl.textContent = wantName;
+    if (nameEl.hidden !== wantHidden) nameEl.hidden = wantHidden;
+  }
+  if (logoEl) {
+    const assetId = typeof brand.logo === 'string' && brand.logo.startsWith('asset:') ? brand.logo.slice(6) : '';
+    const uri = assetId && !safeMode ? design.assets?.[assetId] : '';
+    if (uri) {
+      const bgVal = assetUrl(uri);
+      if (logoEl.textContent !== '') logoEl.textContent = '';
+      if (logoEl.style.backgroundImage !== bgVal) logoEl.style.backgroundImage = bgVal;
+      if (logoEl.dataset.imageLogo !== 'true') logoEl.dataset.imageLogo = 'true';
+    } else {
+      if (logoEl.style.backgroundImage) logoEl.style.removeProperty('background-image');
+      if ('imageLogo' in logoEl.dataset) delete logoEl.dataset.imageLogo;
+      if (brand.logo && !assetId) wantLogoText = brand.logo;
+      if (logoEl.textContent !== wantLogoText) logoEl.textContent = wantLogoText;
+    }
+  }
+});
 
 let current = null,
   cleanup = null,
@@ -934,8 +973,18 @@ Hub.boot = function () {
   Hub.tools.sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000) || a.name.localeCompare(b.name));
   const brand = $('.brand span');
   if (brand) brand.textContent = brandName();
+  appearance.prepare();
   themes.init((BUILD && BUILD.defaultTheme) || 'system');
   appearance.init();
+  if (!visBound && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    visBound = true;
+    const syncVisibility = () => {
+      if (document.hidden) document.documentElement.dataset.pageHidden = 'true';
+      else delete document.documentElement.dataset.pageHidden;
+    };
+    syncVisibility();
+    document.addEventListener('visibilitychange', syncVisibility);
+  }
   const syncSidebarBtn = app => {
     const curApp = app || appearance.get();
     const sbBtn = $('#sidebar-toggle');

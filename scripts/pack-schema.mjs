@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /* Generates schema/devhub-pack.schema.json (JSON Schema for Style Pack JSON) from the same option
    lists the validator uses, so editors can autocomplete and flag errors while authoring a pack.
    Usage: node scripts/pack-schema.mjs [--check] */
@@ -202,9 +201,9 @@ const defs = {
   },
   components: {
     type: 'object',
-    description: `Keys are "part" or "part:state". Parts: ${partKeys.join(', ')}. States: ${COMPONENT_STATES.join(', ')}.`,
+    description: `Keys are "part", "part:state", or "tool:<id>[:state]". Parts: ${partKeys.join(', ')}. States: ${COMPONENT_STATES.join(', ')}.`,
     propertyNames: {
-      pattern: `^(${partKeys.map(p => p.replace('.', '\\.')).join('|')})(:(${COMPONENT_STATES.join('|')}))?$`,
+      pattern: `^(${partKeys.map(p => p.replace('.', '\\.')).join('|')}|tool:[a-z][a-z0-9-]{0,31})(:(${COMPONENT_STATES.join('|')}))?$`,
     },
     additionalProperties: {
       ...props,
@@ -251,6 +250,11 @@ const defs = {
           fallbackBlur: num(0, 40, 'blur in px where refraction is not supported'),
           opaque: color,
           scrim: color,
+          refract: {
+            oneOf: [enumOf(['overlays', 'all']), { type: 'array', items: parts }],
+            description:
+              'Which glass targets use SVG displacement refraction (defaults to overlays: modal, menu, toast)',
+          },
           parts: {
             type: 'object',
             description: 'Per-part overrides of refraction, aberration, bevel, frost and specular.',

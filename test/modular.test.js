@@ -62,15 +62,44 @@ describe('modular platform catalog & config', () => {
   it('builds dynamic CSPs with worker-src blob: and rejects invalid configs', () => {
     const minimal = validateAndResolveConfig(loadConfig({ preset: 'minimal' }).raw, { presetName: 'minimal' });
     expect(minimal.runtimeCustomTools).toBe(false);
-    expect(generateVirtualEntry(minimal)).not.toContain('tool-builder-ui.js');
+    expect(minimal.styleStudio).toBe(false);
+    expect(minimal.liquidGlass).toBe(false);
+    const minimalEntry = generateVirtualEntry(minimal);
+    expect(minimalEntry).not.toContain('tool-builder-ui.js');
+    expect(minimalEntry).not.toContain('style-studio.js');
+    expect(minimalEntry).not.toContain('liquid-glass.js');
     const minimalCsp = buildCsp(minimal);
     expect(minimalCsp).toContain("connect-src 'none'");
     expect(minimalCsp).toContain('worker-src blob:');
 
     const full = validateAndResolveConfig(loadConfig({ preset: 'full' }).raw, { presetName: 'full' });
     expect(full.runtimeCustomTools).toBe(true);
-    expect(generateVirtualEntry(full)).toContain('tool-builder-ui.js');
+    expect(full.styleStudio).toBe(true);
+    expect(full.liquidGlass).toBe(true);
+    const fullEntry = generateVirtualEntry(full);
+    expect(fullEntry).toContain('tool-builder-ui.js');
+    expect(fullEntry).toContain('style-studio.js');
+    expect(fullEntry).toContain('liquid-glass.js');
     expect(full.tools.length).toBe(Object.keys(TOOLS).length);
+
+    expect(() =>
+      validateAndResolveConfig({
+        schemaVersion: 1,
+        kits: [],
+        tools: ['json'],
+        themes: ['dark'],
+        styleStudio: 'nope',
+      }),
+    ).toThrow(/styleStudio must be a boolean/);
+    expect(() =>
+      validateAndResolveConfig({
+        schemaVersion: 1,
+        kits: [],
+        tools: ['json'],
+        themes: ['dark'],
+        liquidGlass: 123,
+      }),
+    ).toThrow(/liquidGlass must be a boolean/);
     expect(full.connection.mode).toBe('online');
     expect(full.connection.adapters).toEqual(['file', 'gist', 'rest']);
     const fullCsp = buildCsp(full);

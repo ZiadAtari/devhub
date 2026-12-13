@@ -1,4 +1,5 @@
-/* Entry point: shared styles, core platform, composed tools/themes/adapters, then boot. */
+/* Entry point: declared cascade layers, shared styles, core platform, composed tools/themes/adapters, then boot. */
+import './styles/layers.css';
 import './styles/base.css';
 import './styles/primitives.css';
 import './styles/app.css';

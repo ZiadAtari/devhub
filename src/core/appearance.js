@@ -3,6 +3,7 @@ import { store } from './storage.js';
 import { toast, confirmDialog } from './ui.js';
 import { themes } from './themes.js';
 import { ALLOWED_TOKENS, APPEARANCE_OPTIONS, validateAppearance, validatePack } from './theme-schema.js';
+import { isSafeCssValue } from './lib/guards.js';
 import {
   DEFAULT_CHROME,
   DEFAULT_DYNAMIC,
@@ -11,7 +12,6 @@ import {
   SKIN_MATERIAL_PRESETS,
   compilePack,
   extractPackMaterials,
-  loadPackFonts,
   resolvePackChain,
   savePackFonts,
 } from './pack-engine.js';
@@ -19,7 +19,6 @@ import {
 const APP_KEY = 'appearance';
 const DRAFT_KEY = 'style-draft';
 const LAYOUT_KEY = 'home-layout';
-const UNSAFE_VAL = /[;{}<>]|url\s*\(|expression\s*\(|@import/i;
 
 export const DEFAULT_APPEARANCE = {
   density: 'comfortable',
@@ -110,7 +109,64 @@ let undoStack = [];
 let redoStack = [];
 let comparing = false;
 let initialized = false;
+let prepared = false;
 let providerBound = false;
+let unloadBound = false;
+let rafId = 0;
+let saveTimer = null;
+let pendingApply = false;
+let pendingSave = false;
+
+function cancelPendingApply() {
+  if (rafId && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+  pendingApply = false;
+}
+
+function flushDraftSave() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  if (pendingSave) {
+    pendingSave = false;
+    store.set(DRAFT_KEY, draft);
+  }
+}
+
+function scheduleDraftSave(delay = 300) {
+  pendingSave = true;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushDraftSave, delay);
+}
+
+function syncAppDataset(compiled) {
+  if (typeof document === 'undefined') return;
+  const d = document.documentElement.dataset;
+  const wantRadius =
+    draft.skinOverride && typeof compiled?.materials?.radius === 'string' ? compiled.materials.radius : state.radius;
+  for (const [k, v] of [
+    ['density', state.density],
+    ['surface', state.surface],
+    ['radius', wantRadius],
+    ['sidebar', state.sidebar],
+    ['fontScale', state.fontScale],
+    ['skin', state.skin],
+    ['shell', state.shell],
+  ]) {
+    if (d[k] !== v) d[k] = v;
+  }
+}
+
+function bindUnloadFlush() {
+  if (unloadBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+  unloadBound = true;
+  const flush = () => appearance.flushPending();
+  window.addEventListener('pagehide', flush);
+  window.addEventListener('beforeunload', flush);
+}
 
 const clone = v => (v == null ? v : JSON.parse(JSON.stringify(v)));
 
@@ -236,13 +292,24 @@ export const appearance = {
   isComparing: () => comparing,
   canUndo: () => undoStack.length > 0,
   canRedo: () => redoStack.length > 0,
+  flushPending() {
+    const hadApply = pendingApply;
+    cancelPendingApply();
+    if (hadApply) {
+      this.apply();
+      emit(appListeners, { ...state });
+    }
+    flushDraftSave();
+  },
   setComparing(on) {
+    this.flushPending();
     comparing = Boolean(on);
     this.apply();
     emit(appListeners, { ...state });
   },
   undo() {
     if (!undoStack.length) return false;
+    this.flushPending();
     redoStack.push(snapshotState());
     restoreSnapshot(undoStack.pop());
     this.apply();
@@ -251,6 +318,7 @@ export const appearance = {
   },
   redo() {
     if (!redoStack.length) return false;
+    this.flushPending();
     undoStack.push(snapshotState());
     restoreSnapshot(redoStack.pop());
     this.apply();
@@ -278,14 +346,15 @@ export const appearance = {
   setLiveToken(key, value) {
     if (!ALLOWED_TOKENS.includes(key)) return false;
     const v = String(value || '').trim();
-    if (!v || v.length > 300 || UNSAFE_VAL.test(v)) return false;
+    if (!isSafeCssValue(v)) return false;
     pushUndo();
     liveOverrides[key] = v;
-    document.documentElement.style.setProperty(key, v);
+    this.apply();
     emit(appListeners, { ...state });
     return true;
   },
   clearLiveTokens() {
+    this.flushPending();
     pushUndo();
     liveOverrides = {};
     draft.tokens = {};
@@ -294,7 +363,7 @@ export const appearance = {
     this.apply();
     emit(appListeners, { ...state });
   },
-  updateDraft(section, value, { persist = true, recordUndo = true } = {}) {
+  updateDraft(section, value, { persist = true, recordUndo = true, live = false } = {}) {
     if (recordUndo) pushUndo();
     if (
       (section === 'materials' || section === 'textures' || section === 'typography') &&
@@ -349,12 +418,46 @@ export const appearance = {
     } else if (section === 'customCss') {
       draft.customCss = String(value || '');
     }
-    if (persist) store.set(DRAFT_KEY, draft);
+    if (live) {
+      if (persist) scheduleDraftSave(300);
+      pendingApply = true;
+      if (typeof requestAnimationFrame === 'function') {
+        if (!rafId) {
+          rafId = requestAnimationFrame(() => {
+            rafId = 0;
+            if (!pendingApply) return;
+            pendingApply = false;
+            this.apply();
+            emit(appListeners, { ...state });
+          });
+        }
+      } else {
+        pendingApply = false;
+        this.apply();
+        emit(appListeners, { ...state });
+      }
+      return true;
+    }
+    cancelPendingApply();
+    if (persist) {
+      pendingSave = false;
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+      store.set(DRAFT_KEY, draft);
+    }
     this.apply();
     emit(appListeners, { ...state });
     return true;
   },
   clearDraft(persist = true) {
+    cancelPendingApply();
+    pendingSave = false;
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
     draft = emptyDraft();
     liveOverrides = {};
     if (persist) store.set(DRAFT_KEY, draft);
@@ -571,10 +674,11 @@ export const appearance = {
     return validated.pack;
   },
   saveLivePack(name, opts = {}) {
+    this.flushPending();
     const cleanName = String(name || '').trim();
     if (!cleanName) throw new Error('Enter a pack name');
     const pack = this.bakeCurrentPack({ ...opts, name: cleanName });
-    const saved = themes.importTheme(JSON.stringify(pack), true, {
+    const saved = themes.importTheme(pack, true, {
       scheme: themes.activeScheme(),
       trustCustomCss: Boolean(pack.customCss),
     });
@@ -586,21 +690,40 @@ export const appearance = {
     emit(appListeners, { ...state });
     return saved;
   },
+  selectPack(idOrSystem, { persist = true, scheme = '', clearDraft = true, applyWorkspace = false } = {}) {
+    if (clearDraft) this.clearDraft(persist);
+    const pack = themes.apply(idOrSystem, persist, scheme);
+    this.applyPackDefaults(pack);
+    if (applyWorkspace && pack?.workspace) {
+      const ws = pack.workspace;
+      if (ws.shell || ws.sidebar) {
+        this.set(
+          {
+            ...(ws.shell ? { shell: ws.shell } : {}),
+            ...(ws.sidebar ? { sidebar: ws.sidebar } : {}),
+          },
+          persist,
+        );
+      }
+      if (ws.homeSlots && typeof ws.homeSlots === 'object') {
+        for (const [sid, cfg] of Object.entries(ws.homeSlots)) {
+          if (cfg.span) homeLayout.setSpan(sid, cfg.span);
+          if (typeof cfg.hidden === 'boolean') homeLayout.setHidden(sid, cfg.hidden);
+        }
+      }
+    }
+    return pack;
+  },
+  editDraft(section, value, opts) {
+    return this.updateDraft(section, value, opts);
+  },
+  commitDraft(name, opts) {
+    return this.saveLivePack(name, opts);
+  },
   apply() {
     ensureProvider();
     const compiled = themes.repaint();
-    const d = document.documentElement.dataset;
-    d.density = state.density;
-    d.surface = state.surface;
-    if (draft.skinOverride && typeof compiled?.materials?.radius === 'string') {
-      d.radius = compiled.materials.radius;
-    } else {
-      d.radius = state.radius;
-    }
-    d.sidebar = state.sidebar;
-    d.fontScale = state.fontScale;
-    d.skin = state.skin;
-    d.shell = state.shell;
+    syncAppDataset(compiled);
   },
   hasPackSurface() {
     return Boolean(resolveChain(themes.resolvedTheme())?.materials);
@@ -657,6 +780,13 @@ export const appearance = {
     return this.set({ shell: state.shell === 'workbench' ? 'sidebar' : 'workbench' }, true);
   },
   reset(persist = true) {
+    cancelPendingApply();
+    pendingSave = false;
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    prepared = false;
     liveOverrides = {};
     draft = emptyDraft();
     comparing = false;
@@ -697,29 +827,24 @@ export const appearance = {
     appListeners.add(fn);
     return () => appListeners.delete(fn);
   },
-  init() {
+  prepare() {
     ensureProvider();
+    bindUnloadFlush();
     state = sanitizeApp(store.get(APP_KEY, DEFAULT_APPEARANCE));
     draft = sanitizeDraft(store.get(DRAFT_KEY, null));
-    this.apply();
+    prepared = true;
+  },
+  init() {
+    const wasPrepared = prepared;
+    this.prepare();
+    if (!wasPrepared) {
+      this.apply();
+    } else {
+      syncAppDataset(themes.compiled());
+    }
     if (!initialized) {
       initialized = true;
-      themes.onChange(() => {
-        const d = document.documentElement.dataset;
-        d.density = state.density;
-        d.surface = state.surface;
-        d.radius = state.radius;
-        d.sidebar = state.sidebar;
-        d.fontScale = state.fontScale;
-        d.skin = state.skin;
-        d.shell = state.shell;
-      });
-      const cur = themes.resolvedTheme();
-      if (cur && !cur.builtin && !draft.fonts) {
-        loadPackFonts(cur.id).then(f => {
-          if (f.length) this.apply();
-        });
-      }
+      themes.onChange(() => syncAppDataset(themes.compiled()));
     }
   },
 };

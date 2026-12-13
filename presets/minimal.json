@@ -8,6 +8,8 @@
   "themes": ["dark", "light"],
   "defaultTheme": "system",
   "runtimeCustomTools": false,
+  "styleStudio": false,
+  "liquidGlass": false,
   "connection": {
     "mode": "offline",
     "adapters": ["file"],

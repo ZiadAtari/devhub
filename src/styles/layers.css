@@ -1,0 +1,2 @@
+/* Declared CSS cascade order: later layers cleanly override earlier layers without specificity hacks. */
+@layer base, primitives, app, tool, materials, pack, effects, user, responsive;

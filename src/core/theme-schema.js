@@ -1,4 +1,5 @@
 /* Pure Schema v1, v2 & v3 Style Pack validator & CSS sanitizer (no DOM dependencies, safe for Node CLI/tests). */
+import { HEX6_RE as HEX_COLOR_RE, UNSAFE_CSS_VALUE_RE as UNSAFE_CSS_RE, clampNum } from './lib/guards.js';
 import {
   V3_TOKENS,
   compileColor,
@@ -132,21 +133,14 @@ export const DYNAMIC_OPTIONS = {
   focusDimming: ['none', 'subtle', 'deep'],
 };
 
-const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const ALLOWED_SET = new Set(ALLOWED_TOKENS);
 const ID_RE = /^[a-z0-9-]+$/;
-const UNSAFE_CSS_RE = /[;{}<>]|url\s*\(|expression\s*\(|@import/i;
 const FONT_FAMILY_RE = /^[a-zA-Z0-9 _-]{1,48}$/;
 const WOFF2_URI_RE = /^data:font\/woff2;base64,([A-Za-z0-9+/=]+)$/;
 const LOGO_SAFE_RE = /^[^<>]{1,6}$/;
 const FONT_WEIGHT_RE = /^([1-9]\d{0,2}|1000)(?:\s+([1-9]\d{0,2}|1000))?$/;
 /** One bundled font per role: sans, mono and display. */
 export const MAX_PACK_FONTS = 3;
-const clampNum = (v, min, max, fallback) => {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return fallback;
-  return n < min ? min : n > max ? max : n;
-};
 
 class PackError extends Error {}
 

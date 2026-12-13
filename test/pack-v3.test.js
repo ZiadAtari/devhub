@@ -1,15 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  compileColor,
-  evalHex,
-  isSafeSvg,
-  validateAsset,
-  buildV3Css,
-  kitAccentTokens,
-  BOOST,
-} from '../src/core/pack-v3.js';
+import { compileColor, evalHex, isSafeSvg, validateAsset, buildV3Css, kitAccentTokens } from '../src/core/pack-v3.js';
 import { validatePack } from '../src/core/theme-schema.js';
 import { compilePack, paintCompiled, setSafeStyleMode } from '../src/core/pack-engine.js';
 import { themes } from '../src/core/themes.js';
@@ -133,7 +125,7 @@ describe('Style Pack v3: validation', () => {
 });
 
 describe('Style Pack v3: CSS output', () => {
-  it('scopes component rules with the specificity boost and gates animations on reduced motion', () => {
+  it('wraps component rules in @layer pack without specificity hacks and gates animations on reduced motion', () => {
     const pack = validatePack(
       base({
         palette: { amber: '#ffb000' },
@@ -143,7 +135,8 @@ describe('Style Pack v3: CSS output', () => {
     ).pack;
     const c = compilePack(pack, 'dark');
     const css = buildV3Css({ palette: c.palette, components: c.components, motion: c.motion });
-    expect(css).toContain(BOOST);
+    expect(css).toContain('@layer pack');
+    expect(css).not.toContain('#dh-pk-a');
     expect(css).toMatch(/#ffb000/);
     expect(css).toMatch(/prefers-reduced-motion: no-preference/);
     expect(css).not.toMatch(/<\/style|expression\(|url\(\s*['"]?(https?|javascript):/i);
@@ -153,6 +146,22 @@ describe('Style Pack v3: CSS output', () => {
     const t = kitAccentTokens({ debug: '#ff4d6d', web: '{amber}' }, { amber: '#ffb000' });
     expect(t['--kit-debug']).toBe('#ff4d6d');
     expect(t['--kit-web']).toBe('#ffb000');
+  });
+
+  it('renders glow-pulse via a compositor-friendly ::after opacity animation without animated filter', () => {
+    const pack = validatePack(
+      base({
+        palette: { teal: '#2dd4bf' },
+        effects: { glow: { color: '{teal}', radius: 9, targets: ['slot.notch'] } },
+        components: { 'slot.notch': { radius: 999, animation: { name: 'glow-pulse', duration: 2600 } } },
+      }),
+    ).pack;
+    const c = compilePack(pack, 'dark');
+    const css = buildV3Css({ palette: c.palette, components: c.components, effects: c.effects, motion: c.motion });
+    expect(css).toContain('@keyframes dh-glow-pulse{0%,100%{opacity:0}50%{opacity:1}}');
+    expect(css).toContain('.hm-slot-notch::after{');
+    expect(css).toContain('animation:dh-glow-pulse 2600ms');
+    expect(css).not.toMatch(/@keyframes dh-glow-pulse[^}]*filter:/);
   });
 });
 

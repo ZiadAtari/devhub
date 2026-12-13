@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { validateTheme, validateAppearance } from '../src/core/theme-schema.js';
 import { THEMES } from '../src/kits/catalog.js';
 import { themes } from '../src/core/themes.js';
+import { store } from '../src/core/storage.js';
 import { appearance, homeLayout, DEFAULT_APPEARANCE, SKINS } from '../src/core/appearance.js';
 import { workbench } from '../src/core/workbench.js';
 import Hub from '../src/core/hub.js';
@@ -31,6 +32,12 @@ describe('appearance engine, theme packs & unified settings', () => {
     themes.init('dark');
     appearance.reset(false);
     homeLayout.reset();
+  });
+
+  afterEach(() => {
+    appearance.flushPending();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('validates Theme Pack appearance metadata and rejects invalid values', () => {
@@ -67,20 +74,24 @@ describe('appearance engine, theme packs & unified settings', () => {
     appearance.set({ density: 'compact', surface: 'elevated', radius: 'soft', fontScale: 'sm', accent: '#e6a64c' });
 
     const root = document.documentElement;
+    const tok = k => themes.compiled()?.tokens?.[k] || '';
+    const tokensCss = () => document.getElementById('dh-pack-tokens')?.textContent || '';
     expect(root.dataset.density).toBe('compact');
     expect(root.dataset.surface).toBe('elevated');
     expect(root.dataset.radius).toBe('soft');
     expect(root.dataset.fontScale).toBe('sm');
-    expect(root.style.getPropertyValue('--accent')).toBe('#e6a64c');
-    expect(root.style.getPropertyValue('--on-accent')).toBe('#0b0e14');
+    expect(root.style.getPropertyValue('--accent')).toBe('');
+    expect(tok('--accent')).toBe('#e6a64c');
+    expect(tok('--on-accent')).toBe('#0b0e14');
+    expect(tokensCss()).toContain('--accent:#e6a64c');
 
     // Switching themes keeps the user's accent override intact
     themes.apply('nord', true);
-    expect(root.style.getPropertyValue('--accent')).toBe('#e6a64c');
+    expect(tok('--accent')).toBe('#e6a64c');
 
     // Clearing accent restores active theme accent
     appearance.set({ accent: '' }, true);
-    expect(root.style.getPropertyValue('--accent')).toBe('#88c0d0');
+    expect(tok('--accent')).toBe('#88c0d0');
 
     // Style presets apply cleanly
     appearance.applyStylePreset('studio');
@@ -189,7 +200,7 @@ describe('appearance engine, theme packs & unified settings', () => {
     // Live token editing + Save as Pack
     appearance.setSkin('bento');
     expect(appearance.setLiveToken('--accent', '#2dd4bf')).toBe(true);
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#2dd4bf');
+    expect(themes.compiled()?.tokens?.['--accent']).toBe('#2dd4bf');
     const saved = appearance.saveLivePack('Teal Bento');
     expect(saved.id).toBe('teal-bento');
     expect(saved.tokens['--accent']).toBe('#2dd4bf');
@@ -324,14 +335,14 @@ describe('appearance engine, theme packs & unified settings', () => {
     expect(appearance.activeSurface()).toBe('pack');
     expect(document.querySelector('[data-skin-pick="pack"]')?.classList.contains('on')).toBe(true);
     expect(document.querySelector('[data-skin-pick="braun"]')).toBeNull();
-    expect(document.getElementById('dh-pack-textures')?.textContent).toContain('radial-gradient');
+    expect(document.getElementById('dh-pack-v3')?.textContent).toContain('radial-gradient');
 
     // Overriding Surface on a v2 pack (Wild Braun Light -> Frosted / Modules / Track) immediately takes effect
     document.querySelector('[data-skin-pick="glass"]').click();
     expect(appearance.activeSurface()).toBe('glass');
     expect(root.dataset.matEnclosure).toBe('frosted');
     expect(root.dataset.matControls).toBe('flat');
-    expect(document.getElementById('dh-pack-textures')).toBeNull();
+    expect(document.getElementById('dh-pack-v3')?.textContent || '').not.toContain('radial-gradient');
     expect(document.querySelector('[data-skin-pick="glass"]')?.classList.contains('on')).toBe(true);
     expect(document.querySelector('[data-skin-pick="pack"]')?.classList.contains('on')).toBe(false);
 
@@ -345,7 +356,7 @@ describe('appearance engine, theme packs & unified settings', () => {
     expect(appearance.activeSurface()).toBe('pack');
     expect(root.dataset.matEnclosure).toBe('beveled');
     expect(root.dataset.matControls).toBe('keycap');
-    expect(document.getElementById('dh-pack-textures')?.textContent).toContain('radial-gradient');
+    expect(document.getElementById('dh-pack-v3')?.textContent).toContain('radial-gradient');
 
     // Switching to Wild Braun Dark keeps Pack surface active
     document.querySelector('[data-theme-pick="braun-dark"]').click();
@@ -380,14 +391,14 @@ describe('appearance engine, theme packs & unified settings', () => {
     expect(root.dataset.themeId).toBe('crt-phosphor');
     expect(root.dataset.matEnclosure).toBe('wireframe');
     expect(root.dataset.matWells).toBe('terminal');
-    expect(document.getElementById('dh-pack-textures')?.textContent).toContain('repeating-linear-gradient');
+    expect(document.getElementById('dh-pack-v3')?.textContent).toContain('repeating-linear-gradient');
 
     document.querySelector('[data-skin-pick="glass"]').click();
     expect(root.dataset.matEnclosure).toBe('frosted');
-    expect(document.getElementById('dh-pack-textures')).toBeNull();
+    expect(document.getElementById('dh-pack-v3')?.textContent || '').not.toContain('repeating-linear-gradient');
     document.querySelector('[data-skin-pick="pack"]').click();
     expect(root.dataset.matEnclosure).toBe('wireframe');
-    expect(document.getElementById('dh-pack-textures')?.textContent).toContain('repeating-linear-gradient');
+    expect(document.getElementById('dh-pack-v3')?.textContent).toContain('repeating-linear-gradient');
 
     document.querySelector('[data-theme-pick="swiss-editorial"]').click();
     expect(root.dataset.themeId).toBe('swiss-editorial');
@@ -416,5 +427,91 @@ describe('appearance engine, theme packs & unified settings', () => {
     expect(ph).not.toContain('cron');
     expect(ph).toContain('JSON');
     Hub.setManyHidden(['errors', 'jwt', 'curl', 'cron'], false);
+  });
+
+  it('coalesces live draft updates to one rAF paint and debounces localStorage writes by 300ms', () => {
+    vi.useFakeTimers();
+    const repaintSpy = vi.spyOn(themes, 'repaint');
+    const setSpy = vi.spyOn(store, 'set');
+
+    const origRaf = globalThis.requestAnimationFrame;
+    const origCaf = globalThis.cancelAnimationFrame;
+    const rafQueue = [];
+    globalThis.requestAnimationFrame = cb => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    };
+    globalThis.cancelAnimationFrame = () => {};
+    try {
+      appearance.updateDraft('materials', { depth: 0.2 }, { recordUndo: false, live: true });
+      appearance.updateDraft('materials', { depth: 0.6 }, { recordUndo: false, live: true });
+      appearance.updateDraft('materials', { depth: 0.85 }, { recordUndo: false, live: true });
+
+      expect(repaintSpy).not.toHaveBeenCalled();
+      expect(setSpy.mock.calls.filter(([k]) => k === 'style-draft')).toHaveLength(0);
+
+      // One animation frame runs one coalesced paint
+      while (rafQueue.length) rafQueue.shift()(16);
+      expect(repaintSpy).toHaveBeenCalledTimes(1);
+      expect(document.getElementById('dh-pack-tokens')?.textContent).toContain('--depth:0.85');
+      expect(setSpy.mock.calls.filter(([k]) => k === 'style-draft')).toHaveLength(0);
+
+      // 300ms quiet persists the draft once
+      vi.advanceTimersByTime(300);
+      expect(setSpy.mock.calls.filter(([k]) => k === 'style-draft')).toHaveLength(1);
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+      globalThis.cancelAnimationFrame = origCaf;
+    }
+  });
+
+  it('performs only one initial paint when appearance.prepare() precedes themes.init()', () => {
+    const repaintSpy = vi.spyOn(themes, 'repaint');
+    const applySpy = vi.spyOn(themes, 'apply');
+    appearance.prepare();
+    themes.init('dark');
+    appearance.init();
+    expect(applySpy).toHaveBeenCalledTimes(1);
+    expect(repaintSpy).not.toHaveBeenCalled();
+  });
+
+  it('provides selectPack() with workspace application and passes pack objects directly in saveLivePack()', () => {
+    appearance.init();
+    const custom = {
+      schemaVersion: 2,
+      id: 'ws-pack',
+      name: 'Workspace Pack',
+      colorScheme: 'dark',
+      schemes: { dark: { tokens: { '--bg': '#111318', '--accent': '#38bdf8' } } },
+      appearance: { density: 'compact', skin: 'bento', shell: 'sidebar' },
+      workspace: {
+        shell: 'workbench',
+        sidebar: 'collapsed',
+        homeSlots: { 'smart-input': { hidden: true, span: 'wide' } },
+      },
+    };
+    themes.importTheme(custom, false);
+    appearance.setLiveToken('--accent', '#ff0000');
+
+    const picked = appearance.selectPack('ws-pack', { applyWorkspace: true });
+    expect(picked.id).toBe('ws-pack');
+    expect(themes.activeId()).toBe('ws-pack');
+    expect(appearance.get().density).toBe('compact');
+    expect(appearance.get().shell).toBe('workbench');
+    expect(appearance.get().sidebar).toBe('collapsed');
+    expect(homeLayout.isHidden('smart-input')).toBe(true);
+    expect(homeLayout.get().spans['smart-input']).toBe('wide');
+    // Draft override was cleared on selectPack
+    expect(themes.compiled()?.tokens?.['--accent']).toBe('#38bdf8');
+    expect(document.getElementById('dh-pack-tokens')?.textContent).toContain('--accent:#38bdf8');
+
+    const importSpy = vi.spyOn(themes, 'importTheme');
+    const committed = appearance.commitDraft('Direct Object Pack');
+    expect(committed.id).toBe('direct-object-pack');
+    expect(importSpy).toHaveBeenCalledTimes(1);
+    expect(typeof importSpy.mock.calls[0][0]).toBe('object');
+    expect(importSpy.mock.calls[0][0].name).toBe('Direct Object Pack');
+    themes.removeTheme('ws-pack');
+    themes.removeTheme('direct-object-pack');
   });
 });

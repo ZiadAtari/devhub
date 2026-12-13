@@ -201,8 +201,8 @@ describe('custom tools runtime lifecycle, sync & Tool Builder UI', () => {
     // Clicking trust enables the script locally (and never puts trust in DevHub.data)
     view.querySelector('.ct-trust-run').click();
     expect(customTools.isTrusted(imported[0])).toBe(true);
-    expect(JSON.stringify(data.doc)).not.toContain('custom-tool-trust');
-    expect(store.get('custom-tool-trust', {})['imported-script']).toBeTruthy();
+    expect(JSON.stringify(data.doc)).not.toContain('capability-trust');
+    expect(store.get('capability-trust', {})['tool:imported-script']).toBeTruthy();
 
     // Changing code invalidates previous trust hash
     expect(customTools.isTrusted({ ...imported[0], code: 'return "changed";' })).toBe(false);

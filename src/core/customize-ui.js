@@ -5,10 +5,11 @@ import { icon } from './icons.js';
 import { toast, modal, download, pickFile, confirmDialog } from './ui.js';
 import { themes } from './themes.js';
 import { validatePack } from './theme-schema.js';
-import { compileColor, isColorExpr } from './pack-v3.js';
+import { HEX6_RE } from './lib/guards.js';
+import { renderPackCard } from './pack-picker.js';
 import { appearance, homeLayout, ACCENT_SWATCHES } from './appearance.js';
-import { openStyleStudio } from './style-studio.js';
 import { setSafeStyleMode } from './pack-engine.js';
+import { inspectPackCapabilities, openCapabilityReview } from './capabilities.js';
 import { connection } from './connection.js';
 import { statusHTML, exportBackup, importBackup, lastBackup } from './storage-ui.js';
 import { dataFile } from './storage.js';
@@ -147,13 +148,15 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
     ['--text', 'Text'],
     ['--accent', 'Accent'],
   ];
-  const hexOf = v => (/^#[0-9a-fA-F]{6}$/.test(String(v || '').trim()) ? v.trim() : '#ff6b35');
+  const hexOf = v => (HEX6_RE.test(String(v || '').trim()) ? v.trim() : '#ff6b35');
   const darkThemes = list.filter(t => t.builtin && t.colorScheme === 'dark');
   const lightThemes = list.filter(t => t.builtin && t.colorScheme === 'light');
   const customThemes = list.filter(t => !t.builtin);
+  const canStudio = typeof Hub.openStyleStudio === 'function';
+  const skinMap = new Map(appearance.listSkins().map(s => [s.id, s.name]));
   const renderThemeCard = t => {
     const on = pref === t.id || (pref === 'system' && activeId === t.id);
-    const tag =
+    const tagHtml =
       pair.dark?.id === t.id && pair.light?.id === t.id
         ? '<span class="cust-pair-tag">Dual</span>'
         : pair.dark?.id === t.id
@@ -161,30 +164,13 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
           : pair.light?.id === t.id
             ? '<span class="cust-pair-tag">Light</span>'
             : '';
-    const tk = t.tokens || t.schemes?.dark?.tokens || t.schemes?.light?.tokens || {};
-    // v3 token values can be palette expressions ({teal}, mix(...)); resolve them for the swatch.
-    const pal = { ...(t.palette || {}), ...(t.schemes?.[t.colorScheme === 'light' ? 'light' : 'dark']?.palette || {}) };
-    const tv = (v, fb) => (v ? (isColorExpr(v) ? compileColor(v, pal) || fb : v) : fb);
-    const rail = tv(tk['--rail-bg'] || tk['--bg2'], '#1b1d21');
-    const bg = tv(tk['--bg'], '#131518');
-    const panel = tv(tk['--panel'], '#1a1d22');
-    const acc = tv(tk['--accent'], '#ff6b35');
-    const isDual = Boolean(t.schemes?.dark && t.schemes?.light);
-    const altBg = isDual ? tv(t.schemes.light?.tokens?.['--bg'], '#f2f0ea') : '';
-    const ENCLOSURE_LABELS = {
-      beveled: 'Beveled',
-      wireframe: 'Wireframe',
-      'hard-offset': 'Editorial',
-      frosted: 'Frosted',
-      'inset-tray': 'Modules',
-    };
-    const traitLbl = t.materials?.enclosure
-      ? ENCLOSURE_LABELS[t.materials.enclosure] || t.materials.enclosure
-      : t.appearance?.skin
-        ? appearance.listSkins().find(s => s.id === t.appearance.skin)?.name || t.appearance.skin
-        : '';
-    const subMeta = `${isDual ? 'light + dark' : t.colorScheme}${traitLbl ? ` · ${traitLbl}` : ''}${t.builtin ? '' : ' · custom'}`;
-    return `<div class="cust-theme${on ? ' on' : ''}" data-theme-pick="${esc(t.id)}"><div class="cust-preview${isDual ? ' cust-preview-dual' : ''}" style="--pr-rail:${esc(rail)};--pr-bg:${esc(bg)};--pr-panel:${esc(panel)};--pr-acc:${esc(acc)}${altBg ? `;--pr-alt-bg:${esc(altBg)}` : ''}"><span class="cust-preview-rail"></span><span class="cust-preview-main"><i class="cust-preview-bar"></i><i class="cust-preview-panel"></i></span></div><div class="cust-theme-meta"><b>${esc(t.name)}</b><span>${esc(subMeta)}</span></div><div class="cust-th-acts">${tag}<button class="btn ghost sm icon cust-th-act" data-theme-remix="${esc(t.id)}" title="Remix in Style Studio">${icon('sliders', 12)}</button><button class="btn ghost sm icon danger cust-th-del" data-theme-del="${esc(t.id)}" title="${themes.deleteBlockedReason(t.id) ? 'Can&#39;t delete: DevHub needs at least one dark and one light theme' : 'Delete pack'}">${icon('trash', 13)}</button></div></div>`;
+    return renderPackCard(t, {
+      on,
+      tagHtml,
+      showRemix: canStudio,
+      deleteBlockedReason: themes.deleteBlockedReason(t.id),
+      skinName: t.appearance?.skin ? skinMap.get(t.appearance.skin) || t.appearance.skin : '',
+    });
   };
   const renderGroup = (lbl, items) =>
     items.length
@@ -194,7 +180,7 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
   const hasPackSurf = appearance.hasPackSurface();
   const activeSurf = appearance.activeSurface();
 
-  body.innerHTML = `<section class="settings-sec"><div class="settings-sec-head"><h3>Theme Packs</h3><div class="row" style="gap:6px"><button type="button" class="btn sm primary" id="cu-open-studio">${icon('palette', 13)} Open Style Studio</button><button class="btn sm${pref === 'system' ? ' primary' : ''}" id="cu-sys">${icon('sliders', 13)} ${esc(pref === 'system' ? `Following system (${resolved.name})` : 'Follow system')}</button></div></div><div class="cust-pair"><span class="faint" style="font-size:12px;font-weight:600">Toggle pair</span><label class="cust-pair-pick">${icon('moon', 13)} Dark ${selHtml('cu-pair-dark', 'dark', pair.dark)}</label><label class="cust-pair-pick">${icon('sun', 13)} Light ${selHtml('cu-pair-light', 'light', pair.light)}</label></div>${renderGroup('Dark', darkThemes)}${renderGroup('Light', lightThemes)}${renderGroup('Custom', customThemes)}</section><section class="settings-sec"><div class="settings-sec-head"><h3>Workspace Look</h3><button type="button" class="btn ghost sm" id="cu-app-reset">${icon('rotate-ccw', 13)} Reset</button></div><div class="app-opts"><div class="app-opt-row"><span class="app-opt-lbl">Layout</span><div class="seg">${appearance
+  body.innerHTML = `<section class="settings-sec"><div class="settings-sec-head"><h3>Theme Packs</h3><div class="row" style="gap:6px">${canStudio ? `<button type="button" class="btn sm primary" id="cu-open-studio">${icon('palette', 13)} Open Style Studio</button>` : ''}<button class="btn sm${pref === 'system' ? ' primary' : ''}" id="cu-sys">${icon('sliders', 13)} ${esc(pref === 'system' ? `Following system (${resolved.name})` : 'Follow system')}</button></div></div><div class="cust-pair"><span class="faint" style="font-size:12px;font-weight:600">Toggle pair</span><label class="cust-pair-pick">${icon('moon', 13)} Dark ${selHtml('cu-pair-dark', 'dark', pair.dark)}</label><label class="cust-pair-pick">${icon('sun', 13)} Light ${selHtml('cu-pair-light', 'light', pair.light)}</label></div>${renderGroup('Dark', darkThemes)}${renderGroup('Light', lightThemes)}${renderGroup('Custom', customThemes)}</section><section class="settings-sec"><div class="settings-sec-head"><h3>Workspace Look</h3><button type="button" class="btn ghost sm" id="cu-app-reset">${icon('rotate-ccw', 13)} Reset</button></div><div class="app-opts"><div class="app-opt-row"><span class="app-opt-lbl">Layout</span><div class="seg">${appearance
     .listShells()
     .map(
       s =>
@@ -247,16 +233,14 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
     const t = e.target;
     if (t.closest('#cu-open-studio')) {
       m.close();
-      openStyleStudio('craft');
+      Hub.openStyleStudio?.('craft');
       return;
     }
     const remix = t.closest('[data-theme-remix]');
     if (remix) {
-      appearance.clearDraft(true);
-      const p = themes.apply(remix.dataset.themeRemix, true);
-      appearance.applyPackDefaults(p);
+      appearance.selectPack(remix.dataset.themeRemix);
       m.close();
-      openStyleStudio('craft');
+      Hub.openStyleStudio?.('craft');
       return;
     }
     const sh = t.closest('[data-shell-pick]');
@@ -271,8 +255,7 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
       return rerender();
     }
     if (t.closest('#cu-sys')) {
-      appearance.clearDraft(true);
-      themes.apply('system', true);
+      appearance.selectPack('system');
       return rerender();
     }
     const del = t.closest('[data-theme-del]');
@@ -282,9 +265,7 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
     }
     const card = t.closest('[data-theme-pick]');
     if (card) {
-      appearance.clearDraft(true);
-      const p = themes.apply(card.dataset.themePick, true);
-      appearance.applyPackDefaults(p);
+      appearance.selectPack(card.dataset.themePick);
       return rerender();
     }
     const ao = t.closest('[data-app-set]');
@@ -336,25 +317,7 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
         if (!res.ok) throw new Error(res.error);
         const applyImported = importOpts => {
           const th = themes.importTheme(f.text, true, importOpts);
-          appearance.clearDraft(true);
-          appearance.applyPackDefaults(th);
-          if (th.workspace) {
-            if (th.workspace.shell || th.workspace.sidebar) {
-              appearance.set(
-                {
-                  ...(th.workspace.shell ? { shell: th.workspace.shell } : {}),
-                  ...(th.workspace.sidebar ? { sidebar: th.workspace.sidebar } : {}),
-                },
-                true,
-              );
-            }
-            if (th.workspace.homeSlots) {
-              for (const [sid, cfg] of Object.entries(th.workspace.homeSlots)) {
-                if (cfg.span) homeLayout.setSpan(sid, cfg.span);
-                if (typeof cfg.hidden === 'boolean') homeLayout.setHidden(sid, cfg.hidden);
-              }
-            }
-          }
+          appearance.selectPack(th.id, { applyWorkspace: true });
           const warnings = th.warnings || [];
           toast(
             warnings.length
@@ -366,16 +329,12 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
         };
 
         if (res.pack.customCss) {
-          const confirmDlg = modal({ cls: 'data-dlg dh-safe-overlay', label: 'Review custom CSS in pack' });
-          confirmDlg.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>Review Custom CSS in "${esc(res.pack.name)}"</b><div class="spacer"></div><button class="btn ghost sm icon" data-close>${icon('x')}</button></div><p class="muted" style="margin:0 0 10px">This pack includes scoped CSS rules. Review them before enabling, or import the pack's colors and materials without custom CSS.</p><pre class="code" style="max-height:180px;margin-bottom:12px">${esc(res.pack.customCss)}</pre><div class="dlg-actions"><button class="btn sm primary" id="imp-strip">Import without custom CSS</button><button class="btn sm" id="imp-trust">Trust &amp; enable custom CSS</button></div></div>`;
-          $('#imp-strip', confirmDlg.box).onclick = () => {
-            confirmDlg.close();
-            applyImported({ stripCustomCss: true });
-          };
-          $('#imp-trust', confirmDlg.box).onclick = () => {
-            confirmDlg.close();
-            applyImported({ trustCustomCss: true });
-          };
+          openCapabilityReview(inspectPackCapabilities(res.pack), {
+            safeLabel: 'Import without custom CSS',
+            trustLabel: 'Trust & enable custom CSS',
+            onSafeAlternative: () => applyImported({ stripCustomCss: true }),
+            onTrust: () => applyImported({ trustCustomCss: true }),
+          });
           return;
         }
         applyImported({});
@@ -866,20 +825,6 @@ export function initCustomizeUI() {
       icon: 'palette',
       kw: 'theme nord catppuccin solarized high contrast dark light density surface braun retro crt swiss',
       run: () => openCustomizeDialog('themes'),
-    },
-    {
-      section: 'Actions',
-      label: 'Open Style Studio',
-      icon: 'sparkles',
-      kw: 'style studio theme pack builder colors materials textures fonts custom css',
-      run: () => openStyleStudio('craft'),
-    },
-    {
-      section: 'Actions',
-      label: 'Extract style pack from image…',
-      icon: 'palette',
-      kw: 'photo image palette extractor theme pack',
-      run: () => openStyleStudio('packs'),
     },
     {
       section: 'Actions',

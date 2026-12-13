@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.0.0
+
+Unified Style Model, explicit CSS `@layer` cascade, extensible effect/material/capability plugins, and major Style Pack performance improvements.
+
+### Performance & Rendering
+
+- **Faster startup:** Validated custom packs stay cached in memory instead of being re-parsed on every lookup, IndexedDB reuses one memoised connection, and pack fonts + assets hydrate together in a single batch before painting.
+- **Smooth live editing:** Style Studio sliders coalesce to one animation frame and debounce draft saves (300 ms). Token edits diff live CSSOM `:root` properties in place without re-parsing stylesheets or touching `dh-pack-fonts`, and unchanged style tags and attributes are skipped.
+- **Effect budgets & animation hygiene:** Liquid Glass reuses existing displacement lenses across repaints, filters DOM observers, caps active lenses, and targets floating overlays (`modal`, `menu`, `toast`) by default unless `effects.glass.refract` opts in. Glow-pulse animates compositor-friendly pseudo-element opacity, and animations pause automatically when the tab is hidden.
+
+### Unified Style Model & Extensibility
+
+- **Explicit CSS `@layer` cascade:** Declared layer order (`base`, `primitives`, `app`, `tool`, `materials`, `pack`, `effects`, `user`, `responsive`), automatic layering for imported tool/library CSS in Vite, `dynamic.kitAccents` directly on `:root`, and complete removal of selector specificity (`BOOST`) and `body` hacks.
+- **One `Design` model & declarative materials:** v1 tokens, v2 materials/textures/chrome/typography, skins, and v3 components/effects lower into one canonical `Design` object. Material presets compile on demand for the active look only.
+- **Plugin registries & per-tool skins:** Added extensible registries for visual/runtime effects (`registerEffect`, `attachEffectRuntime`), DOM paint hooks (`registerPaintHook`), and component targets (`registerComponentPart`, plus `"tool:<id>"` per-tool component styling in packs).
+- **Consolidated core & tool runtime:** Shared colour (OKLab parity across palette expressions and CSS `color-mix`), pattern, and guard primitives; one shared `createSandbox` Web Worker runner for the Regex tester and script tools; and pushed `ThemeSnapshot` updates for live canvas tools (no DOM style probing or polling).
+- **Scoped storage, portable backups & unified trust:** File-scoped IndexedDB asset keys with transparent legacy migration, custom packs included in backup exports without secrets or auto-trusted custom CSS, one unified capability review & digest-pinned local trust store (`capability-trust`) for packs and script tools, and optional `styleStudio`/`liquidGlass` build flags keeping the Minimal offline build under 350 KB.
+- **Regression harnesses:** Added `npm run perf` and `npm run visual` with showcase pack fixtures.
+
 ## 1.4.0
 
 Style Packs can be made of liquid glass.

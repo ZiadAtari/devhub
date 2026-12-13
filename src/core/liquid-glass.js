@@ -9,8 +9,9 @@
    - frost:   other browsers; the plain blur + saturate rule from pack-v3.js.
    - opaque:  prefers-reduced-transparency; solid surfaces (CSS in pack-v3.js).
 
-   The map maths is pure and exported for tests; the runtime needs a DOM.
-   ============================================================================= */
+ * The map maths is pure and exported for tests; the runtime needs a DOM.
+ * ============================================================================= */
+import { attachEffectRuntime } from './effects.js';
 
 /* ---------- Displacement map (pure) ---------- */
 
@@ -167,11 +168,34 @@ export function pickGlassMode(env) {
 
 /* ---------- Runtime (DOM) ---------- */
 
-const MAX_ELEMENTS = 160;
+const MAX_ELEMENTS = 16;
 const MAX_MAP_PIXELS = 1800 * 1100;
 const SVG_NS = 'http://www.w3.org/2000/svg';
+export const OVERLAY_GLASS_PARTS = new Set(['modal', 'menu', 'toast']);
 
 let state = null;
+
+export function selectRefractParts(cfg, parts = []) {
+  if (!Array.isArray(parts) || !parts.length) return [];
+  const refract = cfg?.refract;
+  let chosen;
+  if (Array.isArray(refract)) {
+    const allow = new Set(refract);
+    chosen = parts.filter(p => allow.has(p.part));
+  } else if (refract === 'all') {
+    chosen = parts.slice();
+  } else {
+    chosen = parts.filter(p => OVERLAY_GLASS_PARTS.has(p.part));
+  }
+  return [
+    ...chosen.filter(p => OVERLAY_GLASS_PARTS.has(p.part)),
+    ...chosen.filter(p => !OVERLAY_GLASS_PARTS.has(p.part)),
+  ];
+}
+
+function glassSig(cfg, parts, mode, safeMode) {
+  return JSON.stringify({ mode, safeMode: Boolean(safeMode), parts, cfg });
+}
 
 function envNow() {
   const w = typeof window !== 'undefined' ? window : null;
@@ -265,9 +289,10 @@ function lensFor(st, cfg, w, h, r, part) {
   return lens;
 }
 
-/** Elements of one size share a lens unless their part has its own overrides. */
+/** Elements of one size and effective lens parameters share a lens across repaints. */
 function lensKey(w, h, r, part, st) {
-  return `${w}x${h}r${Math.round(r)}${st.cfg.parts?.[part] ? `:${part}` : ''}`;
+  const c = cfgFor(st, part);
+  return `${w}x${h}r${Math.round(r)}:${c.refraction}|${c.aberration}|${c.bevel}|${c.frost}|${c.specular}`;
 }
 
 function cfgFor(st, part) {
@@ -305,7 +330,7 @@ function dropLensSoon(st, lens) {
   }, 4000);
 }
 
-function measure(st, el, box) {
+function measure(st, el, box, forcePaint = false) {
   const w = Math.round(box ? box.inlineSize : el.offsetWidth);
   const h = Math.round(box ? box.blockSize : el.offsetHeight);
   const rec = st.els.get(el);
@@ -324,7 +349,10 @@ function measure(st, el, box) {
   }
   const r = radiusOf(el, w, h);
   const key = lensKey(w, h, r, rec.part, st);
-  if (key === rec.key) return;
+  if (key === rec.key) {
+    if (forcePaint) paintEl(st, el, rec);
+    return;
+  }
   const prev = rec.key ? st.lenses.get(rec.key) : null;
   const lens = lensFor(st, cfgFor(st, rec.part), w, h, r, rec.part);
   lens.users++;
@@ -336,6 +364,7 @@ function measure(st, el, box) {
 
 function scan(st) {
   st.scanQueued = false;
+  if (!st.parts.length || (typeof document !== 'undefined' && document.hidden)) return;
   const found = new Map();
   for (const { part, sel } of st.parts) {
     for (const el of document.querySelectorAll(sel)) {
@@ -345,9 +374,13 @@ function scan(st) {
   }
   for (const el of Array.from(st.els.keys())) if (!found.has(el) || !el.isConnected) release(st, el);
   for (const [el, part] of found) {
-    if (st.els.has(el)) continue;
+    const existing = st.els.get(el);
+    if (existing) {
+      existing.part = part;
+      continue;
+    }
     st.els.set(el, { key: '', part });
-    st.ro.observe(el, { box: 'border-box' });
+    st.ro?.observe(el, { box: 'border-box' });
   }
 }
 
@@ -355,6 +388,48 @@ function queueScan(st) {
   if (st.scanQueued) return;
   st.scanQueued = true;
   requestAnimationFrame(() => st === state && scan(st));
+}
+
+function mutationAffectsGlass(st, records) {
+  if (!st.combinedSel) return false;
+  for (const rec of records) {
+    for (const list of [rec.addedNodes, rec.removedNodes]) {
+      for (const node of list) {
+        if (!node || node.nodeType !== 1) continue;
+        if (node.id === 'dh-lg-defs' || node.closest?.('#dh-lg-defs')) continue;
+        if (st.els.has(node) || node.matches?.(st.combinedSel) || node.querySelector?.(st.combinedSel)) {
+          return true;
+        }
+        for (const tracked of st.els.keys()) {
+          if (node.contains?.(tracked)) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function attachRefractObservers(st) {
+  if (!st.parts.length || typeof ResizeObserver === 'undefined') return;
+  if (!st.ro) {
+    st.ro = new ResizeObserver(entries => {
+      if (st !== state || (typeof document !== 'undefined' && document.hidden)) return;
+      for (const e of entries) measure(st, e.target, e.borderBoxSize?.[0]);
+    });
+  }
+  if (!st.mo) {
+    st.mo = new MutationObserver(records => {
+      if (st !== state || (typeof document !== 'undefined' && document.hidden)) return;
+      if (mutationAffectsGlass(st, records)) queueScan(st);
+    });
+    st.mo.observe(document.body, { childList: true, subtree: true });
+  }
+  if (!st.onVis) {
+    st.onVis = () => {
+      if (st === state && !document.hidden) queueScan(st);
+    };
+    document.addEventListener('visibilitychange', st.onVis);
+  }
 }
 
 /** Tear down every lens, observer and inline style. */
@@ -367,6 +442,7 @@ export function stopLiquidGlass() {
     st.mo?.disconnect();
     st.ro?.disconnect();
     st.mq?.removeEventListener?.('change', st.onMq);
+    if (st.onVis) document.removeEventListener('visibilitychange', st.onVis);
     for (const el of Array.from(st.els.keys())) release(st, el);
     for (const lens of st.lenses.values()) {
       lens.node?.remove();
@@ -385,12 +461,17 @@ export function startLiquidGlass(cfg, parts, opts = {}) {
   stopLiquidGlass();
   if (typeof document === 'undefined' || !cfg || !parts?.length || opts.safeMode) return 'off';
   const mode = pickGlassMode(opts.env || envNow());
+  const refractParts = selectRefractParts(cfg, parts);
   const root = document.documentElement;
   root.dataset.glass = mode;
   const mq = window.matchMedia?.('(prefers-reduced-transparency: reduce)');
   const st = {
     cfg,
-    parts,
+    allParts: parts,
+    parts: refractParts,
+    combinedSel: refractParts.map(p => p.sel).join(', '),
+    mode,
+    sig: glassSig(cfg, refractParts, mode, opts.safeMode),
     els: new Map(),
     lenses: new Map(),
     seq: 0,
@@ -401,16 +482,49 @@ export function startLiquidGlass(cfg, parts, opts = {}) {
   };
   state = st;
   mq?.addEventListener?.('change', st.onMq);
-  if (mode !== 'refract' || typeof ResizeObserver === 'undefined') return mode;
+  if (mode !== 'refract' || !refractParts.length || typeof ResizeObserver === 'undefined') return mode;
 
-  st.ro = new ResizeObserver(entries => {
-    if (st !== state) return;
-    for (const e of entries) measure(st, e.target, e.borderBoxSize?.[0]);
-  });
-  st.mo = new MutationObserver(() => queueScan(st));
-  st.mo.observe(document.body, { childList: true, subtree: true });
+  attachRefractObservers(st);
   scan(st);
   return mode;
+}
+
+/**
+ * Incrementally update refraction across repaints, keeping existing displacement lenses
+ * when config and part sizes match.
+ */
+export function updateLiquidGlass(cfg, parts, opts = {}) {
+  if (typeof document === 'undefined' || !cfg || !parts?.length || opts.safeMode) {
+    stopLiquidGlass();
+    return 'off';
+  }
+  const mode = pickGlassMode(opts.env || envNow());
+  const refractParts = selectRefractParts(cfg, parts);
+  const sig = glassSig(cfg, refractParts, mode, opts.safeMode);
+  if (state && state.mode === mode && state.sig === sig) {
+    return mode;
+  }
+  if (state && state.mode === 'refract' && mode === 'refract') {
+    const st = state;
+    st.cfg = cfg;
+    st.allParts = parts;
+    st.parts = refractParts;
+    st.combinedSel = refractParts.map(p => p.sel).join(', ');
+    st.sig = sig;
+    if (!refractParts.length || typeof ResizeObserver === 'undefined') {
+      st.mo?.disconnect();
+      st.mo = null;
+      st.ro?.disconnect();
+      st.ro = null;
+      for (const el of Array.from(st.els.keys())) release(st, el);
+      return mode;
+    }
+    attachRefractObservers(st);
+    scan(st);
+    for (const el of Array.from(st.els.keys())) measure(st, el, null, true);
+    return mode;
+  }
+  return startLiquidGlass(cfg, parts, opts);
 }
 
 /** For tests and diagnostics. */
@@ -422,4 +536,12 @@ export function liquidGlassStats() {
     lenses: state.lenses.size,
     ready: Array.from(state.lenses.values()).filter(l => l.ready).length,
   };
+}
+
+/** Register the live Liquid Glass SVG refraction runtime as the `glass` effect plugin runtime. */
+export function initLiquidGlassFeature() {
+  attachEffectRuntime('glass', {
+    update: (cfg, ctx) => updateLiquidGlass(cfg, ctx.partQueryList(cfg.targets), { safeMode: ctx.safeMode }),
+    unmount: stopLiquidGlass,
+  });
 }

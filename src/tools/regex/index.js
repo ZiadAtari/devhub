@@ -3,6 +3,7 @@
    explanation of the pattern, a library of common patterns, and code to copy.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { createSandbox } from '../../core/sandbox.js';
 import './regex.css';
 
 const { $, esc, icon, store } = DevHub;
@@ -246,53 +247,17 @@ const WORKER_SRC = `onmessage = e => {
     postMessage({ ms, out: repl == null ? null : text.replace(re, repl) });
   } catch (err) { postMessage({ error: err.message }); }
 };`;
-let workerUrl = null;
 function matcher() {
-  let w = null,
-    timer = null,
-    gen = 0;
-  const kill = () => {
-    clearTimeout(timer);
-    if (w) {
-      w.terminate();
-      w = null;
-    }
-  };
+  const box = createSandbox({ source: WORKER_SRC, timeoutMs: RX_LIMIT, reuseUrl: true });
   return {
-    cancel() {
-      gen++;
-      kill();
-    },
+    cancel: () => box.cancel(),
     run(job, done) {
-      const my = ++gen;
-      kill();
-      try {
-        workerUrl = workerUrl || URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' }));
-        w = new Worker(workerUrl);
-      } catch (e) {
-        w = null;
-      }
-      if (!w) {
-        done(runInline(job));
-        return;
-      }
-      w.onmessage = e => {
-        if (my !== gen) return;
-        clearTimeout(timer);
-        done(e.data);
-      };
-      w.onerror = e => {
-        e.preventDefault();
-        if (my !== gen) return;
-        kill();
-        done(runInline(job));
-      };
-      timer = setTimeout(() => {
-        if (my !== gen) return;
-        kill();
-        done({ timeout: true });
-      }, RX_LIMIT);
-      w.postMessage(job);
+      box.run(job, {
+        onMessage: done,
+        onUnavailable: () => done(runInline(job)),
+        onError: () => done(runInline(job)),
+        onTimeout: () => done({ timeout: true }),
+      });
     },
   };
 }

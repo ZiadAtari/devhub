@@ -4,6 +4,8 @@
    strict CSP without 'unsafe-eval' stays intact) and enforces a hard timeout.
    ============================================================================= */
 
+import { createSandbox } from './sandbox.js';
+
 export const SCRIPT_TIMEOUT_MS = 2000;
 export const MAX_SCRIPT_INPUT_CHARS = 2000000;
 // Live (animated) script tools: each frame must come back within this budget or the worker is stopped.
@@ -303,37 +305,11 @@ export function createScriptRunner({
   frameTimeoutMs = LIVE_FRAME_TIMEOUT_MS,
   workerFactory,
 } = {}) {
-  let activeWorker = null;
-  let activeUrl = null;
-  let timer = null;
-  let gen = 0;
-
-  const cleanup = () => {
-    clearTimeout(timer);
-    timer = null;
-    if (activeWorker) {
-      try {
-        activeWorker.terminate();
-      } catch (e) {}
-      activeWorker = null;
-    }
-    if (activeUrl) {
-      try {
-        URL.revokeObjectURL(activeUrl);
-      } catch (e) {}
-      activeUrl = null;
-    }
-  };
+  const box = createSandbox({ timeoutMs, workerFactory });
 
   return {
-    cancel() {
-      gen++;
-      cleanup();
-    },
+    cancel: () => box.cancel(),
     run({ code, input, params }, done) {
-      const my = ++gen;
-      cleanup();
-
       const text = String(input ?? '');
       if (text.length > MAX_SCRIPT_INPUT_CHARS) {
         done({
@@ -343,74 +319,46 @@ export function createScriptRunner({
         });
         return;
       }
-      if (!workerFactory && (typeof Worker === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL)) {
-        done({ kind: 'error', error: 'Web Workers are unavailable in this environment', ms: 0 });
-        return;
-      }
 
       const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const elapsed = () =>
         Math.max(0, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0));
 
-      let w;
-      try {
-        if (workerFactory) {
-          w = workerFactory(buildWorkerSource(code));
-        } else {
-          const blob = new Blob([buildWorkerSource(code)], { type: 'text/javascript' });
-          activeUrl = URL.createObjectURL(blob);
-          w = new Worker(activeUrl);
-        }
-      } catch (e) {
-        cleanup();
-        done({ kind: 'error', error: e && e.message ? e.message : 'Failed to start sandboxed worker', ms: elapsed() });
-        return;
-      }
-
-      activeWorker = w;
-      w.onmessage = ev => {
-        if (my !== gen) return;
-        const ms = elapsed();
-        const data = ev && ev.data ? ev.data : {};
-        if (data.ok && data.res && data.res.live) {
-          // Live tool: keep this worker running and hand the caller a session that drives its frames.
-          clearTimeout(timer);
-          timer = null;
-          const res = normalizeScriptResult(data.res);
-          if (res.kind === 'live') {
-            done({ ...res, session: createLiveSession(w, () => my === gen, cleanup, frameTimeoutMs), ms });
-            return;
-          }
-        }
-        cleanup();
-        if (!data.ok) {
-          done({ kind: 'error', error: data.error || 'Script failed', ms });
-          return;
-        }
-        done({ ...normalizeScriptResult(data.res), ms });
-      };
-      w.onerror = ev => {
-        if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
-        if (my !== gen) return;
-        const ms = elapsed();
-        cleanup();
-        done({ kind: 'error', error: (ev && ev.message) || 'Script syntax or runtime error', ms });
-      };
-      timer = setTimeout(() => {
-        if (my !== gen) return;
-        const ms = elapsed();
-        cleanup();
-        done({ kind: 'error', timeout: true, error: `Script timed out after ${timeoutMs} ms`, ms });
-      }, timeoutMs);
-
-      try {
-        w.postMessage({ input: text, params: params || {} });
-      } catch (e) {
-        if (my !== gen) return;
-        const ms = elapsed();
-        cleanup();
-        done({ kind: 'error', error: e && e.message ? e.message : 'Failed to post input to worker', ms });
-      }
+      box.run(
+        { input: text, params: params || {} },
+        {
+          source: buildWorkerSource(code),
+          timeoutMs,
+          onUnavailable: () => done({ kind: 'error', error: 'Web Workers are unavailable in this environment', ms: 0 }),
+          keepAlive: (data, { worker, isCurrent, stop }) => {
+            if (!(data && data.ok && data.res && data.res.live)) return false;
+            const res = normalizeScriptResult(data.res);
+            if (res.kind !== 'live') return false;
+            done({ ...res, session: createLiveSession(worker, isCurrent, stop, frameTimeoutMs), ms: elapsed() });
+            return true;
+          },
+          onMessage: data => {
+            const ms = elapsed();
+            if (!data.ok) {
+              done({ kind: 'error', error: data.error || 'Script failed', ms });
+              return;
+            }
+            done({ ...normalizeScriptResult(data.res), ms });
+          },
+          onError: ev => {
+            done({
+              kind: 'error',
+              error:
+                (ev && ev.message) ||
+                (ev && ev.type === 'error' ? 'Script syntax or runtime error' : 'Failed to start sandboxed worker'),
+              ms: elapsed(),
+            });
+          },
+          onTimeout: () => {
+            done({ kind: 'error', timeout: true, error: `Script timed out after ${timeoutMs} ms`, ms: elapsed() });
+          },
+        },
+      );
     },
   };
 }

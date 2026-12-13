@@ -6,10 +6,12 @@ import {
   pickGlassMode,
   refractBackdrop,
   sdRoundedBox,
+  selectRefractParts,
   startLiquidGlass,
   stopLiquidGlass,
+  updateLiquidGlass,
 } from '../src/core/liquid-glass.js';
-import { buildV3Css, partQueryList, BOOST } from '../src/core/pack-v3.js';
+import { buildV3Css, partQueryList } from '../src/core/pack-v3.js';
 import { validatePack } from '../src/core/theme-schema.js';
 
 const CHROME =
@@ -112,14 +114,15 @@ describe('effects.glass in packs', () => {
     expect(r.warnings.join('\n')).toMatch(/parts.sidebar/);
   });
 
-  it('emits frosted fallback, a solid reduced-transparency rule and a clear overlay for modals', () => {
+  it('emits frosted fallback, a solid reduced-transparency rule and a clear overlay for modals in @layer effects', () => {
     const r = validatePack(pack({ targets: ['panel', 'modal'], fallbackBlur: 18, saturate: 1.6, opaque: '#12142a' }));
     const css = buildV3Css({ palette: {}, effects: r.pack.effects });
-    expect(css).toContain(`${BOOST} .panel, ${BOOST} .modal{backdrop-filter:blur(18px) saturate(1.6)`);
+    expect(css).toContain('@layer effects');
+    expect(css).toContain('.panel, .modal{backdrop-filter:blur(18px) saturate(1.6)');
     expect(css).toMatch(
       /prefers-reduced-transparency: reduce\)\{[^}]*\.panel[^}]*backdrop-filter:none;[^}]*background-color:#12142a/,
     );
-    expect(css).toContain(`${BOOST} .overlay{backdrop-filter:none`);
+    expect(css).toContain('.overlay{backdrop-filter:none');
   });
 
   it('keeps component gradients when a stored pack is validated again', () => {
@@ -154,5 +157,61 @@ describe('liquid glass runtime', () => {
 
   it('does nothing in safe mode', () => {
     expect(startLiquidGlass({}, [{ part: 'panel', sel: '.panel' }], { safeMode: true })).toBe('off');
+  });
+
+  it('defaults refraction budget to overlays and validates effects.glass.refract', () => {
+    const parts = [
+      { part: 'sidebar', sel: '#sidebar' },
+      { part: 'panel', sel: '.panel' },
+      { part: 'modal', sel: '.modal' },
+      { part: 'menu', sel: '.menu' },
+    ];
+    expect(selectRefractParts({}, parts).map(p => p.part)).toEqual(['modal', 'menu']);
+    expect(selectRefractParts({ refract: ['modal', 'panel'] }, parts).map(p => p.part)).toEqual(['modal', 'panel']);
+    expect(selectRefractParts({ refract: 'all' }, parts).map(p => p.part)).toEqual([
+      'modal',
+      'menu',
+      'sidebar',
+      'panel',
+    ]);
+
+    const r = validatePack(pack({ targets: ['panel', 'modal'], refract: ['panel', 'bogus'] }), { lenient: true });
+    expect(r.ok).toBe(true);
+    expect(r.pack.effects.glass.refract).toEqual(['panel']);
+    expect(r.warnings.join('\n')).toMatch(/unknown target "bogus"/);
+  });
+
+  it('keeps state and lenses intact when updateLiquidGlass receives identical config', () => {
+    const cfg = { refraction: 40, aberration: 6, bevel: 18, frost: 1, saturate: 1.5, brightness: 1.02, specular: 0.5 };
+    const parts = [{ part: 'modal', sel: '.modal' }];
+    const env = { userAgent: CHROME, supportsUrl: true };
+    const prevRo = globalThis.ResizeObserver;
+    const prevMo = globalThis.MutationObserver;
+    let roCalls = 0;
+    let moCalls = 0;
+    globalThis.ResizeObserver = class {
+      constructor() {
+        roCalls++;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    globalThis.MutationObserver = class {
+      constructor() {
+        moCalls++;
+      }
+      observe() {}
+      disconnect() {}
+    };
+    try {
+      expect(updateLiquidGlass(cfg, parts, { env })).toBe('refract');
+      expect(updateLiquidGlass({ ...cfg }, [...parts], { env })).toBe('refract');
+      expect(roCalls).toBe(1);
+      expect(moCalls).toBe(1);
+    } finally {
+      globalThis.ResizeObserver = prevRo;
+      globalThis.MutationObserver = prevMo;
+    }
   });
 });

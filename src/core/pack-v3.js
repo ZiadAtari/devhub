@@ -10,14 +10,17 @@
    bad entries; builders turn validated values into CSS for a given scheme.
    ============================================================================= */
 
+import { HEX3_OR_6_RE, HEX_ANY_RE, clamp, isObj, isSafeSvgDocument, round } from './lib/guards.js';
+import { TEXTURE_PATTERNS, buildPatternLayer } from './lib/patterns.js';
+import { mixOklabHex, parseHex, rgbToHex, rgbaString } from './lib/color.js';
+import { buildEffectsCss, collectEffectZoneLayers, validateRegisteredEffects } from './effects.js';
+
+export { TEXTURE_PATTERNS, buildPatternLayer as patternLayer, isSafeSvgDocument as isSafeSvg };
+
 /* ---------- Shared helpers ---------- */
 
 const NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
-const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const VAR_RE = /^var\(\s*(--[a-z0-9-]{1,40})\s*\)$/;
-const isObj = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-const clamp = (n, lo, hi) => (n < lo ? lo : n > hi ? hi : n);
-const round = (n, d = 2) => Number(Number(n).toFixed(d));
 
 export const KIT_IDS = ['work', 'debug', 'transform', 'inspect', 'web', 'generate', 'reference', 'node'];
 
@@ -74,7 +77,7 @@ export function compileColor(expr, palette = {}, depth = 0) {
   if (depth > 8 || typeof expr !== 'string') return null;
   const s = expr.trim();
   if (!s || s.length > 200) return null;
-  if (HEX_RE.test(s)) return s.toLowerCase();
+  if (HEX_ANY_RE.test(s)) return s.toLowerCase();
   if (s === 'transparent' || s === 'currentColor' || s === 'white' || s === 'black') return s;
   const vm = VAR_RE.exec(s);
   if (vm) return `var(${vm[1]})`;
@@ -105,18 +108,14 @@ export function compileColor(expr, palette = {}, depth = 0) {
   return `color-mix(in oklab, ${a} ${round(100 - p, 1)}%, #000000)`;
 }
 
-function hexToRgbArr(hex) {
-  let h = hex.slice(1);
-  if (h.length === 3) h = h.replace(/./g, c => c + c);
-  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
-}
-const rgbArrToHex = rgb => '#' + rgb.map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
-
-/** Evaluate an expression to a 6-digit hex (for seeds), or null. Supports hex, {refs}, mix/lighten/darken. */
+/** Evaluate an expression to a 6-digit hex (for seeds), or null. Supports hex, {refs}, mix/lighten/darken (in OKLab). */
 export function evalHex(expr, palette = {}, depth = 0) {
   if (depth > 8 || typeof expr !== 'string') return null;
   const s = expr.trim();
-  if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(s)) return rgbArrToHex(hexToRgbArr(s.toLowerCase()));
+  if (HEX3_OR_6_RE.test(s)) {
+    const rgb = parseHex(s);
+    return rgb ? rgbToHex(...rgb) : null;
+  }
   if (s === 'white') return '#ffffff';
   if (s === 'black') return '#000000';
   const ref = /^\{([a-z][a-z0-9-]{0,31})\}$/.exec(s);
@@ -138,9 +137,7 @@ export function evalHex(expr, palette = {}, depth = 0) {
     p = amt === null ? null : 100 - amt;
   }
   if (!b || p === null) return null;
-  const ra = hexToRgbArr(a);
-  const rb = hexToRgbArr(b);
-  return rgbArrToHex(ra.map((v, i) => (v * p + rb[i] * (100 - p)) / 100));
+  return mixOklabHex(a, b, p);
 }
 
 /** True when a string should be treated as a colour expression rather than raw CSS. */
@@ -326,19 +323,6 @@ function decodeSvg(isB64, body) {
   }
 }
 
-/** SVG used as a CSS background never runs scripts, but reject active content anyway. */
-export function isSafeSvg(text) {
-  if (typeof text !== 'string' || !/<svg[\s>]/i.test(text)) return false;
-  if (/<script|<foreignObject|<iframe|<object|<embed|javascript:|\bon[a-z]+\s*=|@import/i.test(text)) return false;
-  const refs = text.match(/(?:xlink:)?href\s*=\s*["']([^"']*)["']/gi) || [];
-  for (const r of refs) {
-    const v = r.replace(/^[^=]*=\s*["']|["']$/g, '');
-    if (!v.startsWith('#') && !/^data:image\/(png|jpeg|webp|avif|gif);base64,/.test(v)) return false;
-  }
-  const urls = text.match(/url\(\s*['"]?([^)'"]*)/gi) || [];
-  return urls.every(u => /url\(\s*['"]?#/.test(u));
-}
-
 export function validateAsset(uri) {
   if (typeof uri !== 'string') return { ok: false, error: 'must be a data: image URI' };
   const s = uri.trim();
@@ -349,7 +333,8 @@ export function validateAsset(uri) {
     return { ok: false, error: 'must be a data:image/(png|jpeg|webp|avif|gif|svg+xml) URI' };
   if (m[1] === 'svg+xml') {
     const text = decodeSvg(Boolean(m[2]), m[3]);
-    if (!isSafeSvg(text)) return { ok: false, error: 'SVG contains scripts, event handlers or external references' };
+    if (!isSafeSvgDocument(text))
+      return { ok: false, error: 'SVG contains scripts, event handlers or external references' };
     return { ok: true, uri: s };
   }
   if (!m[2] || !/^[A-Za-z0-9+/=]+$/.test(m[3])) return { ok: false, error: 'raster images must be base64 encoded' };
@@ -437,6 +422,35 @@ export const COMPONENT_PARTS = {
 };
 export const COMPONENT_STATES = ['hover', 'active', 'focus', 'on', 'disabled'];
 const STATE_SUFFIX = { hover: ':hover', active: ':active', focus: ':focus-visible', disabled: ':disabled' };
+const TOOL_PART_RE = /^tool:([a-z][a-z0-9-]{0,31})$/;
+const customComponentParts = new Map();
+
+export function registerComponentPart(name, def) {
+  if (!name || typeof name !== 'string' || !def || typeof def.sel !== 'string') {
+    throw new Error('Component part needs name and { sel }');
+  }
+  customComponentParts.set(name, { ...def });
+}
+
+export function resolveComponentPart(name) {
+  if (!name || typeof name !== 'string') return null;
+  if (COMPONENT_PARTS[name]) return COMPONENT_PARTS[name];
+  if (customComponentParts.has(name)) return customComponentParts.get(name);
+  const tm = TOOL_PART_RE.exec(name);
+  if (tm) return { sel: `[data-tool="${tm[1]}"]` };
+  return null;
+}
+
+function parseComponentKey(key) {
+  if (key.startsWith('tool:')) {
+    const last = key.lastIndexOf(':');
+    if (last > 4) return { part: key.slice(0, last), state: key.slice(last + 1) };
+    return { part: key, state: undefined };
+  }
+  const first = key.indexOf(':');
+  if (first >= 0) return { part: key.slice(0, first), state: key.slice(first + 1) };
+  return { part: key, state: undefined };
+}
 
 export const ANIMATIONS = ['pulse', 'breathe', 'glow-pulse', 'blink', 'float', 'rise', 'sweep'];
 const CASES = { upper: 'uppercase', lower: 'lowercase', capitalize: 'capitalize', none: 'none' };
@@ -560,8 +574,8 @@ function compilePaint(layers, palette, assets, baseVar) {
     } else if (l.gradient) {
       push(compileGradient(l.gradient, palette, op), { size: 'auto', ...l }, l.blend);
     } else if (l.pattern) {
-      const col = compileColor(l.patternColor || 'var(--track-tick)', palette);
-      const g = patternLayer(
+      const col = compileColor(l.patternColor || 'var(--track-tick)', palette) || 'var(--track-tick)';
+      const g = buildPatternLayer(
         l.pattern,
         l.pitch,
         op < 1 ? `color-mix(in srgb, ${col} ${round(op * 100, 1)}%, transparent)` : col,
@@ -594,62 +608,6 @@ function compilePaint(layers, palette, assets, baseVar) {
   }
   if (color) decl.push(`background-color:${color}`);
   return decl;
-}
-
-export const TEXTURE_PATTERNS = [
-  'none',
-  'speaker-grille',
-  'micro-grid',
-  'dot-paper',
-  'brushed',
-  'scanlines',
-  'diagonal-hatch',
-];
-
-export function patternLayer(pattern, pitch, colorCss) {
-  const p = clamp(Number(pitch) || 6, 3, 64);
-  const half = Math.max(1, round(p * 0.5));
-  switch (pattern) {
-    case 'speaker-grille':
-      return {
-        image: `radial-gradient(circle, ${colorCss} 1.15px, transparent 1.25px)`,
-        size: `${p}px ${Math.max(4, p - 1)}px`,
-        pos: '1px 1px',
-      };
-    case 'micro-grid':
-      return {
-        image: `linear-gradient(to right, ${colorCss} 1px, transparent 1px), linear-gradient(to bottom, ${colorCss} 1px, transparent 1px)`,
-        size: `${p}px ${p}px`,
-        pos: '0 0',
-        double: true,
-      };
-    case 'dot-paper':
-      return {
-        image: `radial-gradient(circle, ${colorCss} 1px, transparent 1.1px)`,
-        size: `${p}px ${p}px`,
-        pos: `${half}px ${half}px`,
-      };
-    case 'brushed':
-      return {
-        image: `repeating-linear-gradient(90deg, ${colorCss} 0px, ${colorCss} 1px, transparent 1px, transparent ${Math.max(3, Math.round(p / 2))}px)`,
-        size: 'auto',
-        pos: '0 0',
-      };
-    case 'scanlines':
-      return {
-        image: `repeating-linear-gradient(0deg, ${colorCss} 0px, ${colorCss} 1px, transparent 1px, transparent ${p}px)`,
-        size: 'auto',
-        pos: '0 0',
-      };
-    case 'diagonal-hatch':
-      return {
-        image: `repeating-linear-gradient(-45deg, ${colorCss} 0px, ${colorCss} 1px, transparent 1px, transparent ${p}px)`,
-        size: 'auto',
-        pos: '0 0',
-      };
-    default:
-      return null;
-  }
 }
 
 const COMPONENT_PROPS = {
@@ -803,7 +761,8 @@ export function validateComponents(raw, palette, warn, assets, label = 'componen
   // Nested states ({ "tab": { "hover": {...} } }) are the same as "tab:hover" keys.
   const flat = {};
   for (const [key, props] of Object.entries(raw)) {
-    if (!isObj(props) || key.includes(':')) {
+    const parsed = parseComponentKey(key);
+    if (!isObj(props) || parsed.state !== undefined) {
       flat[key] = props;
       continue;
     }
@@ -816,16 +775,17 @@ export function validateComponents(raw, palette, warn, assets, label = 'componen
   }
   const out = {};
   for (const [key, props] of Object.entries(flat)) {
-    const [part, state, ...rest] = key.split(':');
-    if (!COMPONENT_PARTS[part] || rest.length) {
-      warn(`${label}: unknown part "${key}" (parts: ${Object.keys(COMPONENT_PARTS).join(', ')})`);
+    const { part, state } = parseComponentKey(key);
+    const def = resolveComponentPart(part);
+    if (!def || (state && state.includes(':'))) {
+      warn(`${label}: unknown part "${key}" (parts: ${Object.keys(COMPONENT_PARTS).join(', ')}, or tool:<id>)`);
       continue;
     }
     if (state !== undefined && !COMPONENT_STATES.includes(state)) {
       warn(`${label}: unknown state "${state}" in "${key}" (states: ${COMPONENT_STATES.join(', ')})`);
       continue;
     }
-    if (state === 'on' && !COMPONENT_PARTS[part].on) {
+    if (state === 'on' && !def.on) {
       warn(`${label}: "${part}" has no on state`);
       continue;
     }
@@ -869,121 +829,28 @@ export function validateBackgrounds(raw, palette, warn, assets, label = 'backgro
 
 /* ---------- Effects ---------- */
 
-const PART_LIST = () => Object.keys(COMPONENT_PARTS);
-function validateTargets(v, warn, label, allowed = PART_LIST()) {
+function validateTargets(v, warn, label, allowed = null) {
   const list = Array.isArray(v) ? v : typeof v === 'string' ? [v] : [];
   const out = [];
   for (const t of list.slice(0, 16)) {
-    if (allowed.includes(t)) out.push(t);
+    const ok = allowed ? allowed.includes(t) : Boolean(resolveComponentPart(t));
+    if (ok) out.push(t);
     else warn(`${label}: unknown target "${t}"`);
   }
   return out;
 }
 
 export function validateEffects(raw, palette, warn, label = 'effects') {
-  if (!isObj(raw)) {
-    warn(`${label} must be an object`);
-    return undefined;
-  }
-  const out = {};
-  for (const [k, v] of Object.entries(raw)) {
-    const l = `${label}.${k}`;
-    if (!isObj(v)) {
-      warn(`${l} must be an object`);
-      continue;
-    }
-    if (k === 'glow' || k === 'bloom') {
-      const e = { radius: px(v.radius ?? 12, 0, 48) ?? 12, targets: validateTargets(v.targets, warn, `${l}.targets`) };
-      if (v.color !== undefined && checkColor(v.color, palette, warn, `${l}.color`)) e.color = v.color.trim();
-      if (v.strength !== undefined) e.strength = round(clamp(Number(v.strength) || 0, 0, 1));
-      if (e.targets.length) out[k] = e;
-      else warn(`${l} needs at least one target`);
-    } else if (k === 'grain') {
-      const zones = validateTargets(v.zones ?? ['canvas'], warn, `${l}.zones`, Object.keys(BACKGROUND_ZONES));
-      if (!zones.length) continue;
-      out.grain = {
-        opacity: round(clamp(Number(v.opacity ?? 0.08) || 0, 0, 0.4)),
-        size: clamp(Math.round(Number(v.size) || 180), 64, 512),
-        frequency: round(clamp(Number(v.frequency ?? 0.8) || 0.8, 0.2, 2)),
-        zones,
-      };
-      if (v.blend !== undefined && BLENDS.includes(v.blend)) out.grain.blend = v.blend;
-    } else if (k === 'vignette') {
-      const e = {
-        opacity: round(clamp(Number(v.opacity ?? 0.35) || 0, 0, 0.9)),
-        zones: validateTargets(v.zones ?? ['canvas'], warn, `${l}.zones`, Object.keys(BACKGROUND_ZONES)),
-      };
-      if (v.color !== undefined && checkColor(v.color, palette, warn, `${l}.color`)) e.color = v.color.trim();
-      if (e.zones.length) out.vignette = e;
-    } else if (k === 'backdrop') {
-      const e = {
-        blur: px(v.blur ?? 12, 0, 40) ?? 12,
-        targets: validateTargets(v.targets ?? ['modal', 'menu'], warn, `${l}.targets`),
-      };
-      if (v.saturate !== undefined) e.saturate = round(clamp(Number(v.saturate) || 1, 0.5, 2));
-      if (e.targets.length) out.backdrop = e;
-    } else if (k === 'glass') {
-      const targets = validateTargets(v.targets ?? ['modal', 'menu'], warn, `${l}.targets`);
-      if (!targets.length) {
-        warn(`${l} needs at least one target`);
-        continue;
-      }
-      const n = (key, def, lo, hi, d = 2) => {
-        if (v[key] === undefined) return def;
-        const x = Number(v[key]);
-        if (!Number.isFinite(x)) {
-          warn(`${l}.${key} must be a number (${lo}–${hi})`);
-          return def;
-        }
-        return round(clamp(x, lo, hi), d);
-      };
-      const e = {
-        targets,
-        refraction: n('refraction', 48, 0, 120, 1),
-        aberration: n('aberration', 6, 0, 24, 1),
-        bevel: n('bevel', 18, 2, 64, 1),
-        frost: n('frost', 0.5, 0, 12),
-        saturate: n('saturate', 1.8, 0.5, 3),
-        brightness: n('brightness', 1.02, 0.5, 1.5),
-        specular: n('specular', 0.5, 0, 1),
-        fallbackBlur: n('fallbackBlur', 20, 0, 40, 1),
-      };
-      if (v.opaque !== undefined && checkColor(v.opaque, palette, warn, `${l}.opaque`)) e.opaque = v.opaque.trim();
-      if (v.scrim !== undefined && checkColor(v.scrim, palette, warn, `${l}.scrim`)) e.scrim = v.scrim.trim();
-      if (v.parts !== undefined) {
-        // Per-part lens overrides, e.g. heavier frost on modals that sit over busy content.
-        if (!isObj(v.parts))
-          warn(`${l}.parts must be an object of part: { refraction, aberration, bevel, frost, specular }`);
-        else {
-          const parts = {};
-          for (const [part, o] of Object.entries(v.parts)) {
-            if (!targets.includes(part) || !isObj(o)) {
-              warn(`${l}.parts.${part}: not one of the glass targets`);
-              continue;
-            }
-            const sub = {};
-            const lim = { refraction: [0, 120], aberration: [0, 24], bevel: [2, 64], frost: [0, 12], specular: [0, 1] };
-            for (const [key, val] of Object.entries(o)) {
-              const x = Number(val);
-              if (!lim[key] || !Number.isFinite(x)) warn(`${l}.parts.${part}.${key} is not allowed`);
-              else sub[key] = round(clamp(x, lim[key][0], lim[key][1]));
-            }
-            if (Object.keys(sub).length) parts[part] = sub;
-          }
-          if (Object.keys(parts).length) e.parts = parts;
-        }
-      }
-      out.glass = e;
-    } else {
-      warn(`${label}: unknown effect "${k}" (effects: glow, bloom, grain, vignette, backdrop, glass)`);
-    }
-  }
-  return out;
-}
-
-function grainUri(e) {
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${e.size}' height='${e.size}'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='${e.frequency}' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23g)' opacity='${e.opacity}'/></svg>`;
-  return `url("data:image/svg+xml,${svg.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/"/g, '%22')}")`;
+  return validateRegisteredEffects(raw, {
+    palette,
+    warn,
+    label,
+    checkColor,
+    px,
+    validateTargets,
+    BACKGROUND_ZONES,
+    BLENDS,
+  });
 }
 
 /* ---------- Motion ---------- */
@@ -1029,7 +896,7 @@ export function validateMotion(raw, warn, label = 'motion') {
     else {
       out.animations = [];
       for (const [i, a] of list.slice(0, 12).entries()) {
-        if (!isObj(a) || !COMPONENT_PARTS[a.target]) {
+        if (!isObj(a) || !resolveComponentPart(a.target)) {
           warn(`${label}.animations[${i}] needs a target part`);
           continue;
         }
@@ -1084,15 +951,13 @@ export function validateKitAccents(raw, palette, warn, label = 'dynamic.kitAccen
 
 /* ---------- CSS builders ---------- */
 
-/** Specificity boost so typed component rules beat built-in material rules without !important. */
-export const BOOST = ':root:not(#dh-pk-a):not(#dh-pk-b)';
-
-function partSelector(part, state) {
-  const def = COMPONENT_PARTS[part];
-  const suffix = state === 'on' ? def.on : state ? STATE_SUFFIX[state] : '';
+export function partSelector(part, state) {
+  const def = resolveComponentPart(part);
+  if (!def) return '';
+  const suffix = state === 'on' ? def.on || '' : state ? STATE_SUFFIX[state] || '' : '';
   return def.sel
     .split(',')
-    .map(s => `${BOOST} ${s.trim()}${suffix}`)
+    .map(s => `${s.trim()}${suffix}`)
     .join(', ');
 }
 
@@ -1170,7 +1035,7 @@ function compileProps(props, palette, assets, ctx) {
         break;
       case 'animation':
         ctx.animations.push({ sel: null, ...v });
-        d.push(animationDecl(v));
+        if (v.name !== 'glow-pulse') d.push(animationDecl(v));
         break;
     }
   }
@@ -1179,6 +1044,16 @@ function compileProps(props, palette, assets, ctx) {
   if (fx.some(f => f[0] === 'glow'))
     d.push('filter:drop-shadow(0 0 var(--fx-glow-radius, 12px) var(--fx-glow-color, var(--accent)))');
   return d;
+}
+
+function partPseudoSelector(part, state, pseudo) {
+  const def = resolveComponentPart(part);
+  if (!def) return '';
+  const suffix = state === 'on' ? def.on || '' : state ? STATE_SUFFIX[state] || '' : '';
+  return def.sel
+    .split(',')
+    .map(s => `${s.trim()}${suffix}${pseudo}`)
+    .join(', ');
 }
 
 function animationDecl(a) {
@@ -1190,8 +1065,7 @@ function animationDecl(a) {
 const KEYFRAMES = {
   pulse: '0%,100%{opacity:1}50%{opacity:.55}',
   breathe: '0%,100%{transform:scale(1)}50%{transform:scale(1.035)}',
-  'glow-pulse':
-    '0%,100%{filter:drop-shadow(0 0 0 transparent)}50%{filter:drop-shadow(0 0 var(--fx-glow-radius, 12px) var(--fx-glow-color, var(--accent)))}',
+  'glow-pulse': '0%,100%{opacity:0}50%{opacity:1}',
   blink: '0%,49%{opacity:1}50%,100%{opacity:.15}',
   float: '0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}',
   rise: 'from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}',
@@ -1200,11 +1074,28 @@ const KEYFRAMES = {
 
 const motionWrap = css => (css ? `@media (prefers-reduced-motion: no-preference){\n${css}\n}` : '');
 
+function buildRailTopTextureCss(t) {
+  if (!t || t.pattern === 'none') return '';
+  const op = Math.max(0, Math.min(0.45, Number(t.opacity ?? 0.16)));
+  if (op <= 0) return '';
+  const col =
+    t.color && parseHex(t.color)
+      ? rgbaString(t.color, op)
+      : `color-mix(in srgb, var(--rail-text, #f1f0ec) ${Math.round(op * 100)}%, transparent)`;
+  const grad = buildPatternLayer(t.pattern, Math.min(48, Number(t.pitch) || 6), col);
+  if (!grad) return '';
+  const h = Math.max(4, Math.min(32, Number(t.height || 12)));
+  return (
+    `#sidebar::before{content:'';display:block;width:100%;height:${h}px;margin:-2px 0 8px;flex:none;background-image:${grad.image};background-size:${grad.size};background-position:${grad.pos};border-bottom:1px solid var(--rail-border,var(--border));padding-bottom:4px;background-clip:content-box;}` +
+    `[data-sidebar='collapsed'] #sidebar::before{height:8px;}@media(max-width:900px){#sidebar::before{height:8px;}}`
+  );
+}
+
 /**
- * Build the generated stylesheet for the v3 blocks of a compiled pack.
- * c: { palette, assets, components, backgrounds, effects, motion, textures? }
+ * Build the `@layer pack` stylesheet for zones, components and motion (effects live in `effects.js`).
  */
-export function buildV3Css(c, opts = {}) {
+export function buildDesignPackCss(c, opts = {}) {
+  if (opts.safeMode) return '';
   const palette = c.palette || {};
   const assets = c.assets || {};
   const rules = [];
@@ -1212,104 +1103,58 @@ export function buildV3Css(c, opts = {}) {
   const used = new Set();
   const ctx = { animations: [] };
 
-  // Effects -> custom properties consumed by component rules and keyframes.
-  const fx = c.effects || {};
-  const vars = [];
-  if (fx.glow) {
-    vars.push(`--fx-glow-radius:${fx.glow.radius}px`);
-    if (fx.glow.color) vars.push(`--fx-glow-color:${compileColor(fx.glow.color, palette)}`);
-  }
-  if (fx.bloom) {
-    vars.push(`--fx-bloom-radius:${fx.bloom.radius}px`);
-    if (fx.bloom.color) vars.push(`--fx-bloom-color:${compileColor(fx.bloom.color, palette)}`);
-  }
   const mo = c.motion || {};
-  if (mo.easing)
-    vars.push(`--fx-ease:${Array.isArray(mo.easing) ? `cubic-bezier(${mo.easing.join(',')})` : EASINGS[mo.easing]}`);
-  if (vars.length) rules.push(`:root{${vars.join(';')}}`);
-
-  // Zone backgrounds (+ grain and vignette layers, + legacy textures handed in as layers).
-  const zoneLayers = {};
-  for (const [zone, layers] of Object.entries(c.backgrounds || {})) zoneLayers[zone] = [...layers];
-  if (fx.vignette) {
-    const col = fx.vignette.color || '#000000';
-    for (const z of fx.vignette.zones) {
-      (zoneLayers[z] ||= []).unshift({
-        gradient: {
-          type: 'radial',
-          shape: 'ellipse',
-          at: 'center',
-          stops: [{ color: 'transparent', pos: '55%' }, { color: col }],
-        },
-        opacity: fx.vignette.opacity,
-        attachment: z === 'canvas' ? 'local' : undefined,
-      });
-    }
+  if (mo.easing) {
+    const e = Array.isArray(mo.easing) ? `cubic-bezier(${mo.easing.join(',')})` : EASINGS[mo.easing];
+    rules.push(`:root{--fx-ease:${e}}`);
   }
-  if (fx.grain) {
-    // Procedural grain: an SVG noise tile generated here (no user content), as the top layer.
-    for (const z of fx.grain.zones) {
-      (zoneLayers[z] ||= []).unshift({
-        raw: grainUri(fx.grain),
-        size: fx.grain.size,
-        repeat: 'repeat',
-        blend: fx.grain.blend || 'overlay',
-      });
+
+  // Zone backgrounds composed with effect zone layers (grain, vignette, custom effect plugins).
+  const zoneLayers = {};
+  const baseZones = c.zones || c.backgrounds || {};
+  for (const [zone, layers] of Object.entries(baseZones)) {
+    if (zone === 'rail-top') {
+      const topCss = buildRailTopTextureCss(layers);
+      if (topCss) rules.push(topCss);
+      continue;
     }
+    if (Array.isArray(layers) && layers.length) zoneLayers[zone] = [...layers];
+  }
+  const fxZones = collectEffectZoneLayers(c.effects, { palette });
+  for (const [zone, layers] of Object.entries(fxZones)) {
+    zoneLayers[zone] = [...layers, ...(zoneLayers[zone] || [])];
   }
   for (const [zone, layers] of Object.entries(zoneLayers)) {
     const def = BACKGROUND_ZONES[zone];
+    if (!def) continue;
     const decl = compilePaint(layers, palette, assets, def.base);
-    if (decl.length) rules.push(`${BOOST} ${def.sel}{${decl.join(';')}}`);
+    if (decl.length) rules.push(`${def.sel}{${decl.join(';')}}`);
   }
+
+  const emitGlowPulse = (part, state, anim) => {
+    const baseSel = partSelector(part, state);
+    const pseudoSel = partPseudoSelector(part, state, '::after');
+    if (!baseSel || !pseudoSel) return;
+    motionRules.push(`${baseSel}{position:relative}`);
+    motionRules.push(
+      `${pseudoSel}{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 var(--fx-glow-radius, 12px) var(--fx-glow-color, var(--accent));will-change:opacity;${animationDecl(anim)}}`,
+    );
+  };
 
   // Components.
   for (const [key, props] of Object.entries(c.components || {})) {
-    const [part, state] = key.split(':');
+    const { part, state } = parseComponentKey(key);
+    const sel = partSelector(part, state);
+    if (!sel) continue;
     const decl = compileProps(props, palette, assets, ctx);
-    for (const a of ctx.animations.splice(0)) used.add(a.name);
+    for (const a of ctx.animations.splice(0)) {
+      used.add(a.name);
+      if (a.name === 'glow-pulse') emitGlowPulse(part, state, a);
+    }
     const animDecl = decl.filter(x => x.startsWith('animation:'));
     const rest = decl.filter(x => !x.startsWith('animation:'));
-    if (rest.length) rules.push(`${partSelector(part, state)}{${rest.join(';')}}`);
-    if (animDecl.length) motionRules.push(`${partSelector(part, state)}{${animDecl.join(';')}}`);
-  }
-
-  // Effects that target parts.
-  if (fx.glow) {
-    for (const t of fx.glow.targets) {
-      rules.push(
-        `${partSelector(t)}{filter:drop-shadow(0 0 var(--fx-glow-radius) var(--fx-glow-color, var(--accent)))}`,
-      );
-    }
-  }
-  if (fx.bloom) {
-    for (const t of fx.bloom.targets) {
-      rules.push(`${partSelector(t)}{text-shadow:0 0 var(--fx-bloom-radius) var(--fx-bloom-color, var(--accent))}`);
-    }
-  }
-  if (fx.backdrop) {
-    const f = `blur(${fx.backdrop.blur}px)${fx.backdrop.saturate ? ` saturate(${fx.backdrop.saturate})` : ''}`;
-    for (const t of fx.backdrop.targets)
-      rules.push(`${partSelector(t)}{backdrop-filter:${f};-webkit-backdrop-filter:${f}}`);
-  }
-
-  if (fx.glass) {
-    // Frosted glass everywhere; Chromium upgrades it to refraction at runtime (liquid-glass.js).
-    const g = fx.glass;
-    const f = `blur(${g.fallbackBlur}px) saturate(${g.saturate})`;
-    const sel = g.targets.map(t => partSelector(t)).join(', ');
-    rules.push(`${sel}{backdrop-filter:${f};-webkit-backdrop-filter:${f}}`);
-    if (g.targets.includes('modal')) {
-      // The overlay's own blur would make it the modal's backdrop root, so the glass would only
-      // see a flat scrim. Drop it and lighten the scrim: the modal bends the page itself.
-      rules.push(
-        `${BOOST} .overlay{backdrop-filter:none;-webkit-backdrop-filter:none;background:${g.scrim ? compileColor(g.scrim, palette) : 'rgba(6, 8, 16, 0.4)'}}`,
-      );
-    }
-    const solid = g.opaque ? compileColor(g.opaque, palette) : 'var(--panel)';
-    rules.push(
-      `@media (prefers-reduced-transparency: reduce){${sel}{backdrop-filter:none;-webkit-backdrop-filter:none;background-color:${solid}}}`,
-    );
+    if (rest.length) rules.push(`${sel}{${rest.join(';')}}`);
+    if (animDecl.length) motionRules.push(`${sel}{${animDecl.join(';')}}`);
   }
 
   // Motion.
@@ -1327,23 +1172,37 @@ export function buildV3Css(c, opts = {}) {
     const parts = [];
     if (mo.duration !== undefined) parts.push(`transition-duration:${mo.duration}ms`);
     if (mo.easing) parts.push('transition-timing-function:var(--fx-ease)');
-    rules.push(`${interactive.map(s => `${BOOST} ${s}`).join(', ')}{${parts.join(';')}}`);
+    rules.push(`${interactive.join(', ')}{${parts.join(';')}}`);
   }
   if (mo.hoverLift) {
     motionRules.push(
-      `${BOOST} .tool-card:hover, ${BOOST} .btn:not(.ghost):hover, ${BOOST} .hm-launch-chip:hover{transform:translateY(-${mo.hoverLift}px)}`,
+      `.tool-card:hover, .btn:not(.ghost):hover, .hm-launch-chip:hover{transform:translateY(-${mo.hoverLift}px)}`,
     );
   }
-  if (mo.pressDepth)
-    motionRules.push(`${BOOST} .btn:active, ${BOOST} .tool-card:active{transform:translateY(${mo.pressDepth}px)}`);
+  if (mo.pressDepth) motionRules.push(`.btn:active, .tool-card:active{transform:translateY(${mo.pressDepth}px)}`);
   for (const a of mo.animations || []) {
     used.add(a.name);
-    motionRules.push(`${partSelector(a.target)}{${animationDecl(a)}}`);
+    if (a.name === 'glow-pulse') emitGlowPulse(a.target, undefined, a);
+    else {
+      const sel = partSelector(a.target);
+      if (sel) motionRules.push(`${sel}{${animationDecl(a)}}`);
+    }
   }
   for (const name of used) motionRules.unshift(`@keyframes dh-${name}{${KEYFRAMES[name]}}`);
 
+  const body = [...rules, motionWrap(motionRules.join('\n'))].filter(Boolean).join('\n');
+  return body ? `@layer pack {\n${body}\n}` : '';
+}
+
+/**
+ * Build both `@layer pack` and `@layer effects` CSS for a compiled pack/design object.
+ */
+export function buildV3Css(c, opts = {}) {
   if (opts.safeMode) return '';
-  return [...rules, motionWrap(motionRules.join('\n'))].filter(Boolean).join('\n');
+  const palette = c.palette || {};
+  const packCss = buildDesignPackCss(c, opts);
+  const fxCss = buildEffectsCss(c.effects, { palette, safeMode: opts.safeMode, compileColor, partSelector });
+  return [packCss, fxCss].filter(Boolean).join('\n');
 }
 
 /** Compile per-kit accent colours to tokens. */
@@ -1359,12 +1218,15 @@ export function kitAccentTokens(kitAccents, palette) {
 
 export const assetUrl = cssUrl;
 
-/** Plain (unboosted) selectors for a list of parts, for runtime effects that query the DOM. */
+/** Selectors for a list of parts, for runtime effects that query the DOM. */
 export function partQuerySelectors(parts = []) {
-  return parts.flatMap(p => (COMPONENT_PARTS[p] ? COMPONENT_PARTS[p].sel.split(',').map(s => s.trim()) : []));
+  return parts.flatMap(p => {
+    const def = resolveComponentPart(p);
+    return def ? def.sel.split(',').map(s => s.trim()) : [];
+  });
 }
 
 /** [{ part, sel }] for each part, in order (first match wins at runtime). */
 export function partQueryList(parts = []) {
-  return parts.filter(p => COMPONENT_PARTS[p]).map(part => ({ part, sel: partQuerySelectors([part]).join(', ') }));
+  return parts.filter(p => resolveComponentPart(p)).map(part => ({ part, sel: partQuerySelectors([part]).join(', ') }));
 }

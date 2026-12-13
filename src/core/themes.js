@@ -6,7 +6,11 @@ import { $ } from './util.js';
 import { icon } from './icons.js';
 import { store } from './storage.js';
 import { THEME_SCHEMA_VERSION, ALLOWED_TOKENS, validatePack, validateTheme } from './theme-schema.js';
+import { parseHex, rgbToHex } from './lib/color.js';
+import { clamp } from './lib/guards.js';
+import { evalHex } from './pack-v3.js';
 import {
+  DEFAULT_TYPOGRAPHY,
   compilePack,
   paintCompiled,
   savePackFonts,
@@ -29,29 +33,72 @@ const builtins = new Map();
 const listeners = new Set();
 const hydratedFonts = new Map();
 const hydratedAssets = new Map();
+const hydratingPacks = new Map();
 let activePref = 'system';
 let activeScheme = '';
 let appliedThemeId = 'dark';
 let mediaBound = false;
+let storageBound = false;
 let overrideProvider = null;
 let lastCompiled = null;
+let customCache = null;
+let customCacheKey = '';
+let removedCache = null;
+let removedCacheKey = '';
+
+function invalidateThemeCaches() {
+  customCache = null;
+  customCacheKey = '';
+  removedCache = null;
+  removedCacheKey = '';
+}
+
+function bindStorageWatcher() {
+  if (storageBound) return;
+  storageBound = true;
+  store.onChange(k => {
+    if (k === '*' || k === CUSTOM_KEY || k === REMOVED_BUILTIN_KEY) invalidateThemeCaches();
+  });
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', e => {
+      if (!e.key || e.key === store.key(CUSTOM_KEY) || e.key === store.key(REMOVED_BUILTIN_KEY)) {
+        invalidateThemeCaches();
+      }
+    });
+  }
+}
 
 function readCustom() {
+  bindStorageWatcher();
+  const key = store.key(CUSTOM_KEY);
+  if (customCache !== null && customCacheKey === key) return customCache;
   const arr = store.get(CUSTOM_KEY, []);
-  if (!Array.isArray(arr)) return [];
-  return arr
-    .map(t => validatePack(t, { lenient: true, externalAssets: true }))
-    .filter(r => r.ok)
-    .map(r => r.pack);
+  const parsed = Array.isArray(arr)
+    ? arr
+        .map(t => validatePack(t, { lenient: true, externalAssets: true }))
+        .filter(r => r.ok)
+        .map(r => r.pack)
+    : [];
+  customCache = parsed;
+  customCacheKey = key;
+  return parsed;
 }
 function writeCustom(list) {
+  invalidateThemeCaches();
   store.set(CUSTOM_KEY, list);
 }
 function readRemovedBuiltins() {
+  bindStorageWatcher();
+  const key = store.key(REMOVED_BUILTIN_KEY);
+  if (removedCache !== null && removedCacheKey === key) return removedCache;
   const arr = store.get(REMOVED_BUILTIN_KEY, []);
-  return Array.isArray(arr) ? [...new Set(arr.filter(id => typeof id === 'string' && id))] : [];
+  const parsed = Array.isArray(arr) ? [...new Set(arr.filter(id => typeof id === 'string' && id))] : [];
+  removedCache = parsed;
+  removedCacheKey = key;
+  return parsed;
 }
 function writeRemovedBuiltins(ids) {
+  invalidateThemeCaches();
   store.set(REMOVED_BUILTIN_KEY, [...new Set((ids || []).filter(id => typeof id === 'string' && id))]);
 }
 function systemScheme() {
@@ -155,37 +202,210 @@ function paintTheme(t, wantScheme) {
     overrides: ext.overrides,
     liveTokens: ext.liveTokens,
     accentOverride: ext.accentOverride,
+    sidebarCollapsed: Boolean(ext.sidebarCollapsed),
+    safeMode: isSafeStyleMode(),
   });
   lastCompiled = compiled;
   paintCompiled(compiled, {
-    allowCustomCss: Boolean(t.builtin || isCustomCssConsented(t.id) || ext.allowDraftCustomCss),
+    allowCustomCss: Boolean(t.builtin || isCustomCssConsented(t) || ext.allowDraftCustomCss),
     safeMode: isSafeStyleMode(),
     sidebarCollapsed: Boolean(ext.sidebarCollapsed),
   });
   appliedThemeId = t.id;
   updateThemeButton(t, compiled.scheme);
 
-  // Hydrate any image assets persisted in IndexedDB for custom v3 packs asynchronously
-  if (!t.builtin && !t.assets && !hydratedAssets.has(t.id)) {
-    hydratedAssets.set(t.id, {});
-    loadPackAssets(t.id).then(assets => {
-      if (Object.keys(assets).length) {
-        hydratedAssets.set(t.id, assets);
-        if (appliedThemeId === t.id) paintTheme(t, scheme);
+  // Hydrate persisted image assets and fonts from IndexedDB in a single parallel batch.
+  hydratePackAssetsAndFonts(t, scheme);
+}
+function hydratePackAssetsAndFonts(t, scheme) {
+  if (!t || t.builtin) return;
+  const needAssets = !t.assets && !hydratedAssets.has(t.id);
+  const needFonts = (!t.fonts || !t.fonts.length) && !hydratedFonts.has(t.id);
+  if (!needAssets && !needFonts) return;
+  if (hydratingPacks.has(t.id)) return;
+  const p = Promise.all([
+    needAssets ? loadPackAssets(t.id) : Promise.resolve(null),
+    needFonts ? loadPackFonts(t.id) : Promise.resolve(null),
+  ])
+    .then(([assets, fonts]) => {
+      hydratingPacks.delete(t.id);
+      let changed = false;
+      if (needAssets) {
+        const cleanAssets = assets && typeof assets === 'object' ? assets : {};
+        hydratedAssets.set(t.id, cleanAssets);
+        if (Object.keys(cleanAssets).length) changed = true;
       }
+      if (needFonts) {
+        const cleanFonts = Array.isArray(fonts) ? fonts : [];
+        hydratedFonts.set(t.id, cleanFonts);
+        if (cleanFonts.length) changed = true;
+      }
+      if (changed && appliedThemeId === t.id) {
+        paintTheme(t, scheme || resolveEffectiveScheme(t, activePref));
+        emit();
+      }
+    })
+    .catch(() => {
+      hydratingPacks.delete(t.id);
+    });
+  hydratingPacks.set(t.id, p);
+}
+const SNAPSHOT_COLOURS = {
+  bg: '--bg',
+  bg2: '--bg2',
+  panel: '--panel',
+  panel2: '--panel2',
+  text: '--text',
+  muted: '--muted',
+  faint: '--faint',
+  border: '--border',
+  border2: '--border2',
+  accent: '--accent',
+  accentWeak: '--accent-weak',
+  onAccent: '--on-accent',
+  ok: '--ok',
+  warn: '--warn',
+  err: '--err',
+};
+
+const SNAPSHOT_DEFAULTS = {
+  dark: {
+    bg: '#131518',
+    bg2: '#0e1013',
+    panel: '#1a1d22',
+    panel2: '#21252b',
+    text: '#f1f0ec',
+    muted: '#969ca8',
+    faint: '#6c727e',
+    border: '#262b33',
+    border2: '#383f4a',
+    accent: '#ff6b35',
+    accentWeak: '#ff6b3526',
+    onAccent: '#111214',
+    ok: '#3fb67f',
+    warn: '#e2a23b',
+    err: '#eb6767',
+  },
+  light: {
+    bg: '#f2f0ea',
+    bg2: '#e6e3da',
+    panel: '#faf9f5',
+    panel2: '#edeae1',
+    text: '#16181b',
+    muted: '#4f5359',
+    faint: '#747880',
+    border: '#d7d3c8',
+    border2: '#bdb8aa',
+    accent: '#c84214',
+    accentWeak: '#c842141a',
+    onAccent: '#ffffff',
+    ok: '#16794f',
+    warn: '#9e5c0a',
+    err: '#c53030',
+  },
+};
+
+const RADIUS_PRESETS = {
+  sharp: { radius: 3, radiusSm: 2, radiusLg: 4 },
+  rounded: { radius: 6, radiusSm: 4, radiusLg: 8 },
+  soft: { radius: 14, radiusSm: 10, radiusLg: 18 },
+};
+
+const LIVE_FONT_BYTES = 4 * 1024 * 1024;
+const WOFF2_B64_RE = /^data:font\/woff2;base64,([A-Za-z0-9+/=]+)$/;
+
+function resolveSnapshotColor(raw, tokens, palette, depth = 0) {
+  if (depth > 4 || typeof raw !== 'string') return '';
+  const s = raw.trim();
+  if (!s) return '';
+  if (/^#[0-9a-fA-F]{8}$/.test(s)) return s.toLowerCase();
+  const rgbDirect = parseHex(s);
+  if (rgbDirect) return rgbToHex(...rgbDirect);
+  const vm = /^var\(\s*(--[a-z0-9-]+)\s*\)$/.exec(s);
+  if (vm) return resolveSnapshotColor(tokens[vm[1]], tokens, palette, depth + 1);
+  const ev = evalHex(s, palette);
+  if (ev) return ev;
+  const rgbaM = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i.exec(s);
+  if (rgbaM) {
+    const hex = rgbToHex(Number(rgbaM[1]), Number(rgbaM[2]), Number(rgbaM[3]));
+    if (rgbaM[4] === undefined) return hex;
+    const rawA = rgbaM[4].endsWith('%') ? parseFloat(rgbaM[4]) / 100 : parseFloat(rgbaM[4]);
+    const a = Math.round(clamp(rawA, 0, 1) * 255);
+    return a < 255 ? hex + a.toString(16).padStart(2, '0') : hex;
+  }
+  const mixM = /^color-mix\(\s*in\s+srgb\s*,\s*([^,]+)\s+([\d.]+)%\s*,\s*transparent\s*\)$/i.exec(s);
+  if (mixM) {
+    const baseHex = resolveSnapshotColor(mixM[1], tokens, palette, depth + 1);
+    const rgb = parseHex(baseHex);
+    if (rgb) {
+      const a = Math.round(clamp(parseFloat(mixM[2]) / 100, 0, 1) * 255);
+      const hex = rgbToHex(...rgb);
+      return a < 255 ? hex + a.toString(16).padStart(2, '0') : hex;
+    }
+  }
+  return '';
+}
+
+function buildSnapshot(compiled) {
+  const scheme = compiled.scheme === 'light' ? 'light' : 'dark';
+  const tokens = compiled.tokens || {};
+  const palette = compiled.palette || {};
+  const defaults = SNAPSHOT_DEFAULTS[scheme];
+  const theme = {};
+
+  for (const [k, tok] of Object.entries(SNAPSHOT_COLOURS)) {
+    theme[k] = resolveSnapshotColor(tokens[tok], tokens, palette) || defaults[k];
+  }
+
+  const r = compiled.materials?.radius;
+  if (r && typeof r === 'object') {
+    theme.radius = Number(r.md) || 6;
+    theme.radiusSm = Number(r.sm) || 4;
+    theme.radiusLg = Number(r.lg) || 8;
+  } else {
+    Object.assign(theme, RADIUS_PRESETS[r] || RADIUS_PRESETS.rounded);
+  }
+
+  const ty = compiled.typography || DEFAULT_TYPOGRAPHY;
+  const compiledFonts = Array.isArray(compiled.fonts) ? compiled.fonts : [];
+  const roleFamily = {};
+  for (const f of compiledFonts) {
+    if (f && f.role && f.family) roleFamily[f.role] = `'${String(f.family).replace(/'/g, '')}'`;
+  }
+  const sans = roleFamily.sans
+    ? `${roleFamily.sans}, ${ty.sans || DEFAULT_TYPOGRAPHY.sans}`
+    : ty.sans || DEFAULT_TYPOGRAPHY.sans;
+  const mono = roleFamily.mono
+    ? `${roleFamily.mono}, ${ty.mono || DEFAULT_TYPOGRAPHY.mono}`
+    : ty.mono || DEFAULT_TYPOGRAPHY.mono;
+  const display = roleFamily.display
+    ? `${roleFamily.display}, ${sans}`
+    : ty.display && ty.display !== 'inherit'
+      ? ty.display
+      : '';
+  theme.sans = String(sans).slice(0, 300);
+  theme.mono = String(mono).slice(0, 300);
+  if (display) theme.display = String(display).slice(0, 300);
+  theme.dark = scheme === 'dark';
+
+  const fonts = [];
+  let total = 0;
+  for (const f of compiledFonts) {
+    if (!f || !f.family || !f.dataUri || fonts.length >= 8) continue;
+    const m = WOFF2_B64_RE.exec(f.dataUri);
+    if (!m || total + m[1].length > LIVE_FONT_BYTES) continue;
+    total += m[1].length;
+    fonts.push({
+      family: f.family,
+      data: m[1],
+      weight: String(f.weight || 'normal'),
+      style: f.style || 'normal',
     });
   }
 
-  // Hydrate any fonts persisted in IndexedDB for custom packs asynchronously
-  if (!t.builtin && !hydratedFonts.has(t.id) && (!t.fonts || !t.fonts.length)) {
-    loadPackFonts(t.id).then(fonts => {
-      if (fonts.length && appliedThemeId === t.id) {
-        hydratedFonts.set(t.id, fonts);
-        paintTheme(t, scheme);
-      }
-    });
-  }
+  return { theme, fonts };
 }
+
 function emit() {
   listeners.forEach(fn => {
     try {
@@ -212,10 +432,19 @@ export const themes = {
   repaint(wantScheme) {
     const t = resolveThemeObj(activePref);
     paintTheme(t, wantScheme);
+    emit();
     return lastCompiled;
   },
   compiled() {
     return lastCompiled;
+  },
+  snapshot() {
+    const c =
+      lastCompiled ||
+      compilePack(resolveThemeObj(activePref), resolveEffectiveScheme(resolveThemeObj(activePref), activePref), {
+        lookup: lookupPackChainTheme,
+      });
+    return buildSnapshot(c);
   },
   activeScheme() {
     return lastCompiled ? lastCompiled.scheme : resolveEffectiveScheme(resolveThemeObj(activePref), activePref);
@@ -314,21 +543,28 @@ export const themes = {
       return { ...builtins.get(r.pack.id), builtin: true };
     }
     const pack = { ...r.pack };
+    hydratingPacks.delete(pack.id);
     if (pack.fonts && pack.fonts.length) {
       hydratedFonts.set(pack.id, pack.fonts);
       savePackFonts(pack.id, pack.fonts);
       // Keep localStorage lean by storing font metadata only in localStorage and binaries in IndexedDB
       pack.fonts = [];
+    } else {
+      hydratedFonts.delete(pack.id);
+      deletePackFonts(pack.id);
     }
     if (pack.assets && Object.keys(pack.assets).length) {
       // Images live in IndexedDB like fonts, keeping localStorage small.
       hydratedAssets.set(pack.id, pack.assets);
       savePackAssets(pack.id, pack.assets);
       delete pack.assets;
+    } else {
+      hydratedAssets.delete(pack.id);
+      deletePackAssets(pack.id);
     }
     const warnings = r.warnings || [];
     if (opts.stripCustomCss) delete pack.customCss;
-    if (opts.trustCustomCss && pack.customCss) setCustomCssConsent(pack.id, true);
+    if (opts.trustCustomCss && pack.customCss) setCustomCssConsent(pack, true);
 
     const list = readCustom().filter(t => t.id !== pack.id);
     list.push(pack);
@@ -348,6 +584,7 @@ export const themes = {
     const list = prev.filter(t => t.id !== id);
     if (list.length === prev.length) return false;
     writeCustom(list);
+    hydratingPacks.delete(id);
     hydratedFonts.delete(id);
     deletePackFonts(id);
     hydratedAssets.delete(id);
@@ -512,11 +749,33 @@ export const themes = {
     }
     return JSON.stringify(out, null, 2);
   },
+  async exportAllCustomPacks() {
+    const custom = readCustom();
+    const out = [];
+    for (const t of custom) {
+      if ((!t.fonts || !t.fonts.length) && !hydratedFonts.has(t.id)) {
+        const fonts = await loadPackFonts(t.id);
+        hydratedFonts.set(t.id, fonts);
+      }
+      if (!t.assets && !hydratedAssets.has(t.id)) {
+        const assets = await loadPackAssets(t.id);
+        hydratedAssets.set(t.id, assets);
+      }
+      const json = this.exportPack(t.id);
+      if (json) out.push(JSON.parse(json));
+    }
+    return out;
+  },
+  invalidateCache() {
+    invalidateThemeCaches();
+  },
   onChange(fn) {
     listeners.add(fn);
     return () => listeners.delete(fn);
   },
   init(defaultTheme = 'system') {
+    invalidateThemeCaches();
+    bindStorageWatcher();
     const saved = store.get('theme', null);
     activeScheme = store.get(SCHEME_KEY, '');
     this.apply(saved || defaultTheme || 'system', false);
