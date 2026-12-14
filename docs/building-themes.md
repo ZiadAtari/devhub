@@ -55,7 +55,7 @@ Generate or verify the JSON Schema at [`schema/devhub-pack.schema.json`](../sche
 | -------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **`v1`** | Simple light/dark color palettes        | Top-level `tokens` + `colorScheme: 'dark'                                                                                                                                                                                                                                                                           | 'light'`. Normalized internally to `{ schemes: { [colorScheme]: { tokens } } }`. |
 | **`v2`** | Parametric hardware / tactile looks     | Adds `schemes.dark`/`light` (`seed`, `tokens`, `overrides`), `materials`, `textures`, `typography`, `chrome`, `dynamic`, `appearance`, `fonts`, `extends`, and optional `customCss`.                                                                                                                                |
-| **`v3`** | Full theme packs with zero CSS required | Adds `palette` + OKLab expressions (`mix`, `alpha`, `lighten`, `darken`), `assets`, `backgrounds` (10 zones × 4 layers), `components` (32 parts + `"tool:<id>"` × 5 states × 24 props), `effects` (including Liquid Glass), `motion` (7 keyframes), `brand`, `workspace`, and per-scheme overrides for every block. |
+| **`v3`** | Full theme packs with zero CSS required | Adds `palette` + OKLab expressions (`mix`, `alpha`, `lighten`, `darken`), `assets`, `backgrounds` (10 zones × 4 layers), `components` (39 parts + `"tool:<id>"` × 5 states × 24 props), `effects` (including Liquid Glass), `motion` (7 keyframes), `brand`, `workspace`, and per-scheme overrides for every block. |
 
 ---
 
@@ -116,7 +116,7 @@ Token values must be `<= 300` chars without `[;{}<>]|url(|expression(|@import`:
 - **Accents & Priorities:** `--accent`, `--accent2`, `--accent-weak`, `--on-accent`, `--focus-ring`, `--accent-1`, `--accent-2`, `--accent-3`, `--accent-4`, `--ok`, `--ok-weak`, `--warn`, `--warn-weak`, `--err`, `--err-weak`, `--p1`, `--p2`, `--p3`, `--p4`
 - **Syntax, Selection & Diff (`v1` + `v3`):** `--j-k`, `--j-s`, `--j-n`, `--j-l`, `--selection-bg`, `--selection-text`, `--scrollbar-thumb`, `--syn-keyword`, `--syn-string`, `--syn-number`, `--syn-comment`, `--syn-function`, `--diff-ins-bg`, `--diff-del-bg`, `--diff-ins-mark`, `--diff-del-mark`
 - **Per-Kit Accents (8):** `--kit-work`, `--kit-debug`, `--kit-transform`, `--kit-inspect`, `--kit-web`, `--kit-generate`, `--kit-reference`, `--kit-node`
-- **Layout, Type & Depth:** `--radius`, `--radius-sm`, `--radius-lg`, `--border-w`, `--sidebar-w`, `--control-h`, `--control-h-sm`, `--panel-pad`, `--grid-gap`, `--view-pad-y`, `--view-pad-x`, `--font-size`, `--code-font-size`, `--label-tracking`, `--display-font`, `--mono`, `--sans`, `--bevel-hi`, `--bevel-lo`, `--well-shadow`, `--grille-color`, `--depth`, `--panel-shadow`, `--card-shadow`, `--shadow`
+- **Layout, Type & Depth:** `--radius`, `--radius-sm`, `--radius-lg`, `--radius-pill`, `--border-w`, `--sidebar-w`, `--control-h`, `--control-h-sm`, `--panel-pad`, `--grid-gap`, `--view-pad-y`, `--view-pad-x`, `--font-size`, `--code-font-size`, `--label-tracking`, `--display-font`, `--mono`, `--sans`, `--bevel-hi`, `--bevel-lo`, `--well-shadow`, `--grille-color`, `--depth`, `--panel-shadow`, `--card-shadow`, `--shadow`
 
 ---
 
@@ -164,11 +164,16 @@ Token values must be `<= 300` chars without `[;{}<>]|url(|expression(|@import`:
 
 ### 5.1 Components (`components`)
 
-Style **32 built-in parts** or any specific tool via `"tool:<id>"` (targets `[data-tool="<id>"]`):
+Style **39 built-in parts** or any specific tool via `"tool:<id>"` (targets `[data-tool="<id>"]`):
 
 - **Shell & Nav:** `app`, `sidebar`, `brand`, `brand.logo`, `brand.name`, `nav.group`, `nav.item` _(supports `:on`)_, `tabbar`, `tab` _(supports `:on`)_, `topbar`, `canvas`
 - **Containers & Home:** `panel`, `card`, `slot`, `slot.head`, `slot.title`, `slot.notch`, `stage.title`, `clock`, `smart-input`
 - **Controls & Overlays:** `button`, `button.primary`, `button.ghost`, `button.danger`, `input`, `code`, `chip`, `segment` _(supports `:on`)_, `kbd`, `modal`, `menu`, `toast`
+- **Tool parts:** `badge` (levels, tags, HTTP methods), `alert` (findings, messages, banners), `stat` _(supports `:on`)_ (count tiles, `.mini`), `editor` (rich-text boxes: ticket description, activity notes; `:focus` = while editing), `ticket` (Tasks board cards), `segment.group` (the `.seg` container), `table.head`
+
+**Inheritance.** Tool parts follow a broader part until the pack styles them itself, so older packs reach every tool: `badge` takes `chip`'s shape (radius, borders, font, weight, case, tracking), `alert` takes `panel`'s radius and borders, `stat` takes `card`'s shape, background and shadow, `editor` takes `input` (with `input:focus` applied while editing), `ticket` takes all of `card`, and `segment.group` takes `input`'s radius and borders. Style the tool part directly to override.
+
+**Tones.** `chip`, `badge`, `alert` and `stat` elements with a tone class (`err`, `warn`, `ok`, `info`, `acc`) keep their meaning colours: the part's `background`, `color` and `textShadow` apply only to untoned elements, while everything else applies to all.
 
 **5 States:** `hover`, `active`, `focus`, `on` (`nav.item`, `tab`, `segment`), `disabled` — written either as `"button:hover": { ... }` or nested `{ "button": { "hover": { ... } } }`.
 

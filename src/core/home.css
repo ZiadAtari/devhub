@@ -58,7 +58,7 @@
 .hm-slot-notch {
   width: 5px;
   height: 5px;
-  border-radius: 1px;
+  border-radius: min(var(--radius-sm), 1px);
   background: var(--accent);
   flex: none;
 }

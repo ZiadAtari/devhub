@@ -1,6 +1,6 @@
 .co-swatch {
   width: 120px;
-  border-radius: 12px;
+  border-radius: calc(var(--radius-lg) * 1.5);
   border: 1px solid var(--border2);
   cursor: pointer;
   position: relative;
@@ -17,14 +17,14 @@
 }
 .co-prev {
   padding: 14px 16px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   font-size: 16px;
 }
 .co-scale {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
 }
 .co-scale button {

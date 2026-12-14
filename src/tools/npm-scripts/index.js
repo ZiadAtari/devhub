@@ -419,7 +419,7 @@ DevHub.register({
             .map(n => {
               const f = all.filter(x => x.where === n),
                 h = hookOf(n);
-              return `<button class="ns-item${n === lastSel ? ' on' : ''}" data-s="${esc(n)}"><span class="mono">${esc(n)}</span>${h ? `<span class="nd-tag">hook: ${esc(h)}</span>` : ''}${LIFECYCLE[n] ? '<span class="nd-tag acc">lifecycle</span>' : ''}${f.some(x => x.sev !== 'info') ? `<span class="nd-tag warn">${f.filter(x => x.sev !== 'info').length}</span>` : ''}</button>`;
+              return `<button class="ns-item${n === lastSel ? ' on' : ''}" data-s="${esc(n)}"><span class="mono">${esc(n)}</span>${h ? `<span class="badge nd-tag">hook: ${esc(h)}</span>` : ''}${LIFECYCLE[n] ? '<span class="badge nd-tag acc">lifecycle</span>' : ''}${f.some(x => x.sev !== 'info') ? `<span class="badge nd-tag warn">${f.filter(x => x.sev !== 'info').length}</span>` : ''}</button>`;
             })
             .join('')}</div></div>
         <div class="panel"><div class="panel-head"><h3><code>npm run ${esc(lastSel)}</code> runs</h3><div class="spacer"></div><button class="btn sm ghost" data-copy-text="npm run ${esc(lastSel)}">${icon('copy', 13)} Copy</button></div>
@@ -427,7 +427,7 @@ DevHub.register({
           <div class="ns-seq">${seq
             .map(
               (s, i) =>
-                `<div class="ns-step" style="margin-left:${s.depth * 22}px"><span class="ns-n">${i + 1}</span><div><div><b class="mono">${esc(s.name)}</b>${s.how === 'pre' ? '<span class="nd-tag">pre hook</span>' : s.how === 'post' ? '<span class="nd-tag">post hook</span>' : s.how === 'parallel' ? '<span class="nd-tag acc">in parallel</span>' : ''}${s.loop ? '<span class="nd-tag err">loop</span>' : ''}${s.missing ? `<span class="nd-tag ${s.cmd ? '' : 'err'}">${s.cmd ? 'default' : 'no such script'}</span>` : ''}</div>${
+                `<div class="ns-step" style="margin-left:${s.depth * 22}px"><span class="ns-n">${i + 1}</span><div><div><b class="mono">${esc(s.name)}</b>${s.how === 'pre' ? '<span class="badge nd-tag">pre hook</span>' : s.how === 'post' ? '<span class="badge nd-tag">post hook</span>' : s.how === 'parallel' ? '<span class="badge nd-tag acc">in parallel</span>' : ''}${s.loop ? '<span class="badge nd-tag err">loop</span>' : ''}${s.missing ? `<span class="badge nd-tag ${s.cmd ? '' : 'err'}">${s.cmd ? 'default' : 'no such script'}</span>` : ''}</div>${
                   s.cmd
                     ? `<div class="ns-cmd">${splitCommand(s.cmd)
                         .map(

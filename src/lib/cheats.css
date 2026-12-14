@@ -41,7 +41,7 @@
   font: 12.5px/1.5 var(--mono);
   background: var(--panel2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   padding: 7px 10px;
   white-space: pre-wrap;
   word-break: break-word;

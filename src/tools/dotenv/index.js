@@ -334,7 +334,7 @@ DevHub.register({
       const p = parseEnv(inp.value);
       if (tab === 'check') {
         out.innerHTML = `<div class="panel"><div class="nd-sum"><span class="chip">${p.entries.length} variables</span><span class="chip">${p.entries.filter(e => isSecret(e.key, e.value)).length} look secret</span><div class="spacer"></div>${summary(p.issues)}</div>${renderFindings(p.issues, { empty: 'This .env file parses cleanly' })}</div>
-          <div class="panel"><div class="panel-head"><h3>Parsed values</h3><span class="faint" style="font-size:12px">as dotenv reads them</span></div><div class="nd-scroll"><table class="tbl"><tbody>${p.entries.map(e => `<tr><td class="mono">${esc(e.key)}</td><td class="mono" style="font-size:12.5px">${isSecret(e.key, e.value) ? `<span class="faint">${esc(maskValue(e.value, 'keep'))}</span> <span class="nd-tag warn">secret</span>` : e.value === '' ? '<span class="faint">(empty)</span>' : esc(e.value)}</td></tr>`).join('')}</tbody></table></div></div>`;
+          <div class="panel"><div class="panel-head"><h3>Parsed values</h3><span class="faint" style="font-size:12px">as dotenv reads them</span></div><div class="nd-scroll"><table class="tbl"><tbody>${p.entries.map(e => `<tr><td class="mono">${esc(e.key)}</td><td class="mono" style="font-size:12.5px">${isSecret(e.key, e.value) ? `<span class="faint">${esc(maskValue(e.value, 'keep'))}</span> <span class="badge nd-tag warn">secret</span>` : e.value === '' ? '<span class="faint">(empty)</span>' : esc(e.value)}</td></tr>`).join('')}</tbody></table></div></div>`;
       } else if (tab === 'diff') {
         if (!ex.value.trim()) {
           out.innerHTML = `<div class="panel"><div class="muted">Paste your <code>.env.example</code> (or the .env from another environment) in the lower box to compare.</div><div class="row" style="margin-top:10px"><button class="btn sm" id="ev-mkex">${icon('copy', 13)} Copy a .env.example made from this .env</button></div></div>`;
@@ -357,7 +357,7 @@ DevHub.register({
             )
             .map(
               r =>
-                `<tr><td class="mono">${esc(r.k)}</td><td>${{ missing: '<span class="nd-tag err">missing</span>', extra: '<span class="nd-tag warn">extra</span>', empty: '<span class="nd-tag">empty</span>', ok: '<span class="nd-tag ok">ok</span>' }[r.st]}</td><td class="mono" style="font-size:12px">${r.a ? (isSecret(r.k, r.a.value) ? '<span class="faint">••••</span>' : esc(short(r.a.value))) : ''}</td><td class="mono faint" style="font-size:12px">${r.b ? esc(short(r.b.value)) : ''}</td></tr>`,
+                `<tr><td class="mono">${esc(r.k)}</td><td>${{ missing: '<span class="badge nd-tag err">missing</span>', extra: '<span class="badge nd-tag warn">extra</span>', empty: '<span class="badge nd-tag">empty</span>', ok: '<span class="badge nd-tag ok">ok</span>' }[r.st]}</td><td class="mono" style="font-size:12px">${r.a ? (isSecret(r.k, r.a.value) ? '<span class="faint">••••</span>' : esc(short(r.a.value))) : ''}</td><td class="mono faint" style="font-size:12px">${r.b ? esc(short(r.b.value)) : ''}</td></tr>`,
             )
             .join('')}</tbody></table>
           ${n('missing') ? `<div class="row" style="margin-top:12px"><button class="btn sm" id="ev-addmiss">${icon('copy', 13)} Copy the missing lines</button></div>` : ''}</div>`;

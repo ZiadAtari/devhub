@@ -5,7 +5,7 @@
 .df-wrap {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   overflow: auto;
   max-height: 72vh;
 }
@@ -43,12 +43,12 @@ table.df td.empty {
 table.df del {
   background: var(--diff-del-mark, rgba(240, 113, 122, 0.35));
   text-decoration: none;
-  border-radius: 2px;
+  border-radius: min(var(--radius-sm), 2px);
 }
 table.df ins {
   background: var(--diff-ins-mark, rgba(76, 195, 138, 0.35));
   text-decoration: none;
-  border-radius: 2px;
+  border-radius: min(var(--radius-sm), 2px);
 }
 table.df tr.df-skip td {
   background: var(--panel2);

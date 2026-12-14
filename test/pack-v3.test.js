@@ -241,3 +241,54 @@ describe('Pack JSON Schema', () => {
     expect(readFileSync(resolve(process.cwd(), SCHEMA_PATH), 'utf8')).toBe(schemaText());
   });
 });
+
+describe('Tool parts: inheritance and tones', () => {
+  const pack = components => {
+    const r = validatePack({ schemaVersion: 3, id: 'tp', name: 'TP', colorScheme: 'dark', tokens: {}, components });
+    if (!r.ok) throw new Error(r.error);
+    return r.pack;
+  };
+  const css = components => buildV3Css({ palette: {}, components: pack(components).components });
+
+  it('gives tool parts the shape of their parent part when the pack does not style them', () => {
+    const out = css({
+      chip: { radius: 0, border: '2px solid #111111', background: '#222222', font: 'mono' },
+      panel: { radius: 0, border: '2px solid #111111', shadow: '6px 6px 0 #000000' },
+      input: { radius: 0, border: '2px solid #111111' },
+      'input:focus': { border: '2px solid #c8324a' },
+      card: { radius: 0, shadow: '4px 4px 0 #000000' },
+    });
+    expect(out).toMatch(/\.badge\{[^}]*border-radius:0px/);
+    expect(out).toMatch(/\.badge\{[^}]*font-family:var\(--mono\)/);
+    expect(out).not.toMatch(/\.badge[^{]*\{[^}]*#222222/); // chip paint is not inherited
+    expect(out).toMatch(/\.alert, \.msg, \.banner\{[^}]*border:2px solid #111111/);
+    expect(out).not.toMatch(/\.alert[^{]*\{[^}]*box-shadow/);
+    expect(out).toMatch(/\.rx\{[^}]*border:2px solid #111111/);
+    expect(out).toMatch(/\.rx\.is-focused\{[^}]*#c8324a/);
+    expect(out).toMatch(/\.board \.card\{[^}]*box-shadow/);
+  });
+
+  it('lets a pack style a tool part itself', () => {
+    const out = css({ chip: { radius: 0 }, badge: { radius: 9 } });
+    expect(out).toContain('.badge{border-radius:9px}');
+    expect(out).not.toContain('.badge{border-radius:0px}');
+  });
+
+  it('keeps tone colours on toned chips, badges and alerts', () => {
+    const out = css({ chip: { background: '#222222', color: '#eeeeee', radius: 0 } });
+    expect(out).toContain('.chip:not(.err):not(.warn):not(.ok):not(.info):not(.acc){');
+    expect(out).toMatch(/\.chip\{border-radius:0px\}/);
+    const paint = out.match(/\.chip:not\(\.err\)[^{]*\{([^}]*)\}/)[1];
+    expect(paint).toContain('#222222');
+    expect(paint).not.toContain('border-radius');
+  });
+
+  it('accepts the new parts and the stat on state in validation', () => {
+    const p = pack({
+      badge: { radius: 0 },
+      'stat:on': { border: '2px solid #ffffff' },
+      'table.head': { case: 'upper' },
+    });
+    expect(Object.keys(p.components)).toEqual(['badge', 'stat:on', 'table.head']);
+  });
+});

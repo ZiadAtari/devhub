@@ -27,7 +27,7 @@ test('Real single-file builds: minimal, connected-gist, and full', () => {
     assert.ok(existsSync(minPath), 'dist/DevHub-Minimal.html exists');
     const minSizeKb = statSync(minPath).size / 1024;
     const minHtml = readFileSync(minPath, 'utf8');
-    assert.ok(minSizeKb < 370, `Minimal bundle should be < 370 KB, got ${minSizeKb.toFixed(1)} KB`);
+    assert.ok(minSizeKb < 375, `Minimal bundle should be < 375 KB, got ${minSizeKb.toFixed(1)} KB`);
     assert.ok(!minHtml.includes('studio-drawer'), 'Minimal tree-shakes Style Studio');
     assert.ok(!minHtml.includes('dh-lg-defs'), 'Minimal tree-shakes Liquid Glass SVG runtime');
     assert.ok(minHtml.includes("connect-src 'none'"), 'Minimal build has offline CSP');

@@ -88,7 +88,7 @@ function cardHTML(t) {
     (blockers.length
       ? `<span class="meta-i blk" title="Blocked by ${esc(blockers.map(b => b.id + ' ' + b.title).join(', '))}">${icon('lock', 12)} ${esc(blockers.map(b => b.id).join(', '))}</span>`
       : '') +
-    t.tags.map(g => `<span class="tag">${esc(g)}</span>`).join('') +
+    t.tags.map(g => `<span class="badge tag">${esc(g)}</span>`).join('') +
     due +
     (subs.length
       ? `<span class="meta-i" title="Subtasks done">${icon('tree', 12)} ${subs.filter(s => s.status === 'done').length}/${subs.length}</span>`
@@ -338,7 +338,7 @@ DevHub.register({
         <td><span class="row" style="gap:6px"><span class="sdot s-${t.status}"></span>${esc(statusName(t.status))}</span></td>
         <td><span class="pdot"></span>${PRI[t.priority]}</td>
         <td>${t.due ? `<span class="due ${t.status !== 'done' && t.due < today ? 'over' : t.status !== 'done' && t.due === today ? 'today' : ''}">${esc(fmtDue(t.due))}</span>` : '<span class="faint">·</span>'}</td>
-        <td>${t.tags.map(g => `<span class="tag">${esc(g)}</span>`).join(' ')}</td>
+        <td>${t.tags.map(g => `<span class="badge tag">${esc(g)}</span>`).join(' ')}</td>
         <td class="muted" style="white-space:nowrap">${esc(DevHub.relTime(t.updated))}</td></tr>`,
             )
             .join('')}</tbody></table>`

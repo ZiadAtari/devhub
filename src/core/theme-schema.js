@@ -56,6 +56,7 @@ export const ALLOWED_TOKENS = [
   '--radius',
   '--radius-sm',
   '--radius-lg',
+  '--radius-pill',
   '--border-w',
   '--sidebar-w',
   '--control-h',

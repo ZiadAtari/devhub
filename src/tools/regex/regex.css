@@ -13,22 +13,14 @@
   color: var(--faint);
 }
 .rx-flags {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 9px;
-  background: var(--panel2);
-  border: 1px solid var(--border);
+  flex-wrap: nowrap;
 }
 .rx-flags button {
   width: 28px;
   height: 30px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
+  padding: 0;
   font: 600 14px var(--mono);
   color: var(--faint);
-  cursor: pointer;
 }
 .rx-flags button.on {
   background: var(--accent);
@@ -62,20 +54,20 @@
   top: 0;
   left: 0;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   color: transparent;
   overflow: hidden;
   background: var(--panel);
 }
 .rx-hl mark {
   color: transparent;
-  border-radius: 2px;
+  border-radius: min(var(--radius-sm), 2px);
 }
 .rx-hl mark.m0 {
-  background: rgba(122, 162, 255, 0.35);
+  background: color-mix(in srgb, var(--accent2) 35%, transparent);
 }
 .rx-hl mark.m1 {
-  background: rgba(167, 139, 250, 0.4);
+  background: color-mix(in srgb, var(--j-l) 40%, transparent);
 }
 .rx-empty {
   display: inline-block;
@@ -94,7 +86,7 @@
 }
 .rx-m {
   padding: 6px 8px;
-  border-radius: 7px;
+  border-radius: var(--radius);
   background: var(--panel2);
 }
 .rx-m code,
@@ -106,7 +98,7 @@
 .rx-m > div > code {
   background: var(--accent-weak);
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .rx-groups {
   display: flex;

@@ -307,7 +307,7 @@ DevHub.register({
     let lang = store.get('regex-lang', 'js');
     el.innerHTML = `<div class="panel" style="padding:14px 16px">
         <div class="rx-pat"><span class="rx-sl">/</span><input class="input mono" id="rx-src" spellcheck="false" placeholder="pattern"><span class="rx-sl">/</span>
-          <div class="rx-flags" id="rx-flags">${['g', 'i', 'm', 's', 'u', 'y'].map(f => `<button data-f="${f}" title="${{ g: 'global: all matches', i: 'ignore case', m: 'multiline: ^ and $ match at line breaks', s: 'dotAll: . matches newlines', u: 'unicode', y: 'sticky' }[f]}">${f}</button>`).join('')}</div>
+          <div class="seg rx-flags" id="rx-flags">${['g', 'i', 'm', 's', 'u', 'y'].map(f => `<button data-f="${f}" title="${{ g: 'global: all matches', i: 'ignore case', m: 'multiline: ^ and $ match at line breaks', s: 'dotAll: . matches newlines', u: 'unicode', y: 'sticky' }[f]}">${f}</button>`).join('')}</div>
           <div class="menu-wrap"><button class="btn" id="rx-lib-b">${icon('book', 14)} Library</button><div class="menu" id="rx-lib" hidden style="max-height:60vh;overflow:auto;width:340px">${LIB.map((l, i) => `<button data-lib="${i}"><span>${esc(l[0])}</span></button>`).join('')}</div></div></div>
         <div id="rx-err"></div></div>
       <div class="split">

@@ -2,7 +2,7 @@
   font: 13px/1.7 var(--mono);
   background: var(--panel2);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   padding: 10px 12px;
   white-space: pre-wrap;
   word-break: break-all;
@@ -12,11 +12,11 @@
   tab-size: 4;
 }
 .ch-sp {
-  background: rgba(127, 127, 127, 0.08);
-  border-radius: 2px;
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+  border-radius: min(var(--radius-sm), 2px);
 }
 .ch-m {
-  border-radius: 3px;
+  border-radius: min(var(--radius-sm), 3px);
   padding: 0 1px;
 }
 .ch-m.lf,
@@ -31,7 +31,7 @@
 .ch-m.bidi,
 .ch-m.ctrl,
 .ch-m.bad {
-  color: #fff;
+  color: var(--on-err, #fff);
   background: var(--err);
   font-size: 11px;
   padding: 0 3px;

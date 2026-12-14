@@ -13,13 +13,13 @@
   top: 38px;
   background: var(--panel);
   border: 1px solid var(--border2);
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
   padding: 4px;
 }
 .wc-s {
   padding: 6px 9px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   cursor: pointer;
   font-size: 13px;
 }
@@ -35,12 +35,13 @@
 .wc-card {
   position: relative;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   padding: 10px 12px;
   background: var(--panel2);
 }
 .wc-card.you {
-  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
 }
 .wc-t {
   font-size: 26px;
@@ -106,7 +107,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-family: var(--mono);
   color: var(--faint);

@@ -247,7 +247,7 @@
     height: 32px;
     padding: 2px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     background: transparent;
     cursor: pointer;
   }
@@ -256,7 +256,7 @@
     justify-content: center;
     align-items: center;
     background: #07080b;
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     overflow: hidden;
     border: 1px solid var(--border);
   }

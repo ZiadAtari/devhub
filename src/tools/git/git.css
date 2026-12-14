@@ -25,7 +25,7 @@
   min-width: 200px;
   background: var(--panel2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   padding: 6px 10px;
   font-size: 13.5px;
   overflow-wrap: anywhere;
@@ -34,7 +34,7 @@
   margin: 0 0 10px;
   background: var(--panel2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   padding: 10px 12px;
   font-size: 13px;
   line-height: 1.5;
@@ -52,7 +52,7 @@
   align-items: flex-start;
   font-size: 13.5px;
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
 }
 .gl svg {
   flex: none;

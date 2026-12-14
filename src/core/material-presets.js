@@ -34,7 +34,7 @@ export function listMaterialDimensions() {
 
 /* ---------- 1. Borders ---------- */
 const CRISP_OR_BOLD_BORDERS = [
-  '.panel,.hm-slot-card,.tool-card,.input,.btn,.chip,.cust-kit,.cust-bulk,.out,pre.code,.code-out{border-width:var(--border-w);border-color:var(--border2)}',
+  '.panel,.hm-slot-card,.tool-card,.input,.btn,.chip,.cust-kit,.cust-bulk,.out,pre.code,.code-out,.stat,.mini,.seg{border-width:var(--border-w);border-color:var(--border2)}',
   '.cust-kit.on{border-color:var(--accent)}',
   'button.offline,#storage-status .chip{border-width:var(--border-w);border-color:color-mix(in srgb,var(--rail-status,var(--rail-text,var(--text))) 55%,var(--rail-border,var(--border)))}',
   '.modal,.menu,.hsmart{border-width:2px;border-color:var(--border2)}',
@@ -43,7 +43,7 @@ const CRISP_OR_BOLD_BORDERS = [
 registerMaterialPreset(
   'borders',
   'none',
-  '.panel,.hm-slot-card,.tool-card,.chip,.cust-kit,button.offline,#storage-status .chip{border-color:transparent}',
+  '.panel,.hm-slot-card,.tool-card,.chip,.badge,.stat,.mini,.cust-kit,button.offline,#storage-status .chip{border-color:transparent}',
 );
 registerMaterialPreset('borders', 'crisp', CRISP_OR_BOLD_BORDERS);
 registerMaterialPreset('borders', 'bold', CRISP_OR_BOLD_BORDERS);
@@ -137,7 +137,7 @@ registerMaterialPreset(
 registerMaterialPreset(
   'controls',
   'pill',
-  '.btn,.seg,.seg button,.hm-launch-chip,.chip,.cust-kit,.cust-pair-tag,.tb-chip,button.offline,#storage-status .chip,.nav-count{border-radius:999px}',
+  '.btn,.seg,.seg button,.hm-launch-chip,.chip,.badge,.cust-kit,.cust-pair-tag,.tb-chip,button.offline,#storage-status .chip,.nav-count{border-radius:999px}',
 );
 registerMaterialPreset(
   'controls',

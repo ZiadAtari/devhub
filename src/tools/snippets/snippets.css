@@ -20,7 +20,7 @@
   flex-direction: column;
   gap: 3px;
   padding: 8px 10px;
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   border: 1px solid transparent;
   cursor: pointer;
   min-width: 0;
@@ -49,7 +49,7 @@
 .sn-tag {
   font-size: 10.5px;
   padding: 0 6px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--panel2);
   border: 1px solid var(--border);
   color: var(--muted);

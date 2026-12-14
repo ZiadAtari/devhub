@@ -73,7 +73,7 @@ DevHub.register({
           const p = wall(z.zone, now),
             dd = Date.UTC(p.y, p.mo - 1, p.d) - Date.UTC(me.y, me.mo - 1, me.d);
           const dayNote = dd > 0 ? 'tomorrow' : dd < 0 ? 'yesterday' : '';
-          return `<div class="wc-card${z.you ? ' you' : ''}" data-i="${i}">
+          return `<div class="mini wc-card${z.you ? ' you' : ''}" data-i="${i}">
             <div class="wc-t mono">${pad(p.h)}:${pad(p.mi)}</div>
             <div class="wc-n"><b>${esc(name(z))}</b>${z.label ? `<span class="faint"> · ${esc(cityOf(z.zone))}</span>` : ''}</div>
             <div class="faint wc-m">${esc(p.wd)}${dayNote ? ' · ' + dayNote : ''} · ${fmtOffset(offsetMinutes(z.zone, now))}${z.you ? '' : ' · ' + fmtDiff(diffMinutes(LOCAL, z.zone, now))}</div>

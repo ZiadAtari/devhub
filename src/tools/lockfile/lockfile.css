@@ -49,7 +49,7 @@
 .lk-tog {
   width: 18px;
   height: 18px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border2);
   background: var(--panel2);
   color: var(--muted);
