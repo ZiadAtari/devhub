@@ -662,7 +662,9 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
       saveBlob(file, r.download.blob);
       toast(`Saved ${file}`);
     }
-    if (r.copy) {
+    if (typeof r.copyText === 'string') {
+      Hub.copy(r.copyText);
+    } else if (r.copy) {
       const blob = r.copy;
       const ok = typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write;
       (ok ? navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]) : Promise.reject())

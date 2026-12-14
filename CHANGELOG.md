@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.3.0
+
+Three showcase tools under `samples/tools/`, and live tools can copy text.
+
+- **Easing Lab** (`samples/tools/easing-lab/`): drag cubic-bezier handles or tune a spring, watch the curve play on five UI motions, and copy it as CSS, Web Animations or Tailwind. Springs come out as a CSS `linear()` easing with a matching duration. Paste any `cubic-bezier()`, `steps()` or `linear()` to see it.
+- **Flame Graph** (`samples/tools/flame-graph/`): paste collapsed stacks, a `node --cpu-prof` / DevTools `.cpuprofile`, a Chrome Performance export or any trace-event JSON and explore it offline: click to zoom, wheel and drag, regex search with coverage, heaviest-self-time list, colour by package, PNG export, copy a stack.
+- **Pixel Inspector** (`samples/tools/pixel-inspector/`): paste or drop a screenshot, measure gaps with edge snapping or drag boxes, pick colours with a loupe and check WCAG contrast, set 2x for Retina screenshots, and save the screenshot with your measurements drawn on it. The last screenshot is kept on the device.
+- Each sample has its readable script, a `build.mjs` that makes the importable JSON, screenshots and a README listing which DevHub features it uses. Import the JSON from Customize → Tools → Import tool. `test/samples.test.js` checks that every sample validates and matches its source.
+- **A live tool's frame can return `copy: 'some text'`** to copy text (a CSS value, a hex colour, a stack). Images still copy as before. Documented in docs/building-tools.md.
+- ESLint checks `samples/`: build scripts as Node, tool scripts as Worker scripts with a top-level `return`.
+
 ## 2.2.3
 
 Liquid Glass gets its refraction back, its toasts are readable, and new tickets open faster.
