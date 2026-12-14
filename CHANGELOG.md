@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.2
+
+Smoother dialogs and typing on slower machines.
+
+- **Dialogs no longer blur the page behind them.** The backdrop blur behind every dialog (tickets, Customize, imports) was redrawn on every animation frame and every keystroke. On a CPU slowed 6x, typing in a ticket took about 150 ms per key and dialogs opened in a few stuttering frames. Without it, typing takes about 30 ms per key and the open animation gets about twice as many frames. The dim scrim stays (slightly darker in light themes). Packs that want blur can still add it with `effects.backdrop` or glass.
+- **Saving while you type is batched.** Every change to tickets, notes or custom tools used to rewrite the whole saved document to browser storage straight away, once per keystroke. Changes still apply at once but are written about 250 ms after you stop, and always when the tab is hidden or closed. The linked data file is unchanged.
+- **Switching tabs doesn't rebuild the tab bar.** Clicking a tool or tab only moves the highlight unless tabs were opened, closed or renamed.
+
 ## 2.0.1
 
 UI/UX polish, Style Pack & core reliability fixes, and comprehensive open-source documentation.
