@@ -7,6 +7,7 @@ import { DEFAULT_TYPOGRAPHY } from './design-model.js';
 import { buildDesignPackCss, compileColor, partQueryList, partSelector } from './pack-v3.js';
 import { buildEffectsCss, syncEffectRuntimes } from './effects.js';
 import { compileMaterialsCss } from './material-presets.js';
+import { isLowGraphics } from './graphics.js';
 
 const fontCssCache = new Map();
 const paintHooks = new Map();
@@ -194,11 +195,13 @@ export function compileDesignSections(design, opts = {}) {
       ]);
   const packCss = memoSection('pack', packKey, () => buildDesignPackCss(design, { safeMode }));
 
-  const effectsKey = safeMode ? 'safe' : JSON.stringify([design.effects, design.palette]);
+  const lowGraphics = !safeMode && Boolean(opts.lowGraphics);
+  const effectsKey = safeMode ? 'safe' : JSON.stringify([lowGraphics, design.effects, design.palette]);
   const effectsCss = memoSection('effects', effectsKey, () =>
     buildEffectsCss(design.effects, {
       palette: design.palette || {},
       safeMode,
+      lowGraphics,
       compileColor,
       partSelector,
     }),
@@ -280,9 +283,9 @@ export function paintDesign(design, opts = {}) {
   if (typeof document === 'undefined' || !design) return;
   const root = document.documentElement;
   const d = root.dataset;
-  const { allowCustomCss = false, safeMode = false } = opts;
+  const { allowCustomCss = false, safeMode = false, lowGraphics = isLowGraphics() } = opts;
 
-  const sections = compileDesignSections(design, { safeMode, allowCustomCss });
+  const sections = compileDesignSections(design, { safeMode, allowCustomCss, lowGraphics });
 
   // Sync root attributes (diffed; zero inline `--*` properties written on <html>).
   const attrs = design.attrs || {};
@@ -300,7 +303,7 @@ export function paintDesign(design, opts = {}) {
   setStyleTag('dh-pack-custom-css', sections.customCss);
 
   // Sync runtime effects (e.g. liquid glass lenses) & UI paint hooks (brand logo/name).
-  syncEffectRuntimes(design, { safeMode, partQueryList });
+  syncEffectRuntimes(design, { safeMode: safeMode || lowGraphics, partQueryList });
   for (const fn of paintHooks.values()) {
     try {
       fn(design, { safeMode, allowCustomCss });

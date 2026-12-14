@@ -70,6 +70,17 @@ const TOOLS = [
   ['mention', '<span class="rx-t">@</span>', 'Mention someone'],
 ];
 
+// execCommand() flushes style and layout for the whole page before it runs, so this document-wide
+// setting is applied once instead of every time an editor opens (tickets create two at a time).
+let paragraphSeparatorSet = false;
+function setParagraphSeparator() {
+  if (paragraphSeparatorSet) return;
+  paragraphSeparatorSet = true;
+  try {
+    document.execCommand('defaultParagraphSeparator', false, 'p');
+  } catch (e) {}
+}
+
 export function createEditor(host, opts) {
   const o = Object.assign({ value: '', placeholder: '', minHeight: 0, bar: 'focus' }, opts);
   host.innerHTML = `<div class="rx rx-bar-${o.bar}">
@@ -872,7 +883,7 @@ export function createEditor(host, opts) {
     cmds[b.dataset.cmd]();
     changed();
   });
-  document.execCommand('defaultParagraphSeparator', false, 'p');
+  setParagraphSeparator();
 
   load(o.value);
   return {

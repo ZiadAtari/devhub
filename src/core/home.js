@@ -296,7 +296,7 @@ DevHub.register({
               ? `<div class="tools">${shown
                   .map(t => {
                     const isPin = curPins.includes(t.id);
-                    return `<div class="tool-card" data-go="${t.id}" title="${esc(t.desc || t.name)}">
+                    return `<div class="tool-card${isPin ? ' is-pinned' : ''}" data-go="${t.id}" title="${esc(t.desc || t.name)}">
                     <div class="tool-ic">${icon(t.icon, 14)}</div>
                     <div class="tool-meta">
                       <b>${esc(t.name)}</b>

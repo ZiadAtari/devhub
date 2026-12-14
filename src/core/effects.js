@@ -96,6 +96,12 @@ export function buildEffectsCss(effects = {}, ctx = {}) {
   for (const [id, cfg] of Object.entries(effects)) {
     const plugin = plugins.get(id);
     if (!plugin || !cfg) continue;
+    // Low graphics: an effect contributes only its cheap stand-in (e.g. glass → solid surfaces), or nothing.
+    if (ctx.lowGraphics) {
+      const c = typeof plugin.lowCss === 'function' ? plugin.lowCss(cfg, ctx) : '';
+      if (c) rules.push(c);
+      continue;
+    }
     if (typeof plugin.vars === 'function') {
       const v = plugin.vars(cfg, ctx);
       if (Array.isArray(v)) vars.push(...v);
@@ -278,6 +284,13 @@ registerEffect({
       .map(sel => `${sel}{backdrop-filter:${f};-webkit-backdrop-filter:${f}}`)
       .join('\n');
   },
+  lowCss(cfg, { partSelector }) {
+    return cfg.targets
+      .map(t => partSelector(t))
+      .filter(Boolean)
+      .map(sel => `${sel}{background-color:var(--panel)}`)
+      .join('\n');
+  },
 });
 
 registerEffect({
@@ -361,6 +374,20 @@ registerEffect({
     rules.push(
       `@media (prefers-reduced-transparency: reduce){${sel}{backdrop-filter:none;-webkit-backdrop-filter:none;background-color:${solid}}}`,
     );
+    return rules.join('\n');
+  },
+  // Without blur, see-through glass makes text unreadable: use the same solid surfaces as reduced transparency.
+  lowCss(cfg, { palette, compileColor, partSelector }) {
+    const sel = cfg.targets
+      .map(t => partSelector(t))
+      .filter(Boolean)
+      .join(', ');
+    if (!sel) return '';
+    const solid = cfg.opaque ? compileColor(cfg.opaque, palette) : 'var(--panel)';
+    const rules = [`${sel}{background-color:${solid}}`];
+    if (cfg.targets.includes('modal')) {
+      rules.push(`.overlay{background:${cfg.scrim ? compileColor(cfg.scrim, palette) : 'rgba(6, 8, 16, 0.4)'}}`);
+    }
     return rules.join('\n');
   },
 });
