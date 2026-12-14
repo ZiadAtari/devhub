@@ -32,6 +32,9 @@ export function listMaterialDimensions() {
   return [...registry.keys()];
 }
 
+const RAIL_GHOST_RULES =
+  '#sidebar .btn.ghost{color:var(--rail-muted,var(--muted))}#sidebar .btn.ghost:hover{color:var(--rail-text,var(--text))}';
+
 /* ---------- 1. Borders ---------- */
 const CRISP_OR_BOLD_BORDERS = [
   '.panel,.hm-slot-card,.tool-card,.input,.btn,.chip,.cust-kit,.cust-bulk,.out,pre.code,.code-out,.stat,.mini,.seg{border-width:var(--border-w);border-color:var(--border2)}',
@@ -390,6 +393,8 @@ export function compileMaterialsCss(design = {}, opts = {}) {
     getMaterialPresetCss('focusDimming', dyn.focusDimming, design),
   ].filter(Boolean);
 
+  // Ghost buttons in the dark rail keep rail colours: control presets colour .btn for the canvas.
+  if (parts.length) parts.push(RAIL_GHOST_RULES);
   const out = [];
   if (parts.length) out.push(`@layer materials {\n${parts.join('\n')}\n}`);
   // Kit accents override `--accent` directly on `:root` in `@layer effects` (which cleanly beats `@layer pack` tokens).

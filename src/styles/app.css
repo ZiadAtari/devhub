@@ -8,11 +8,35 @@
     flex-direction: column;
     gap: 6px;
   }
+  .sidebar-dock {
+    flex: none;
+  }
+  /* one row in every pack: src/core/dock-fit.js turns labels into icons, step by step, when they don't fit */
   .sidebar-foot {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 6px;
     min-width: 0;
+  }
+  .sidebar-foot > button.offline,
+  #storage-status .chip,
+  #storage-status .btn {
+    flex: none;
+    white-space: nowrap;
+  }
+  [data-fit~='conn'] #conn-badge > span,
+  [data-fit~='storage'] #storage-status .chip > span,
+  [data-fit~='storage'] #storage-status .btn > span {
+    display: none;
+  }
+  [data-fit~='conn'] #conn-badge,
+  [data-fit~='storage'] #storage-status .chip,
+  [data-fit~='storage'] #storage-status .btn {
+    gap: 0;
+    justify-content: center;
+    min-width: 26px;
+    padding-inline: 6px;
   }
   .sidebar-foot2 {
     display: flex;
@@ -42,7 +66,8 @@
     background: color-mix(in srgb, var(--rail-text, var(--text)) 8%, transparent);
   }
   #storage-status {
-    min-width: 0;
+    display: flex;
+    flex: none;
     margin-left: auto;
   }
   #storage-status .chip,
