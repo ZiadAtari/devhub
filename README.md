@@ -71,7 +71,9 @@ npm run test:unit   # Vitest unit tests (test/*.test.js)
 npm run verify      # single-file bundle & CSP verification across minimal, connected-gist, full
 npm run smoke       # headless Chromium end-to-end smoke test on dist/DevHub.html
 npm run perf        # CDP performance budget checks across showcase packs
+npm run perf:slow   # 6x-slowed CPU budgets in Full and Low graphics (weak-laptop check)
 npm run visual      # Playwright screenshot regression checks across 7 themes/packs
+npm run visual:compare -- --base <old DevHub.html>   # list screens that changed vs another build
 npm run lint        # ESLint
 ```
 
