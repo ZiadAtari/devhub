@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0
+
+Style Packs can react to the pointer.
+
+- **New `effects.pointer` effect plugin.** It sets `--mx`/`--my` (pointer position) on `#app`, and `--lx`/`--ly` (position inside) plus `data-lit` on the card, slot, input, panel or button under the pointer, so a pack can draw a spotlight, a crosshair or edges that light up with plain CSS. The properties don't inherit, so moving the pointer restyles only `#app` and one surface, at most once per frame. Off in Low graphics and Safe Style mode. See docs/building-themes.md §5.4.
+- Made for the new **Press** pack (tuxedo brutalist: oxblood ticker, stamped slabs that press in on hover, a drafting crosshair that follows the pointer), which is shared as a pack file rather than built in.
+
 ## 2.0.3
 
 Low graphics mode for slower computers.
