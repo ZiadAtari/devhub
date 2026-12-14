@@ -10,3 +10,6 @@ Prototype/
 test/visual-baselines/
 visual-report/
 perf-results/
+
+# Sample pack generators cache Fontsource downloads here
+samples/packs/.cache/

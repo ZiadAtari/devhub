@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.3.1
+
+Three sample Style Packs, as references for building your own.
+
+- **New `samples/` folder** with an index (`samples/README.md`). Each sample has the pack JSON, the script that generates it, a README that maps every effect to the field that makes it, and screenshots.
+- **Neon Grid:** a synthwave cabinet. A perspective grid scrolls under a striped SVG sun on Home, each tool group lights its own neon colour (`dynamic.kitAccents`), the date flickers on like a sign, a CRT band rolls down the screen. Glow, bloom, grain, vignette and the pointer light.
+- **Botanica:** a herbarium by day and a greenhouse at night. Seven generated SVG illustrations (fern, sprig, vine, logo; day and night), a sprig that sways and a vine that grows in (an asset animated through `background-image: inherit`), leaf-cut cards, pollen by day and fireflies at night, Tasks on specimen paper (`tool:tasks`).
+- **Prism:** holographic foil on pearl or black opal. Cards turn iridescent under the pointer, a rainbow ring spins round the search box, an opal aurora turns behind the app, and the palette, menus and toasts are glass with strong chromatic aberration.
+- Every sample's motion is in `customCss` behind `prefers-reduced-motion` or in `motion`, so Low graphics stops all of it. Measured with `perf:slow` at 6x CPU: all three pass the slow-machine budgets in Full and Low, with zero running animations in Low.
+- `test/sample-packs.test.js` checks that each sample imports with no validator warnings and keeps its custom CSS intact. The generators run the same validation and refuse to write a pack that would lose anything on import.
+
 ## 2.3.0
 
 Three showcase tools under `samples/tools/`, and live tools can copy text.
