@@ -114,11 +114,17 @@ export function modal(opts) {
       const i = modalStack.indexOf(api);
       if (i >= 0) modalStack.splice(i, 1);
       if (opts.onClose) opts.onClose();
-      if (opener && opener !== document.body && document.contains(opener) && !document.querySelector('.overlay')) {
-        try {
-          opener.focus();
-        } catch (e) {}
-      }
+      // Give focus back after the closed dialog has painted: focusing right away forces a full
+      // style and layout pass in the middle of the close, which shows up as a hitch.
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          if (opener && opener !== document.body && document.contains(opener) && !document.querySelector('.overlay')) {
+            try {
+              opener.focus({ preventScroll: true });
+            } catch (e) {}
+          }
+        }, 0),
+      );
     },
   };
   modalStack.push(api);

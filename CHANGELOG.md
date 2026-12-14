@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.3
+
+Low graphics mode for slower computers.
+
+- **New Low graphics setting** (Customize → Appearance → Performance, or `Ctrl/Cmd+K` → "Turn on low graphics"). It turns off animations and transitions, blur, text shadows, dialog shadows and Style Pack effects (glow, grain, vignette, liquid glass), and gives glass surfaces their solid colour so text stays readable. Colours, fonts and layout stay the same. The setting is saved per browser, and `?graphics=low` or `?graphics=full` in the URL overrides it for one visit.
+- Why it helps: since 0.8, 310 elements are animated instead of 57, and each one restyles and repaints for every frame it moves. With the CPU slowed 6x, switching tools costs this much in Low graphics compared with Full:
+  - Repainting: 73% less, lower than 0.8.
+  - Restyling: 62% less.
+  - Layer updates: 68% less.
+- Smaller fixes:
+  - Opening a ticket no longer forces an extra full-page layout when the editors are set up.
+  - Closing a dialog gives focus back after the close has painted.
+  - A slow `:has()` rule on Home tool cards is now a class.
+- Effect plugins can provide `lowCss(cfg, ctx)` to give a cheap stand-in in Low graphics.
+
 ## 2.0.2
 
 Smoother dialogs and typing on slower machines.

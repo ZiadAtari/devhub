@@ -12,6 +12,7 @@ import { themes, validateTheme } from './themes.js';
 import { setSafeStyleMode } from './pack-engine.js';
 import { assetUrl } from './pack-v3.js';
 import { registerPaintHook } from './painter.js';
+import { isLowGraphics, setGraphicsMode } from './graphics.js';
 import { connection } from './connection.js';
 import { appearance, homeLayout } from './appearance.js';
 import { workbench } from './workbench.js';
@@ -652,6 +653,18 @@ function openPalette() {
       icon: 'sun',
       kw: 'theme dark light mode',
       run: toggleTheme,
+    },
+    {
+      section: 'Actions',
+      label: isLowGraphics() ? 'Turn low graphics off' : 'Turn on low graphics (for slower computers)',
+      icon: 'zap',
+      kw: 'performance graphics low slow lag stutter animation motion effects',
+      run: () => {
+        const low = !isLowGraphics();
+        setGraphicsMode(low ? 'low' : 'full');
+        themes.repaint();
+        toast(low ? 'Low graphics on' : 'Full graphics on');
+      },
     },
     ...(current && current !== 'home'
       ? [

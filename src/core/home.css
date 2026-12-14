@@ -564,7 +564,7 @@
 .tool-pin.on {
   color: var(--warn);
 }
-.tool-card:has(.tool-pin.on) .tool-card-acts {
+.tool-card.is-pinned .tool-card-acts {
   opacity: 1;
 }
 .hm-empty {

@@ -202,7 +202,7 @@ Each zone accepts a single paint value or an array of **up to 4 layers** `{ colo
 
 ### 5.5 Motion (`motion`)
 
-`duration` (`0..800` ms), `easing` (`'linear' | 'ease' | 'ease-out' | 'ease-in-out' | 'spring' | 'snap' | [x1,y1,x2,y2]`), `hoverLift` (`0..8` px), `pressDepth` (`0..6` px), and `animations` (max 12 rules using 7 built-in `@keyframes`: `pulse`, `breathe`, `glow-pulse` [GPU-friendly `::after` opacity pulse], `blink`, `float`, `rise`, `sweep`). All motion disables cleanly under `prefers-reduced-motion: reduce` and pauses when `document.hidden` is true.
+`duration` (`0..800` ms), `easing` (`'linear' | 'ease' | 'ease-out' | 'ease-in-out' | 'spring' | 'snap' | [x1,y1,x2,y2]`), `hoverLift` (`0..8` px), `pressDepth` (`0..6` px), and `animations` (max 12 rules using 7 built-in `@keyframes`: `pulse`, `breathe`, `glow-pulse` [GPU-friendly `::after` opacity pulse], `blink`, `float`, `rise`, `sweep`). All motion disables cleanly under `prefers-reduced-motion: reduce` and **Low graphics** (Customize → Appearance → Performance, or `?graphics=low`), and pauses when `document.hidden` is true. Low graphics also removes `backdrop-filter`, text shadows and dialog shadows, so do not rely on blur for text contrast: give glass an `opaque` colour.
 
 ---
 
@@ -212,7 +212,7 @@ Each zone accepts a single paint value or an array of **up to 4 layers** `{ colo
 - **Live Style Studio (`src/core/style-studio.js`):** Docked drawer with 3 tabs (**Packs & Mix** with Layer Mixer & offline Image-to-Seed palette extractor, **Craft** with live WCAG AA contrast audit + Auto-fix AA + WOFF2 uploader, **Lab & Export** with Token Inspector + v3 Design JSON editor + Safe Scoped CSS + Before/After compare + 30-step Undo/Redo).
 - **Theme Engine Plugin APIs (for build-time / core extensions):**
   - `registerMaterialPreset(dimension, name, cssOrFn)` (`src/core/material-presets.js`)
-  - `registerEffect(plugin)` & `attachEffectRuntime(id, { update, unmount })` (`src/core/effects.js`)
+  - `registerEffect(plugin)` & `attachEffectRuntime(id, { update, unmount })` (`src/core/effects.js`). An effect may also give `lowCss(cfg, ctx)`: under **Low graphics** that cheap stand-in is used instead of `css`/`vars`, and runtimes are unmounted (for example glass becomes solid `opaque` surfaces). Effects without `lowCss` are simply off in Low graphics.
   - `registerPaintHook(id, (design, opts) => ...)` (`src/core/painter.js`)
   - `registerComponentPart(name, { sel, on? })` (`src/core/pack-v3.js`)
   - `appearance.registerSkin(...)`, `appearance.registerShell(...)`, `appearance.registerStylePreset(...)` (`src/core/appearance.js`)

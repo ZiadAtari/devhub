@@ -1083,4 +1083,22 @@
   :root[data-page-hidden='true'] *::after {
     animation-play-state: paused !important;
   }
+
+  /* Low graphics (Customize → Appearance → Performance). These sit in the first layer, so their
+     !important beats every later layer, packs and Style Studio included. Motion is what costs most
+     on a slow machine: each transition or animation restyles and repaints for every frame it runs. */
+  :root[data-graphics='low'] *,
+  :root[data-graphics='low'] *::before,
+  :root[data-graphics='low'] *::after {
+    transition: none !important;
+    animation: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    text-shadow: none !important;
+    scroll-behavior: auto !important;
+  }
+  /* Large blurred shadows on floating surfaces are the expensive ones to paint; borders stay. */
+  :root[data-graphics='low'] :is(.modal, .menu, .toast) {
+    box-shadow: none !important;
+  }
 }

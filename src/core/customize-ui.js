@@ -15,6 +15,7 @@ import { statusHTML, exportBackup, importBackup, lastBackup } from './storage-ui
 import { dataFile } from './storage.js';
 import { VERSION, REPO_URL } from './version.js';
 import { getHomeModules } from './home.js';
+import { graphicsMode, setGraphicsMode } from './graphics.js';
 
 const PRESETS_KEY = 'custom-presets';
 const VIEW_PRESETS = [
@@ -220,7 +221,17 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
           ['lg', 'Large'],
         ])}</div><div class="tok-grid">${tokFields.map(([k, lbl]) => `<label class="tok-row"><span>${lbl}</span><input type="color" class="tok-swatch" data-tok-edit="${k}" value="${esc(hexOf(curTokens[k]))}"><code class="mono">${esc(curTokens[k] || '')}</code></label>`).join('')}</div><div class="row" style="margin-top:10px;gap:6px"><input class="input sm" id="cu-pack-name" style="flex:1;min-width:140px" placeholder="New pack name…"><button type="button" class="btn sm primary" id="cu-pack-save">Save pack</button><button type="button" class="btn sm ghost" id="cu-tok-clear">Reset tokens</button></div></div>`
       : ''
-  }</section><div class="settings-foot"><button class="btn sm" id="cu-th-imp">${icon('upload', 13)} Import pack…</button><button class="btn sm" id="cu-th-exp">${icon('download', 13)} Export pack</button></div>`;
+  }</section><section class="settings-sec"><div class="settings-sec-head"><h3>Performance</h3></div><div class="app-opts"><div class="app-opt-row"><span class="app-opt-lbl">Graphics</span><div class="seg">${[
+    ['full', 'Full'],
+    ['low', 'Low'],
+  ]
+    .map(
+      ([v, t]) =>
+        `<button type="button" data-graphics-set="${v}" class="${graphicsMode() === v ? 'on' : ''}" aria-pressed="${graphicsMode() === v}">${t}</button>`,
+    )
+    .join(
+      '',
+    )}</div></div><p class="faint" style="font-size:12px;margin:2px 0 0">Low turns off animations, transitions, blur, shadows on dialogs and Style Pack effects such as glow, grain and liquid glass, so DevHub stays smooth on slower computers. Colours, fonts and layout don't change. Saved for this browser.</p></div></section><div class="settings-foot"><button class="btn sm" id="cu-th-imp">${icon('upload', 13)} Import pack…</button><button class="btn sm" id="cu-th-exp">${icon('download', 13)} Export pack</button></div>`;
 
   body.oninput = e => {
     const inp = e.target.closest('[data-tok-edit]');
@@ -276,6 +287,13 @@ function renderAppearanceSection(body, { rerender, getState, modal: m }) {
     const sw = t.closest('[data-accent-pick]');
     if (sw) {
       appearance.set({ accent: sw.dataset.accentPick }, true);
+      return rerender();
+    }
+    const gfx = t.closest('[data-graphics-set]');
+    if (gfx) {
+      setGraphicsMode(gfx.dataset.graphicsSet);
+      themes.repaint();
+      toast(gfx.dataset.graphicsSet === 'low' ? 'Low graphics on' : 'Full graphics on');
       return rerender();
     }
     if (t.closest('#cu-app-reset')) {
@@ -830,7 +848,7 @@ export function initCustomizeUI() {
       section: 'Actions',
       label: 'Switch color theme or style',
       icon: 'palette',
-      kw: 'theme nord catppuccin solarized high contrast dark light density surface braun retro crt swiss',
+      kw: 'theme nord catppuccin solarized high contrast dark light density surface braun retro crt swiss performance graphics low slow animation motion',
       run: () => openCustomizeDialog('themes'),
     },
     {
