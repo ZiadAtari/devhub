@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.2.2
+
+A safety net in CI, so fast releases don't bring back slowness or visual breakage.
+
+- **Every PR now runs the performance budgets.** `npm run perf` (normal speed) was in the repo but CI never ran it. It now runs on every PR, together with a new slow-machine check.
+- **New slow-machine check, `npm run perf:slow`.** It slows the CPU down 6x, like a weak laptop, and runs the default Light theme, Press, Patchbay and Liquid Glass in Full and Low graphics. It times boot, switching tools, opening a new ticket, the main-thread work per key typed in it and the command palette, and it counts what made earlier releases stutter: endless animations, elements animated by a tool switch, blurred dialog backdrops and saves per keystroke. In Low graphics nothing may animate or blur. Counts have exact limits. Times have loose limits that only catch big regressions. Run on the 2.0.1 build, it fails on the blurred dialog backdrop and the missing Low graphics mode, the two problems fixed in 2.0.2 and 2.0.3.
+- **Every PR gets a visual compare.** `npm run visual:compare` screenshots the base branch and the PR in the same browser: 9 themes, packs and Low graphics setups × 7 screens (Home, JSON, Tasks, Log analyzer, package.json, the command palette and a ticket). The job summary lists every screen that changed, and the `visual-report` artifact has before, after and diff images. It doesn't fail the PR, because restyles are often intended. The version label and the clock are pinned so they never count as a change.
+- `scripts/perf.mjs` takes `--time-scale` (or `PERF_TIME_SCALE`) to loosen its time budgets on slower machines. CI uses 1.6, because GitHub's runners are about 1.5x slower than the machine the budgets were set on. With a time scale, the Style Studio check gates on main-thread work per slider input, not on frame time, which jumps a whole frame at a time on shared runners. Count budgets never scale.
+- On a push to `main` the perf checks only warn, so they never hold back a release.
+- The Press pack is now a test fixture (`test/fixtures/packs/press.json`).
+
 ## 2.2.1
 
 Sidebar footer fixes.

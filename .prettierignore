@@ -7,3 +7,5 @@ README.md
 schema/devhub-pack.schema.json
 test/fixtures/packs/
 test/visual-baselines/
+visual-report/
+perf-results/

@@ -8,3 +8,5 @@ custom-tools/
 # Old single-file prototype, kept locally for reference
 Prototype/
 test/visual-baselines/
+visual-report/
+perf-results/

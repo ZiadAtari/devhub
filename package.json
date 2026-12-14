@@ -1,6 +1,6 @@
 {
   "name": "devhub",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "private": true,
   "description": "An offline toolbox for everyday engineering work, built into one self-contained HTML file.",
   "type": "module",
@@ -13,7 +13,9 @@
     "new-tool": "node scripts/new-tool.mjs",
     "pack-schema": "node scripts/pack-schema.mjs",
     "perf": "node scripts/perf.mjs",
+    "perf:slow": "node scripts/perf-slow.mjs --check",
     "visual": "node scripts/visual-baseline.mjs",
+    "visual:compare": "node scripts/visual-compare.mjs",
     "verify": "node --test scripts/verify.mjs",
     "test": "vitest run && node scripts/smoke-test.mjs",
     "lint": "eslint .",
