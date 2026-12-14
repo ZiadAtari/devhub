@@ -96,7 +96,10 @@ export function openTicket(id, isNew, trail) {
     openTicket(to, false, back ? trail.slice(0, -1) : trail.concat(t.id));
   };
   const prev = trail[trail.length - 1];
-  m.box.innerHTML = `<div class="tk">
+  // .tk-boot keeps the side panel and the checklist/activity sections out of the first frame, so
+  // the title and description paint (and take typing) about 60 ms sooner at 6x CPU. They appear
+  // in the next frame, under the dialog's fade-in.
+  m.box.innerHTML = `<div class="tk tk-boot">
     <div class="tk-head">
       ${prev ? `<button class="btn ghost sm" id="tk-back" title="Back to ${esc(prev)}">← ${esc(prev)}</button><span class="tk-crumb-sep">/</span>` : ''}
       <span id="tk-parent"></span><span class="tid tk-id">${esc(t.id)}</span><span id="tk-arch-chip"></span>
@@ -703,4 +706,5 @@ export function openTicket(id, isNew, trail) {
     renderWork();
   }, 30000);
   if (isNew) title.focus();
+  requestAnimationFrame(() => setTimeout(() => B.firstElementChild?.classList.remove('tk-boot'), 0));
 }

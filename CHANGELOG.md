@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.2.3
+
+Liquid Glass gets its refraction back, its toasts are readable, and new tickets open faster.
+
+- **Liquid Glass bends the sidebar, Home slots, search bar, clock and tool cards again.** Since 2.0 only dialogs, menus and toasts refracted unless a pack set `effects.glass.refract`, so the pack's sidebar and cards were plain frost. The pack (1.1.0, in the project files and `test/fixtures/packs/liquid-glass.json`) now sets `refract` to its big surfaces; chips and the solid primary button stay frosted. Re-import it from Customize to get the change.
+- **Lenses only go to surfaces on screen.** The glass runtime now watches which targets are visible and gives lenses to those, up to 48 at once (it was the first 16 in the page, on screen or not, so a grid of 42 tool cards was half bent, half flat). Off-screen surfaces keep the frost rule until they scroll into view, and equal-size cards still share one displacement map. Low graphics is unchanged: glass is solid there.
+- **`effects.glass.refract` is documented** in docs/building-themes.md §5.4, with the budget and a note on toast text.
+- **Liquid Glass toasts are readable.** Toasts use inverted colours by default, which on the pack's glass gave near-white text on white in light mode and near-black on smoky glass in dark mode. The pack now sets the toast text to its ink colour.
+- **Error toasts keep their red in every pack.** A pack's toast background and text colour now skip `.toast.error`, like the tone classes on chips and badges.
+- **A new ticket opens about twice as fast.** At 6x CPU slowdown, the time from clicking New to the dialog on screen went from 128 to 64 ms (Liquid Glass: 184 to 120 ms). The side panel and the checklist and activity sections are added one frame after the title and description, under the dialog's fade-in; the board no longer redraws behind the dialog (it updates when the dialog closes, as it did for edits); and the editor's one-off `execCommand` setting waits for the first focus instead of forcing an extra style and layout pass while the dialog is built.
+- `npm run perf:slow` also reports and budgets the click-to-first-paint time of a new ticket (Event Timing), and lists each tool switch in `--json` output. `npm run perf`'s Liquid Glass budgets follow the pack: at most 48 glass elements on Home, and a looser local-only Studio frame time, because headless Chromium draws the sidebar lens without a GPU. For the same reason `perf:slow` allows Liquid Glass (Full) 800 ms per tool switch instead of 450: the sidebar lens about doubles switch time there while main-thread work barely changes. Low graphics keeps the normal budgets.
+
 ## 2.2.2
 
 A safety net in CI, so fast releases don't bring back slowness or visual breakage.

@@ -6,7 +6,7 @@
  "colorScheme": "dual",
  "meta": {
   "author": "Ziad",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Ultramodern liquid glass: every surface refracts the aurora behind it through a Snell's-law lens, with chromatic fringes and a lit rim. Frosted glass outside Chromium, solid under reduced transparency.",
   "tags": [
    "dual",
@@ -494,7 +494,8 @@
       "inset 0 -1px 0 alpha(#ffffff, 42%)",
       "0 18px 44px -16px rgba(40,52,110,.28)"
      ],
-     "radius": 999
+     "radius": 999,
+     "color": "{ink}"
     }
    },
    "effects": {
@@ -511,6 +512,17 @@
       "toast",
       "button.primary",
       "chip"
+     ],
+     "refract": [
+      "sidebar",
+      "panel",
+      "slot",
+      "card",
+      "smart-input",
+      "clock",
+      "modal",
+      "menu",
+      "toast"
      ],
      "refraction": 72,
      "aberration": 9,
@@ -931,7 +943,8 @@
     "inset 0 -1px 0 alpha(#ffffff, 9%)",
     "0 18px 50px -12px rgba(0,0,0,.55)"
    ],
-   "radius": 999
+   "radius": 999,
+   "color": "{ink}"
   }
  },
  "effects": {
@@ -948,6 +961,17 @@
     "toast",
     "button.primary",
     "chip"
+   ],
+   "refract": [
+    "sidebar",
+    "panel",
+    "slot",
+    "card",
+    "smart-input",
+    "clock",
+    "modal",
+    "menu",
+    "toast"
    ],
    "refraction": 72,
    "aberration": 9,

@@ -264,6 +264,11 @@ table.list {
 .tk {
   padding: 14px 22px 20px;
 }
+/* first frame of a ticket dialog: see openTicket() */
+.tk-boot .tk-side,
+.tk-boot .tk-sec {
+  display: none;
+}
 .tk-head {
   display: flex;
   align-items: center;

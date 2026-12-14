@@ -214,4 +214,89 @@ describe('liquid glass runtime', () => {
       globalThis.MutationObserver = prevMo;
     }
   });
+
+  it('gives lenses only to on-screen surfaces, overlays first, up to the budget', async () => {
+    const env = { userAgent: CHROME, supportsUrl: true };
+    const prev = {
+      ro: globalThis.ResizeObserver,
+      mo: globalThis.MutationObserver,
+      io: globalThis.IntersectionObserver,
+      raf: globalThis.requestAnimationFrame,
+    };
+    const roSeen = new Set();
+    let io = null;
+    globalThis.ResizeObserver = class {
+      observe(el) {
+        roSeen.add(el);
+      }
+      unobserve(el) {
+        roSeen.delete(el);
+      }
+      disconnect() {
+        roSeen.clear();
+      }
+    };
+    globalThis.MutationObserver = class {
+      observe() {}
+      disconnect() {}
+    };
+    globalThis.IntersectionObserver = class {
+      constructor(cb) {
+        this.cb = cb;
+        this.els = new Set();
+        io = this;
+      }
+      observe(el) {
+        this.els.add(el);
+      }
+      unobserve(el) {
+        this.els.delete(el);
+      }
+      disconnect() {
+        this.els.clear();
+      }
+      show(els, on = true) {
+        this.cb(els.map(target => ({ target, isIntersecting: on })));
+      }
+    };
+    globalThis.requestAnimationFrame = cb => setTimeout(cb, 0);
+    const host = document.createElement('div');
+    host.innerHTML = '<div class="modal"></div>' + '<div class="tool-card"></div>'.repeat(60);
+    document.body.appendChild(host);
+    const frame = () => new Promise(r => setTimeout(r, 5));
+    try {
+      const parts = [
+        { part: 'card', sel: '.tool-card' },
+        { part: 'modal', sel: '.modal' },
+      ];
+      expect(startLiquidGlass({ refract: 'all', refraction: 40 }, parts, { env })).toBe('refract');
+      // Nothing is on screen yet: no lenses.
+      expect(roSeen.size).toBe(0);
+      expect(io.els.size).toBe(61);
+      const cards = [...host.querySelectorAll('.tool-card')];
+      const modal = host.querySelector('.modal');
+      io.show(cards.slice(0, 10));
+      await frame();
+      expect(roSeen.size).toBe(10);
+      // More on screen than the budget: overlays win, then DOM order, capped at 48.
+      io.show([modal, ...cards]);
+      await frame();
+      expect(roSeen.size).toBe(48);
+      expect(roSeen.has(modal)).toBe(true);
+      expect(roSeen.has(cards[46])).toBe(true);
+      expect(roSeen.has(cards[47])).toBe(false);
+      // Scrolled away: the lens is released and the surface keeps its frost rule.
+      io.show(cards.slice(0, 40), false);
+      await frame();
+      expect(roSeen.size).toBe(21);
+      expect(roSeen.has(cards[0])).toBe(false);
+    } finally {
+      host.remove();
+      stopLiquidGlass();
+      globalThis.ResizeObserver = prev.ro;
+      globalThis.MutationObserver = prev.mo;
+      globalThis.IntersectionObserver = prev.io;
+      globalThis.requestAnimationFrame = prev.raf;
+    }
+  });
 });
