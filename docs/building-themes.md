@@ -199,6 +199,11 @@ Each zone accepts a single paint value or an array of **up to 4 layers** `{ colo
 6. **`glass` (Liquid Glass Refraction, `src/core/liquid-glass.js`):**
    - Settings: `targets` (defaults `['modal', 'menu']`), `refraction` (`0..120`, default `48`), `aberration` (`0..24`, default `6`), `bevel` (`2..64`, default `18`), `frost` (`0..12`, default `0.5`), `saturate` (`0.5..3`, default `1.8`), `brightness` (`0.5..1.5`, default `1.02`), `specular` (`0..1`, default `0.5`), `fallbackBlur` (`0..40`, default `20`), `opaque` (fill under `prefers-reduced-transparency: reduce`), `scrim` (overlay color when `'modal'` targeted), `refract` (`'overlays'` [default `modal`/`menu`/`toast`] | `'all'` | part list), `parts` (per-part overrides).
    - **Runtime Modes:** Generates Snell's-law SVG displacement lenses (`#dh-lg-defs`, capped at 16 active elements & cached by geometry) on Chromium (`refract`), degrades gracefully to `backdrop-filter: blur(...)` (`frost`) elsewhere, and solidifies under `prefers-reduced-transparency` (`opaque`) or Safe Mode (`off`).
+7. **`pointer` (Pointer light, `src/core/pointer-light.js`):** `{ targets }` (parts, default `['card', 'slot', 'smart-input', 'panel', 'button']`). Tells pack CSS where the pointer is so it can draw spotlights, crosshairs or edges that catch the light:
+   - `--mx` / `--my` on `#app`: pointer position in viewport px (read them in `#app::before` / `#app::after`; in `customCss` write `:scope#app::after`).
+   - `--lx` / `--ly` on the target surface under the pointer (px inside it) and a `data-lit` attribute on that surface (read them in its `::before` / `::after`, or style `.tool-card[data-lit]`).
+   - The properties are registered as non-inheriting `<length>`s (initial `-9999px`, so gradients drawn at them sit off-screen), which keeps each pointer move to a restyle of `#app` and one surface. One passive listener, at most one write per frame. Off in Low graphics and Safe Style mode.
+   - Example: `#app::after{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(500px circle at var(--mx) var(--my), rgba(255,255,255,.08), transparent 65%)}`.
 
 ### 5.5 Motion (`motion`)
 

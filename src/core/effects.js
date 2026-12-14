@@ -391,3 +391,29 @@ registerEffect({
     return rules.join('\n');
   },
 });
+
+registerEffect({
+  id: 'pointer',
+  // Runtime in pointer-light.js: --mx/--my (viewport px) on #app, --lx/--ly (px inside) + [data-lit] on the
+  // target surface under the pointer. Pack CSS (components or customCss) draws whatever it likes with them.
+  validate(v, { warn, label, validateTargets }) {
+    const targets = validateTargets(
+      v.targets ?? ['card', 'slot', 'smart-input', 'panel', 'button'],
+      warn,
+      `${label}.targets`,
+    );
+    return { targets };
+  },
+  // The properties are registered as non-inheriting, so hand them to the pseudo-elements packs draw with.
+  css(cfg, { partSelector }) {
+    const lit = cfg.targets
+      .map(t => partSelector(t))
+      .filter(Boolean)
+      .flatMap(sel => sel.split(',').map(s => s.trim()))
+      .flatMap(s => [`${s}::before`, `${s}::after`])
+      .join(',');
+    return ['#app::before,#app::after{--mx:inherit;--my:inherit}', lit ? `${lit}{--lx:inherit;--ly:inherit}` : '']
+      .filter(Boolean)
+      .join('\n');
+  },
+});

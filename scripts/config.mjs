@@ -319,6 +319,9 @@ export function generateVirtualEntry(resolved) {
     lines.push('initLiquidGlassFeature();');
   }
 
+  lines.push("import { initPointerLightFeature } from '/src/core/pointer-light.js';");
+  lines.push('initPointerLightFeature();');
+
   return lines.join('\n') + '\n';
 }
 
