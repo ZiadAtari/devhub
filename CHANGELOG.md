@@ -6,7 +6,7 @@ Sidebar footer fixes.
 
 - **The sidebar footer stays in view.** Only the tool list scrolls now, so the theme toggle, Customize, the connection badge and the storage status are always at the bottom of the sidebar, however long the tool list is.
 - **Collapse or expand every tool group at once:** Alt+click (or Shift+click) a group label, or use "Collapse all tool groups" / "Expand all tool groups" in `Ctrl/Cmd+K`.
-- **The Online/Offline badge and the storage button no longer spill out of the sidebar** in packs with wide type (uppercase mono, wide letter spacing, such as Press). They wrap onto two rows when they don't fit side by side, and long labels end in "…".
+- **The Online/Offline badge and the storage status always fit on one row**, in every pack. When a pack's type (uppercase mono, wide letter spacing, such as Press) makes them wider than the sidebar, the connection badge shows just its icon, then the storage status does too if needed. Their colours, tooltips and screen-reader labels still say what they are. The fit is measured, and it updates when you switch theme or pack, resize, or a label changes.
 - **Customize and the theme toggle are readable on dark sidebars again** in themes whose controls are styled for the light canvas (Wild Braun Light's keycap buttons drew them dark on dark).
 
 ## 2.2.0

@@ -16,6 +16,7 @@ import { isLowGraphics, setGraphicsMode } from './graphics.js';
 import { connection } from './connection.js';
 import { appearance, homeLayout } from './appearance.js';
 import { workbench } from './workbench.js';
+import { initDockFit } from './dock-fit.js';
 
 const { $, $$, esc, isMac, isTyping } = util;
 
@@ -1063,6 +1064,7 @@ Hub.boot = function () {
   connection.init();
   paintConnectionBadge();
   connection.onChange(paintConnectionBadge);
+  initDockFit();
   const badge = $('#conn-badge');
   if (badge) {
     badge.addEventListener('click', () => {

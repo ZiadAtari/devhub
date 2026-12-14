@@ -11,27 +11,32 @@
   .sidebar-dock {
     flex: none;
   }
-  /* wraps instead of overflowing when a pack's type (uppercase mono, wide tracking) makes the badges wider */
+  /* one row in every pack: src/core/dock-fit.js turns labels into icons, step by step, when they don't fit */
   .sidebar-foot {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 6px;
     min-width: 0;
   }
-  .sidebar-foot > button.offline {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 100%;
-    overflow: hidden;
+  .sidebar-foot > button.offline,
+  #storage-status .chip,
+  #storage-status .btn {
+    flex: none;
     white-space: nowrap;
   }
-  .sidebar-foot > button.offline span,
-  #storage-status .chip span,
-  #storage-status .btn span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
+  [data-fit~='conn'] #conn-badge > span,
+  [data-fit~='storage'] #storage-status .chip > span,
+  [data-fit~='storage'] #storage-status .btn > span {
+    display: none;
+  }
+  [data-fit~='conn'] #conn-badge,
+  [data-fit~='storage'] #storage-status .chip,
+  [data-fit~='storage'] #storage-status .btn {
+    gap: 0;
+    justify-content: center;
+    min-width: 26px;
+    padding-inline: 6px;
   }
   .sidebar-foot2 {
     display: flex;
@@ -62,8 +67,7 @@
   }
   #storage-status {
     display: flex;
-    min-width: 0;
-    max-width: 100%;
+    flex: none;
     margin-left: auto;
   }
   #storage-status .chip,
