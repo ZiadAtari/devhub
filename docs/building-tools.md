@@ -210,8 +210,10 @@ Return a string (sets HUD text, max 300 chars) or `{ hud?, stop?, cursor?, downl
 - `stop: true` — Ends the loop cleanly (`finished`).
 - `cursor` — One of 19 allowlisted CSS cursors (`default`, `auto`, `pointer`, `crosshair`, `grab`, `grabbing`, `move`, `text`, `none`, resize cursors, etc.).
 - `download` — `{ name?, blob? | canvas?, type?: 'image/png' | 'image/jpeg' | 'image/webp' }` triggers OS-safe file download.
-- `copy` — `Blob | OffscreenCanvas | { blob } | { canvas }` writes PNG image to system clipboard.
+- `copy` — `Blob | OffscreenCanvas | { blob } | { canvas }` writes PNG image to system clipboard; a plain `string` (max 1,000,000 chars) is copied as text (e.g. a CSS value or a hex colour).
 - `keep` — `Blob | OffscreenCanvas | null`: saves (or clears with `null`) one local-only persisted image per tool in scoped IndexedDB (`tool/<id>/keep`), returned next run as `info.kept` in `setup()`.
+
+**Worked examples:** [`samples/tools/`](../samples/tools/) has three complete live-canvas tools with readable source, build scripts and screenshots: [Easing Lab](../samples/tools/easing-lab/) (drag handles, params, text copy), [Flame Graph](../samples/tools/flame-graph/) (large input parsing, wheel zoom, in-canvas search, PNG download) and [Pixel Inspector](../samples/tools/pixel-inspector/) (pasted and dropped images, `keep`, annotated downloads).
 
 **Keyboard Shortcut inside Script Mode:** Press `Ctrl/Cmd+Enter` anywhere inside the script tool to re-run immediately.
 

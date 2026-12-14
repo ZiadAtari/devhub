@@ -177,6 +177,17 @@ describe('script tools: live outputs', () => {
     await expect(g).resolves.toEqual({ hud: '', stop: false, keep: null });
   });
 
+  it('passes text to copy back from a frame, and drops anything that is not a string', async () => {
+    const w = fakeWorker();
+    const s = createLiveSession(w, () => true, vi.fn());
+    const f = s.frame({ t: 0 });
+    w.reply({ type: 'frame-done', hud: '', copyText: 'cubic-bezier(0.34, 1.56, 0.64, 1)' });
+    await expect(f).resolves.toEqual({ hud: '', stop: false, copyText: 'cubic-bezier(0.34, 1.56, 0.64, 1)' });
+    const g = s.frame({ t: 1 });
+    w.reply({ type: 'frame-done', hud: '', copyText: { evil: true } });
+    await expect(g).resolves.toEqual({ hud: '', stop: false });
+  });
+
   it('reads the active theme snapshot and pack fonts and pushes updates via themes.onChange', async () => {
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');
