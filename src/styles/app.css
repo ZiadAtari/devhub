@@ -8,10 +8,29 @@
     flex-direction: column;
     gap: 6px;
   }
+  .sidebar-dock {
+    flex: none;
+  }
+  /* wraps instead of overflowing when a pack's type (uppercase mono, wide tracking) makes the badges wider */
   .sidebar-foot {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
+    min-width: 0;
+  }
+  .sidebar-foot > button.offline {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .sidebar-foot > button.offline span,
+  #storage-status .chip span,
+  #storage-status .btn span {
+    overflow: hidden;
+    text-overflow: ellipsis;
     min-width: 0;
   }
   .sidebar-foot2 {
@@ -42,7 +61,9 @@
     background: color-mix(in srgb, var(--rail-text, var(--text)) 8%, transparent);
   }
   #storage-status {
+    display: flex;
     min-width: 0;
+    max-width: 100%;
     margin-left: auto;
   }
   #storage-status .chip,

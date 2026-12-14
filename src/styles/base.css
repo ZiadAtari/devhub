@@ -212,8 +212,18 @@
     display: flex;
     flex-direction: column;
     padding: 12px 10px 10px;
-    overflow: auto;
+    overflow: hidden;
     min-width: 0;
+  }
+  /* only the tool list scrolls, so the dock (theme, customize, connection) stays in view */
+  #nav {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    margin-right: -6px;
+    padding-right: 6px;
   }
   .brand {
     display: flex;

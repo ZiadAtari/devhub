@@ -586,7 +586,7 @@ function buildNav() {
   navEl.innerHTML = groups
     .map(g => {
       const closed = g.name && !g.pinned && collapsed.includes(g.name);
-      return `<div class="nav-group${closed ? ' closed' : ''}">${g.name ? `<button class="nav-label" ${g.pinned ? 'disabled' : `data-group="${esc(g.name)}" title="Show or hide" aria-expanded="${!closed}"`}><span>${esc(g.name)}</span>${g.pinned ? '' : `<i>${g.tools.length}</i>`}</button>` : ''}<div class="nav-items">${g.tools
+      return `<div class="nav-group${closed ? ' closed' : ''}">${g.name ? `<button class="nav-label" ${g.pinned ? 'disabled' : `data-group="${esc(g.name)}" title="Show or hide (Alt+click: all groups)" aria-expanded="${!closed}"`}><span>${esc(g.name)}</span>${g.pinned ? '' : `<i>${g.tools.length}</i>`}</button>` : ''}<div class="nav-items">${g.tools
         .map(
           t =>
             `<a class="nav-item${t.id === current ? ' active' : ''}"${t.id === current ? ' aria-current="page"' : ''} href="#/${t.id}" data-id="${t.id}" title="${esc(t.name)}">${icon(t.icon)}<span>${esc(t.name)}</span><b class="nav-count" data-count="${t.id}" hidden></b></a>`,
@@ -595,7 +595,20 @@ function buildNav() {
     })
     .join('');
 }
-function toggleGroup(name) {
+function navGroupNames() {
+  return [...$$('#nav [data-group]')].map(b => b.dataset.group);
+}
+/** Collapse (or expand) every tool group in the sidebar at once. */
+function setAllGroups(closed) {
+  store.set('nav-collapsed', closed ? navGroupNames() : []);
+  refreshNav();
+}
+Hub.setAllNavGroups = setAllGroups;
+function toggleGroup(name, all = false) {
+  if (all) {
+    // Alt/Shift-click: the clicked group's next state applies to every group.
+    return setAllGroups(!store.get('nav-collapsed', []).includes(name));
+  }
   const c = store.get('nav-collapsed', []);
   store.set('nav-collapsed', c.includes(name) ? c.filter(x => x !== name) : c.concat(name));
   const hadFocus =
@@ -677,6 +690,27 @@ function openPalette() {
           },
         ]
       : []),
+    ...(() => {
+      const names = navGroupNames();
+      if (names.length < 2) return [];
+      const closed = store.get('nav-collapsed', []).filter(n => names.includes(n)).length;
+      return [
+        closed < names.length && {
+          section: 'Actions',
+          label: 'Collapse all tool groups',
+          icon: 'panel-left',
+          kw: 'sidebar groups collapse fold close all nav sections',
+          run: () => setAllGroups(true),
+        },
+        closed > 0 && {
+          section: 'Actions',
+          label: 'Expand all tool groups',
+          icon: 'panel-left',
+          kw: 'sidebar groups expand unfold open all nav sections',
+          run: () => setAllGroups(false),
+        },
+      ].filter(Boolean);
+    })(),
     {
       section: 'Actions',
       label: appearance.get().sidebar === 'collapsed' ? 'Expand sidebar' : 'Collapse sidebar',
@@ -1042,7 +1076,7 @@ Hub.boot = function () {
   $('#tb-pin').addEventListener('click', () => togglePin());
   $('#nav').addEventListener('click', e => {
     const b = e.target.closest('[data-group]');
-    if (b) toggleGroup(b.dataset.group);
+    if (b) toggleGroup(b.dataset.group, e.altKey || e.shiftKey);
   });
   buildNav();
   Hub.hooks.navCounts.forEach(f => {
