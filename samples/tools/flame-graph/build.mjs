@@ -144,7 +144,7 @@ const stacks = [
   [
     [
       ...route('login', 'src/routes/auth.js:40'),
-      F('checkPassword', 'src/auth/password.js:11'),
+      F('verifyLogin', 'src/auth/hashing.js:11'),
       F('compareSync', 'bcryptjs/dist/bcrypt.js:220'),
       F('_hash', 'bcryptjs/dist/bcrypt.js:1093'),
       F('_crypt', 'bcryptjs/dist/bcrypt.js:1003'),
