@@ -57,6 +57,7 @@ const __clampDim = (n, d) => Math.max(16, Math.min(${MAX_CANVAS_PX}, Math.round(
 let __live = null;
 let __liveCtx = null;
 // Live results may hand back an OffscreenCanvas or a Blob to save, copy or keep; DevHub only ever sees a Blob.
+// copy may also be a plain string, which DevHub copies as text.
 const __toBlob = async (v, type) => {
   if (typeof Blob !== 'undefined' && v instanceof Blob) return v;
   if (__isCanvas(v)) {
@@ -106,7 +107,8 @@ self.onmessage = async function(ev) {
           const blob = await __toBlob(r.download.blob || r.download.canvas, r.download.type);
           if (blob) done.download = { name: String(r.download.name || ''), blob };
         }
-        if (r.copy) {
+        if (typeof r.copy === 'string') done.copyText = r.copy.slice(0, 1000000);
+        else if (r.copy) {
           const blob = await __toBlob(r.copy.blob || r.copy.canvas || r.copy, 'image/png');
           if (blob) done.copy = blob;
         }
@@ -274,6 +276,7 @@ export function createLiveSession(w, isCurrent, stopWorker, frameTimeoutMs = LIV
       if (typeof data.cursor === 'string') out.cursor = data.cursor;
       if (data.download && isBlob(data.download.blob)) out.download = data.download;
       if (isBlob(data.copy)) out.copy = data.copy;
+      if (typeof data.copyText === 'string') out.copyText = data.copyText;
       if (data.keep === null || isBlob(data.keep)) out.keep = data.keep;
       settle('resolve', out);
     }
