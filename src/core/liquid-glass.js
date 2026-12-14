@@ -392,8 +392,12 @@ function scan(st) {
 function assign(st) {
   st.assignQueued = false;
   const active = new Map();
+  // Under an open dialog the page sits behind the scrim: its surfaces keep their frost rule and only
+  // the dialog's own glass refracts. Saves a displacement pass per frame while typing in a ticket.
+  const dialog = typeof document !== 'undefined' ? document.querySelector('.overlay') : null;
   for (const [el, part] of st.cands) {
     if (active.size >= MAX_ELEMENTS) break;
+    if (dialog && !OVERLAY_GLASS_PARTS.has(part) && !dialog.contains(el)) continue;
     // Without IntersectionObserver every candidate counts as on screen.
     if (!st.io || st.onScreen.has(el)) active.set(el, part);
   }
@@ -428,7 +432,12 @@ function mutationAffectsGlass(st, records) {
       for (const node of list) {
         if (!node || node.nodeType !== 1) continue;
         if (node.id === 'dh-lg-defs' || node.closest?.('#dh-lg-defs')) continue;
-        if (st.cands.has(node) || node.matches?.(st.combinedSel) || node.querySelector?.(st.combinedSel)) {
+        if (
+          st.cands.has(node) ||
+          node.matches?.('.overlay') ||
+          node.matches?.(st.combinedSel) ||
+          node.querySelector?.(st.combinedSel)
+        ) {
           return true;
         }
         for (const tracked of st.els.keys()) {

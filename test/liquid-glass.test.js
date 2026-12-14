@@ -285,6 +285,19 @@ describe('liquid glass runtime', () => {
       expect(roSeen.has(modal)).toBe(true);
       expect(roSeen.has(cards[46])).toBe(true);
       expect(roSeen.has(cards[47])).toBe(false);
+      // An open dialog: the page behind it keeps frost, the dialog's glass still refracts.
+      const ov = document.createElement('div');
+      ov.className = 'overlay';
+      document.body.appendChild(ov);
+      startLiquidGlass({ refract: 'all', refraction: 40 }, parts, { env });
+      io.show([modal, ...cards]);
+      await frame();
+      expect([...roSeen]).toEqual([modal]);
+      ov.remove();
+      startLiquidGlass({ refract: 'all', refraction: 40 }, parts, { env });
+      io.show([modal, ...cards]);
+      await frame();
+      expect(roSeen.size).toBe(48);
       // Scrolled away: the lens is released and the surface keeps its frost rule.
       io.show(cards.slice(0, 40), false);
       await frame();

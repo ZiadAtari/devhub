@@ -72,9 +72,11 @@ export const BUDGETS = {
   // Per-scenario overrides of the `all` time budgets.
   scenarios: {
     // 2.2.3: Liquid Glass refracts its sidebar again. Without a GPU (CI, headless) the big sidebar
-    // lens is redrawn in software on every frame, which doubles tool-switch wall time (worst ~365 ms
-    // locally, ~580 ms expected on CI) while main-thread work barely moves. Low graphics is unaffected.
-    'glass-full': { switchMsMax: 800 },
+    // lens is redrawn in software on every frame. Locally that doubles tool-switch wall time (worst
+    // ~365 ms) and adds ~15% main-thread work per key, but GitHub's runner swings 2x between runs of
+    // the same commit with it (switch worst 569 / 807 ms, typing 44 / 92 ms/key; main at 2.2.2 was
+    // already 51 of 60). Low graphics, which slow machines use, keeps the normal budgets.
+    'glass-full': { switchMsMax: 1100, typingTaskPerKeyMax: 140 },
   },
   full: {
     infiniteAnimationsMax: 40,
