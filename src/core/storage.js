@@ -258,6 +258,7 @@ export function parseDataFile(text) {
 }
 
 const DATA_KEY = 'data';
+const PERSIST_DELAY_MS = 250;
 export const data = {
   doc: { savedAt: 0, items: {} },
   subs: new Map(),
@@ -299,9 +300,23 @@ export const data = {
   set(key, value) {
     this.doc.items[key] = value;
     this.doc.savedAt = Date.now();
-    store.set(DATA_KEY, this.doc);
+    // Typing in a ticket or note calls this on every keystroke. Writing the whole document to
+    // localStorage each time (JSON of every ticket, note and custom tool) stalls slow machines,
+    // so coalesce the write and flush it when the page is hidden or closed.
+    this.persistSoon();
     dataFile.queueWrite();
     this.emit([key], false);
+  },
+  _persistTimer: 0,
+  persistSoon() {
+    if (this._persistTimer) return;
+    this._persistTimer = setTimeout(() => this.flush(), PERSIST_DELAY_MS);
+  },
+  /** Write any pending change to localStorage now. */
+  flush() {
+    if (this._persistTimer) clearTimeout(this._persistTimer);
+    this._persistTimer = 0;
+    store.set(DATA_KEY, this.doc);
   },
   isEmpty() {
     return !Object.keys(this.doc.items).length;
@@ -313,12 +328,12 @@ export const data = {
       savedAt: incoming.savedAt || Date.now(),
       items: merge ? Object.assign({}, this.doc.items, incoming.items) : Object.assign({}, incoming.items),
     };
-    store.set(DATA_KEY, this.doc);
+    this.flush();
     this.emit([...new Set(old.concat(Object.keys(this.doc.items)))], true);
   },
   touch() {
     this.doc.savedAt = Date.now();
-    store.set(DATA_KEY, this.doc);
+    this.flush();
     dataFile.queueWrite();
   },
   // fn({ external }) runs after `key` changes. external = true when the change came from the file, an import or another tab.
@@ -576,9 +591,23 @@ export const dataFile = {
 // Keep tabs in sync when DevHub is open twice in the same browser.
 window.addEventListener('storage', e => {
   if (e.key !== store.ns + DATA_KEY) return;
+  // Another tab wrote, and its document wins as before. Drop our pending write so it can't
+  // overwrite theirs a moment later with a document that never saw their change.
+  if (data._persistTimer) clearTimeout(data._persistTimer);
+  data._persistTimer = 0;
   const keys = Object.keys(data.doc.items);
   data.load();
   data.emit([...new Set(keys.concat(Object.keys(data.doc.items)))], true);
+});
+
+// Never lose a coalesced write: flush when the tab is hidden, frozen or closed.
+const flushData = () => {
+  if (data._persistTimer) data.flush();
+};
+window.addEventListener('pagehide', flushData);
+window.addEventListener('beforeunload', flushData);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushData();
 });
 
 // Ask the browser not to evict our storage under disk pressure (best effort; ignored where unsupported).

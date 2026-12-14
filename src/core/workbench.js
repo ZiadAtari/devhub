@@ -280,29 +280,46 @@ export const workbench = {
     const app = appearance.get();
     const shellObj = SHELLS.find(s => s.id === app.shell) || SHELLS[0];
 
-    bar.innerHTML = `<div class="wb-tabs">
-        <button type="button" class="wb-tab wb-home${primaryId === 'home' ? ' on' : ''}" data-wb-go="home" role="tab" aria-selected="${primaryId === 'home'}" title="Home">
-          ${icon('home', 14)}<span>Home</span>
-        </button>
-        ${tabs
-          .map(id => {
-            const t = Hub.byId[id];
-            if (!t) return '';
-            const on = id === primaryId;
-            return `<div class="wb-tab${on ? ' on' : ''}" data-wb-go="${esc(id)}" role="tab" aria-selected="${on}" tabindex="0" title="${esc(t.name)}">
-              ${icon(t.icon, 13)}<span>${esc(t.name)}</span>
-              <button type="button" class="wb-tab-x" data-wb-close="${esc(id)}" aria-label="Close ${esc(t.name)}" title="Close tab">${icon('x', 11)}</button>
-            </div>`;
-          })
-          .join('')}
-        <button type="button" class="wb-add" id="wb-new-tab" title="Open tool (Ctrl+K)" aria-label="Open tool">${icon('plus', 14)}</button>
-      </div>
-      <div class="wb-tools">
-        ${tabs.length >= 2 ? `<button type="button" class="btn ghost sm wb-close-all" id="wb-close-all" title="Close all tabs (${tabs.length})">Close all</button>` : ''}
-        <button type="button" class="btn ghost sm icon${splitOn ? ' on' : ''}" id="wb-split-btn" title="${splitOn ? 'Close split pane (Alt+S)' : 'Open split pane (Alt+S)'}" aria-pressed="${splitOn}">${icon('columns', 14)}</button>
-        <button type="button" class="btn ghost sm wb-shell-btn" id="wb-shell-btn" title="Switch between Workbench &amp; Side Dock">${icon('layout', 13)}<span>${esc(shellObj.name)}</span></button>
-        <button type="button" class="btn ghost sm icon" id="wb-studio-btn" title="Customize Appearance">${icon('palette', 14)}</button>
-      </div>`;
+    // Rebuild only when the tab set or toolbar changed; switching tabs just moves the highlight.
+    const sig = JSON.stringify([
+      tabs,
+      tabs.map(id => [Hub.byId[id]?.name || '', Hub.byId[id]?.icon || '']),
+      splitOn,
+      shellObj.name,
+      icon('home', 14),
+    ]);
+    if (bar.dataset.sig === sig && bar.firstElementChild) {
+      bar.querySelectorAll('[data-wb-go]').forEach(el => {
+        const on = el.dataset.wbGo === primaryId;
+        el.classList.toggle('on', on);
+        el.setAttribute('aria-selected', String(on));
+      });
+    } else {
+      bar.dataset.sig = sig;
+      bar.innerHTML = `<div class="wb-tabs">
+          <button type="button" class="wb-tab wb-home${primaryId === 'home' ? ' on' : ''}" data-wb-go="home" role="tab" aria-selected="${primaryId === 'home'}" title="Home">
+            ${icon('home', 14)}<span>Home</span>
+          </button>
+          ${tabs
+            .map(id => {
+              const t = Hub.byId[id];
+              if (!t) return '';
+              const on = id === primaryId;
+              return `<div class="wb-tab${on ? ' on' : ''}" data-wb-go="${esc(id)}" role="tab" aria-selected="${on}" tabindex="0" title="${esc(t.name)}">
+                ${icon(t.icon, 13)}<span>${esc(t.name)}</span>
+                <button type="button" class="wb-tab-x" data-wb-close="${esc(id)}" aria-label="Close ${esc(t.name)}" title="Close tab">${icon('x', 11)}</button>
+              </div>`;
+            })
+            .join('')}
+          <button type="button" class="wb-add" id="wb-new-tab" title="Open tool (Ctrl+K)" aria-label="Open tool">${icon('plus', 14)}</button>
+        </div>
+        <div class="wb-tools">
+          ${tabs.length >= 2 ? `<button type="button" class="btn ghost sm wb-close-all" id="wb-close-all" title="Close all tabs (${tabs.length})">Close all</button>` : ''}
+          <button type="button" class="btn ghost sm icon${splitOn ? ' on' : ''}" id="wb-split-btn" title="${splitOn ? 'Close split pane (Alt+S)' : 'Open split pane (Alt+S)'}" aria-pressed="${splitOn}">${icon('columns', 14)}</button>
+          <button type="button" class="btn ghost sm wb-shell-btn" id="wb-shell-btn" title="Switch between Workbench &amp; Side Dock">${icon('layout', 13)}<span>${esc(shellObj.name)}</span></button>
+          <button type="button" class="btn ghost sm icon" id="wb-studio-btn" title="Customize Appearance">${icon('palette', 14)}</button>
+        </div>`;
+    }
 
     bar.onclick = e => {
       const cls = e.target.closest('[data-wb-close]');

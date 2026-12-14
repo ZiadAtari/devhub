@@ -931,8 +931,9 @@
   .overlay {
     position: fixed;
     inset: 0;
+    /* No backdrop blur: re-blurring the whole page under a dialog on every frame and keystroke
+       made dialogs stutter on slower machines. Packs can still add it (effects.backdrop / glass). */
     background: rgba(6, 8, 12, 0.62);
-    backdrop-filter: blur(4px);
     display: flex;
     align-items: flex-start;
     justify-content: center;
@@ -942,7 +943,7 @@
     animation: fin 0.12s;
   }
   [data-theme='light'] .overlay {
-    background: rgba(18, 22, 30, 0.34);
+    background: rgba(18, 22, 30, 0.4);
   }
   @keyframes fin {
     from {
