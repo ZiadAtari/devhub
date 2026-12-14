@@ -168,7 +168,10 @@ export function pickGlassMode(env) {
 
 /* ---------- Runtime (DOM) ---------- */
 
-const MAX_ELEMENTS = 16;
+// Lenses at once. Only on-screen surfaces count, so a pack can refract a whole grid of cards and
+// still pay for just the ones in view. Off-screen and over-budget surfaces keep the frost rule.
+const MAX_ELEMENTS = 48;
+const MAX_CANDIDATES = 400;
 const MAX_MAP_PIXELS = 1800 * 1100;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 export const OVERLAY_GLASS_PARTS = new Set(['modal', 'menu', 'toast']);
@@ -365,15 +368,41 @@ function measure(st, el, box, forcePaint = false) {
 function scan(st) {
   st.scanQueued = false;
   if (!st.parts.length || (typeof document !== 'undefined' && document.hidden)) return;
-  const found = new Map();
+  // Candidates in priority order (overlays first, then the pack's target order). Only the ones on
+  // screen get a lens (see assign), so a long grid of cards doesn't spend the budget off screen.
+  const cands = new Map();
   for (const { part, sel } of st.parts) {
     for (const el of document.querySelectorAll(sel)) {
-      if (found.size >= MAX_ELEMENTS) break;
-      if (!found.has(el)) found.set(el, part);
+      if (cands.size >= MAX_CANDIDATES) break;
+      if (!cands.has(el)) cands.set(el, part);
     }
   }
-  for (const el of Array.from(st.els.keys())) if (!found.has(el) || !el.isConnected) release(st, el);
-  for (const [el, part] of found) {
+  for (const el of Array.from(st.cands.keys())) {
+    if (!cands.has(el) || !el.isConnected) {
+      st.io?.unobserve(el);
+      st.onScreen.delete(el);
+    }
+  }
+  for (const el of cands.keys()) if (!st.cands.has(el)) st.io?.observe(el);
+  st.cands = cands;
+  assign(st);
+}
+
+/** Give lenses to the first MAX_ELEMENTS candidates that are on (or near) the screen. */
+function assign(st) {
+  st.assignQueued = false;
+  const active = new Map();
+  // Under an open dialog the page sits behind the scrim: its surfaces keep their frost rule and only
+  // the dialog's own glass refracts. Saves a displacement pass per frame while typing in a ticket.
+  const dialog = typeof document !== 'undefined' ? document.querySelector('.overlay') : null;
+  for (const [el, part] of st.cands) {
+    if (active.size >= MAX_ELEMENTS) break;
+    if (dialog && !OVERLAY_GLASS_PARTS.has(part) && !dialog.contains(el)) continue;
+    // Without IntersectionObserver every candidate counts as on screen.
+    if (!st.io || st.onScreen.has(el)) active.set(el, part);
+  }
+  for (const el of Array.from(st.els.keys())) if (!active.has(el) || !el.isConnected) release(st, el);
+  for (const [el, part] of active) {
     const existing = st.els.get(el);
     if (existing) {
       existing.part = part;
@@ -382,6 +411,12 @@ function scan(st) {
     st.els.set(el, { key: '', part });
     st.ro?.observe(el, { box: 'border-box' });
   }
+}
+
+function queueAssign(st) {
+  if (st.assignQueued || st.scanQueued) return;
+  st.assignQueued = true;
+  requestAnimationFrame(() => st === state && st.assignQueued && assign(st));
 }
 
 function queueScan(st) {
@@ -397,7 +432,12 @@ function mutationAffectsGlass(st, records) {
       for (const node of list) {
         if (!node || node.nodeType !== 1) continue;
         if (node.id === 'dh-lg-defs' || node.closest?.('#dh-lg-defs')) continue;
-        if (st.els.has(node) || node.matches?.(st.combinedSel) || node.querySelector?.(st.combinedSel)) {
+        if (
+          st.cands.has(node) ||
+          node.matches?.('.overlay') ||
+          node.matches?.(st.combinedSel) ||
+          node.querySelector?.(st.combinedSel)
+        ) {
           return true;
         }
         for (const tracked of st.els.keys()) {
@@ -416,6 +456,21 @@ function attachRefractObservers(st) {
       if (st !== state || (typeof document !== 'undefined' && document.hidden)) return;
       for (const e of entries) measure(st, e.target, e.borderBoxSize?.[0]);
     });
+  }
+  if (!st.io && typeof IntersectionObserver !== 'undefined') {
+    // A margin so cards scrolling in already have their lens when they appear.
+    st.io = new IntersectionObserver(
+      entries => {
+        if (st !== state) return;
+        for (const e of entries) {
+          if (e.isIntersecting) st.onScreen.add(e.target);
+          else st.onScreen.delete(e.target);
+        }
+        queueAssign(st);
+      },
+      { rootMargin: '200px' },
+    );
+    for (const el of st.cands.keys()) st.io.observe(el);
   }
   if (!st.mo) {
     st.mo = new MutationObserver(records => {
@@ -441,6 +496,7 @@ export function stopLiquidGlass() {
     st.gen++;
     st.mo?.disconnect();
     st.ro?.disconnect();
+    st.io?.disconnect();
     st.mq?.removeEventListener?.('change', st.onMq);
     if (st.onVis) document.removeEventListener('visibilitychange', st.onVis);
     for (const el of Array.from(st.els.keys())) release(st, el);
@@ -473,6 +529,8 @@ export function startLiquidGlass(cfg, parts, opts = {}) {
     mode,
     sig: glassSig(cfg, refractParts, mode, opts.safeMode),
     els: new Map(),
+    cands: new Map(),
+    onScreen: new Set(),
     lenses: new Map(),
     seq: 0,
     gen: 1,
@@ -516,6 +574,10 @@ export function updateLiquidGlass(cfg, parts, opts = {}) {
       st.mo = null;
       st.ro?.disconnect();
       st.ro = null;
+      st.io?.disconnect();
+      st.io = null;
+      st.cands = new Map();
+      st.onScreen.clear();
       for (const el of Array.from(st.els.keys())) release(st, el);
       return mode;
     }

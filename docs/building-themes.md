@@ -203,7 +203,10 @@ Each zone accepts a single paint value or an array of **up to 4 layers** `{ colo
 5. **`backdrop`:** `{ targets, blur (0..40), saturate (0.5..2) }` — CSS backdrop filter.
 6. **`glass` (Liquid Glass Refraction, `src/core/liquid-glass.js`):**
    - Settings: `targets` (defaults `['modal', 'menu']`), `refraction` (`0..120`, default `48`), `aberration` (`0..24`, default `6`), `bevel` (`2..64`, default `18`), `frost` (`0..12`, default `0.5`), `saturate` (`0.5..3`, default `1.8`), `brightness` (`0.5..1.5`, default `1.02`), `specular` (`0..1`, default `0.5`), `fallbackBlur` (`0..40`, default `20`), `opaque` (fill under `prefers-reduced-transparency: reduce`), `scrim` (overlay color when `'modal'` targeted), `refract` (`'overlays'` [default `modal`/`menu`/`toast`] | `'all'` | part list), `parts` (per-part overrides).
-   - **Runtime Modes:** Generates Snell's-law SVG displacement lenses (`#dh-lg-defs`, capped at 16 active elements & cached by geometry) on Chromium (`refract`), degrades gracefully to `backdrop-filter: blur(...)` (`frost`) elsewhere, and solidifies under `prefers-reduced-transparency` (`opaque`) or Safe Mode (`off`).
+   - **Which targets refract (`refract`):** every target gets frosted glass, but only the ones named by `refract` get a real lens. The default, `'overlays'`, bends only `modal`, `menu` and `toast`, so a pack that lists `sidebar` or `card` in `targets` without `refract` shows them as plain frost (this changed in 2.0). Use `'all'` to bend every target, or a list to pick some, for example `"refract": ["sidebar", "slot", "card", "smart-input", "modal", "menu", "toast"]`. Every entry must also be in `targets`. Leave small or opaque parts (chips, a solid primary button) out: a lens there costs a filter pass and shows nothing.
+   - **Budget:** lenses go only to surfaces on screen (or within 200 px of it), up to 48 at once, overlays first and then in `targets` order. Surfaces off screen or over the budget keep the frost rule until they scroll into view. Elements of the same size share one lens, so a grid of equal cards costs one displacement map.
+   - **Runtime Modes:** Generates Snell's-law SVG displacement lenses (`#dh-lg-defs`, cached by geometry) on Chromium (`refract`), degrades gracefully to `backdrop-filter: blur(...)` (`frost`) elsewhere, and solidifies under `prefers-reduced-transparency` or **Low graphics** (`opaque` colour) and turns off in Safe Mode (`off`).
+   - **Text on glass:** `toast` defaults to inverted colours (`--text` on `--bg`). If a pack gives toasts a light glass background, also set `"toast": { "color": "{ink}" }` (or similar) or the text disappears. Error toasts (`.toast.error`) keep their red background and white text whatever the pack sets.
 7. **`pointer` (Pointer light, `src/core/pointer-light.js`):** `{ targets }` (parts, default `['card', 'slot', 'smart-input', 'panel', 'button']`). Tells pack CSS where the pointer is so it can draw spotlights, crosshairs or edges that catch the light:
    - `--mx` / `--my` on `#app`: pointer position in viewport px (read them in `#app::before` / `#app::after`; in `customCss` write `:scope#app::after`).
    - `--lx` / `--ly` on the target surface under the pointer (px inside it) and a `data-lit` attribute on that surface (read them in its `::before` / `::after`, or style `.tool-card[data-lit]`).
@@ -250,7 +253,13 @@ Each zone accepts a single paint value or an array of **up to 4 layers** `{ colo
   },
   "materials": { "tabs": "pill", "borders": "hairline", "radius": { "sm": 6, "md": 10, "lg": 14 } },
   "effects": {
-    "glass": { "targets": ["modal", "menu"], "refraction": 42, "aberration": 5, "frost": 0.6 }
+    "glass": {
+      "targets": ["sidebar", "card", "modal", "menu"],
+      "refract": "all",
+      "refraction": 42,
+      "aberration": 5,
+      "frost": 0.6
+    }
   },
   "schemes": {
     "dark": {

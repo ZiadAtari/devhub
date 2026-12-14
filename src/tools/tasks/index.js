@@ -118,7 +118,6 @@ function listBadges(t) {
 
 function newTicket(fields) {
   const t = DB.create(Object.assign({ top: true }, fields || {}));
-  ui.refresh();
   openTicket(t.id, true);
 }
 

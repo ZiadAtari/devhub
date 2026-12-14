@@ -283,6 +283,14 @@ describe('Tool parts: inheritance and tones', () => {
     expect(paint).not.toContain('border-radius');
   });
 
+  it('keeps error toasts red when a pack paints toasts', () => {
+    const out = css({ toast: { background: '#ffffff', color: '#111111', radius: 999 } });
+    const paint = out.match(/\.toast:not\(\.error\)\{([^}]*)\}/)[1];
+    expect(paint).toContain('#ffffff');
+    expect(paint).toContain('#111111');
+    expect(out).toMatch(/\.toast\{border-radius:999px\}/);
+  });
+
   it('accepts the new parts and the stat on state in validation', () => {
     const p = pack({
       badge: { radius: 0 },

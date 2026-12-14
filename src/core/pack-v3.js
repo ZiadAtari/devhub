@@ -428,7 +428,7 @@ export const COMPONENT_PARTS = {
   kbd: { sel: '.kbd' },
   modal: { sel: '.modal' },
   menu: { sel: '.menu' },
-  toast: { sel: '.toast' },
+  toast: { sel: '.toast', tones: ['error'] }, // error toasts keep their red
   // Shared tool parts. Each one follows a broader part (`inherit.from`) until the pack styles it itself,
   // so packs written before these parts existed still reach every tool.
   badge: { sel: '.badge', tones: TONES, inherit: { from: 'chip', props: SHAPE_PROPS } },

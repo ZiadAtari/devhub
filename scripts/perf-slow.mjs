@@ -47,11 +47,17 @@ const SWITCH_TOOLS = ['json', 'diff', 'logs', 'regex', 'tasks', 'home'];
 /* Budgets. Counts: exact limits. Times (ms, at 6x): about 2.5x what a CI runner measures. */
 export const BUDGETS = {
   all: {
-    typingWritesPerKeyMax: 0.2, // saves are batched (2.0.2), not one per keystroke
+    // Saves are batched (2.0.2): at most one localStorage write per 250 ms window, not one per
+    // keystroke. Counted per window, not per key: when keys arrive slower than the window (Liquid
+    // Glass on a GPU-less CI runner types at ~225 ms/key) one write per key is still batching.
+    typingWritesPerWindowMax: 1,
     overlayBackdropMax: 0, // 2.0.2: blurred dialog scrims made typing 5x slower
     bootMsMax: 2500,
     switchMsMax: 450,
     ticketOpenMsMax: 1400,
+    // Click to the dialog's first painted frame (Event Timing). 2.2.3 builds the side panel and
+    // the checklist/activity sections a frame later: 128 -> 64 ms locally.
+    ticketPaintMsMax: 500,
     // Main-thread work per key. Wall time per key isn't used: headless Chromium has no GPU, so
     // with liquid glass it measures software compositing, not DevHub (158 ms on CI vs 28 ms of work).
     typingTaskPerKeyMax: 60,
@@ -62,6 +68,15 @@ export const BUDGETS = {
     runningAnimationsMax: 0,
     backdropElsMax: 0,
     switchAnimatedMax: 0,
+  },
+  // Per-scenario overrides of the `all` time budgets.
+  scenarios: {
+    // 2.2.3: Liquid Glass refracts its sidebar again. Without a GPU (CI, headless) the big sidebar
+    // lens is redrawn in software on every frame. Locally that doubles tool-switch wall time (worst
+    // ~365 ms) and adds ~15% main-thread work per key, but GitHub's runner swings 2x between runs of
+    // the same commit with it (switch worst 569 / 807 ms, typing 44 / 92 ms/key; main at 2.2.2 was
+    // already 51 of 60). Low graphics, which slow machines use, keeps the normal budgets.
+    'glass-full': { switchMsMax: 1100, typingTaskPerKeyMax: 140 },
   },
   full: {
     infiniteAnimationsMax: 40,
@@ -117,6 +132,13 @@ async function setupScenario(browser, sc, url) {
       st.set++;
       return s.call(this, k, v);
     };
+    // Click-to-next-paint for each interaction (Event Timing, like INP).
+    st.events = [];
+    try {
+      new PerformanceObserver(l => {
+        for (const e of l.getEntries()) st.events.push({ name: e.name, start: e.startTime, duration: e.duration });
+      }).observe({ type: 'event', durationThreshold: 16, buffered: true });
+    } catch {}
   });
   const page = await ctx.newPage();
   await page.goto(url + '#/home');
@@ -202,10 +224,23 @@ async function runScenario(browser, sc, url) {
   await page.waitForTimeout(600);
   a = await metrics(cdp);
   let t0 = Date.now();
+  const clickAt = await page.evaluate(() => performance.now());
   await page.click('#tk-new');
   await page.waitForSelector('.overlay .tk-title');
   await settle(page);
   const ticketOpen = Date.now() - t0;
+  // Event Timing entries arrive after the frame they end on; give them a moment.
+  await page.waitForTimeout(150);
+  const ticketPaint = await page.evaluate(
+    at =>
+      Math.max(
+        0,
+        ...window.__slow.events
+          .filter(e => e.start >= at && /^(pointerdown|pointerup|mousedown|mouseup|click)$/.test(e.name))
+          .map(e => e.duration),
+      ),
+    clickAt,
+  );
   b = await metrics(cdp);
   const ticketOpenTask = taskMs(a, b);
   await page.waitForTimeout(400);
@@ -234,7 +269,13 @@ async function runScenario(browser, sc, url) {
   b = await metrics(cdp);
   await page.waitForTimeout(600); // let the batched save land, then count writes
   const typingWrites = await page.evaluate(() => window.__slow.set);
-  const typing = { msPerKey: typingWall / KEYS, taskPerKey: taskMs(a, b) / KEYS, writesPerKey: typingWrites / KEYS };
+  const writeWindows = Math.ceil((typingWall + 600) / 250); // PERSIST_DELAY_MS in src/core/storage.js
+  const typing = {
+    msPerKey: typingWall / KEYS,
+    taskPerKey: taskMs(a, b) / KEYS,
+    writesPerKey: typingWrites / KEYS,
+    writesPerWindow: Math.round((typingWrites / writeWindows) * 100) / 100,
+  };
   await page.keyboard.press('Escape');
   await page.waitForTimeout(500);
   await page.keyboard.press('Escape');
@@ -260,12 +301,15 @@ async function runScenario(browser, sc, url) {
     switchAvgMs: round1(switchAvg),
     switchAnimatedMax,
     switchWorst: { id: switchWorst.id, ms: round1(switchWorst.wall), style: round1(switchWorst.style) },
+    switches: switches.map(s => ({ id: s.id, wall: s.wall, task: round1(s.task) })),
     ticketOpenMs: ticketOpen,
+    ticketPaintMs: ticketPaint,
     ticketOpenTaskMs: round1(ticketOpenTask),
     typing: {
       msPerKey: round1(typing.msPerKey),
       taskPerKey: round1(typing.taskPerKey),
       writesPerKey: typing.writesPerKey,
+      writesPerWindow: typing.writesPerWindow,
     },
     paletteOpenMs: paletteOpen,
     paletteTaskMs: round1(taskMs(a, b)),
@@ -277,18 +321,19 @@ async function runScenario(browser, sc, url) {
 
 function check(r) {
   const f = [];
-  const all = BUDGETS.all;
+  const all = { ...BUDGETS.all, ...BUDGETS.scenarios[r.id] };
   const mode = BUDGETS[r.graphics] || {};
   const over = (label, v, max, unit = '') => v > max && f.push(`${r.id}: ${label} ${v}${unit} > ${max}${unit}`);
   if (r.graphicsAttr !== r.graphics)
     f.push(`${r.id}: <html data-graphics> is "${r.graphicsAttr}", expected "${r.graphics}"`);
   if (mode.switchAnimatedMax !== undefined)
     over('elements animated by a tool switch', r.switchAnimatedMax, mode.switchAnimatedMax);
-  over('typing writes/key', r.typing.writesPerKey, all.typingWritesPerKeyMax);
+  over('typing writes per 250 ms window', r.typing.writesPerWindow, all.typingWritesPerWindowMax);
   over('dialog scrim backdrop-filter', r.overlayBackdrop, all.overlayBackdropMax);
   over('boot', r.bootMs, all.bootMsMax, 'ms');
   over(`tool switch (${r.switchWorst.id})`, r.switchWorst.ms, all.switchMsMax, 'ms');
   over('new ticket open', r.ticketOpenMs, all.ticketOpenMsMax, 'ms');
+  over('new ticket click to first paint', r.ticketPaintMs, all.ticketPaintMsMax, 'ms');
   over('typing main-thread work', r.typing.taskPerKey, all.typingTaskPerKeyMax, 'ms/key');
   over('palette open', r.paletteOpenMs, all.paletteOpenMsMax, 'ms');
   for (const [where, c] of [
@@ -316,7 +361,7 @@ try {
     const r = await runScenario(browser, sc, url);
     results.push(r);
     console.log(
-      `${r.id.padEnd(11)} | boot ${r.bootMs}ms | switch avg ${r.switchAvgMs}ms anim ${r.switchAnimatedMax} worst ${r.switchWorst.ms}ms (${r.switchWorst.id}) | ticket ${r.ticketOpenMs}ms | typing ${r.typing.msPerKey}ms/key (${r.typing.taskPerKey} main) ${r.typing.writesPerKey} writes/key | palette ${r.paletteOpenMs}ms | anims home ${r.home.running}/${r.home.infinite}∞ dialog ${r.dialog.running}/${r.dialog.infinite}∞ | backdrop ${r.home.backdrop}/${r.dialog.backdrop}`,
+      `${r.id.padEnd(11)} | boot ${r.bootMs}ms | switch avg ${r.switchAvgMs}ms anim ${r.switchAnimatedMax} worst ${r.switchWorst.ms}ms (${r.switchWorst.id}) | ticket ${r.ticketOpenMs}ms (paint ${r.ticketPaintMs}ms) | typing ${r.typing.msPerKey}ms/key (${r.typing.taskPerKey} main) ${r.typing.writesPerKey} writes/key (${r.typing.writesPerWindow}/window) | palette ${r.paletteOpenMs}ms | anims home ${r.home.running}/${r.home.infinite}∞ dialog ${r.dialog.running}/${r.dialog.infinite}∞ | backdrop ${r.home.backdrop}/${r.dialog.backdrop}`,
     );
   }
 } finally {

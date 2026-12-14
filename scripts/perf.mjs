@@ -83,8 +83,12 @@ const BUDGETS_1X = {
   studioScriptPerInputMaxMs: 5 * TIME_SCALE,
   studioTaskPerInputMaxMs: 28 * TIME_SCALE,
   studioP50MaxMs: 25 * TIME_SCALE,
-  studioGlassP50MaxMs: 65 * TIME_SCALE,
-  liquidGlassHomeElsMax: 3,
+  // 2.2.3: the Liquid Glass pack refracts its sidebar and cards again (effects.glass.refract).
+  // Headless Chromium has no GPU, so the big sidebar lens alone takes frames from ~35 to ~95 ms
+  // here; main-thread work per input (gated above) barely moves. Local unscaled runs only.
+  studioGlassP50MaxMs: 130 * TIME_SCALE,
+  // Lenses go only to on-screen surfaces, at most MAX_ELEMENTS (48) in src/core/liquid-glass.js.
+  liquidGlassHomeElsMax: 48,
 };
 
 const launchOpts = {

@@ -71,7 +71,8 @@ const TOOLS = [
 ];
 
 // execCommand() flushes style and layout for the whole page before it runs, so this document-wide
-// setting is applied once instead of every time an editor opens (tickets create two at a time).
+// setting is applied once, and only when an editor first gets focus: by then focus() has already laid
+// the page out, so the flush is free. Running it while a dialog is being built cost ~50 ms at 6x CPU.
 let paragraphSeparatorSet = false;
 function setParagraphSeparator() {
   if (paragraphSeparatorSet) return;
@@ -883,7 +884,7 @@ export function createEditor(host, opts) {
     cmds[b.dataset.cmd]();
     changed();
   });
-  setParagraphSeparator();
+  if (!paragraphSeparatorSet) ed.addEventListener('focus', setParagraphSeparator, { once: true });
 
   load(o.value);
   return {
