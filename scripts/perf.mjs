@@ -355,7 +355,11 @@ if (CHECK_BUDGETS) {
           `${r.pack}: studio.taskPerInput=${r.studio.taskPerInput}ms > ${BUDGETS_1X.studioTaskPerInputMaxMs}ms`,
         );
       const maxP50 = r.pack === 'liquid-glass' ? BUDGETS_1X.studioGlassP50MaxMs : BUDGETS_1X.studioP50MaxMs;
-      if (r.studio.p50 > maxP50) failures.push(`${r.pack}: studio.p50=${r.studio.p50}ms > ${maxP50}ms`);
+      // Frame-time p50 snaps to whole frames (16.7, 33.3, 50 ms), so on a shared CI runner one
+      // late frame flips it (32.5 -> 50.7 ms on the same commit). With --time-scale the gate is
+      // the main-thread work per input above; p50 is still reported.
+      if (TIME_SCALE === 1 && r.studio.p50 > maxP50)
+        failures.push(`${r.pack}: studio.p50=${r.studio.p50}ms > ${maxP50}ms`);
     }
     if (r.pack === 'liquid-glass' && r.boot.glassEls > BUDGETS_1X.liquidGlassHomeElsMax) {
       failures.push(`${r.pack}: boot.glassEls=${r.boot.glassEls} > ${BUDGETS_1X.liquidGlassHomeElsMax}`);
