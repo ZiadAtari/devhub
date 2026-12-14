@@ -10,6 +10,7 @@ const { $, esc, icon, store } = DevHub;
 let last = '';
 
 const LEVELS = ['FATAL', 'ERROR', 'WARN', 'INFO', 'DEBUG', 'TRACE'];
+const LV_TONE = { FATAL: 'err', ERROR: 'err', WARN: 'warn', INFO: 'acc' };
 const LV_ALIAS = {
   CRITICAL: 'FATAL',
   CRIT: 'FATAL',
@@ -242,17 +243,17 @@ DevHub.register({
           if (e.lv === 'ERROR' || e.lv === 'FATAL') bins[b].err++;
         });
         const mx = Math.max(...bins.map(b => b.all));
-        hist = `<div class="lg-hist">${bins.map((b, i) => `<div title="${esc(new Date(t0 + (span * i) / B).toLocaleTimeString())}: ${b.all} lines, ${b.err} errors"><i style="height:${(b.all / mx) * 100}%"></i><b style="height:${(b.err / mx) * 100}%"></b></div>`).join('')}</div><div class="lg-hist-ax"><span>${esc(new Date(t0).toLocaleString())}</span><span>${fmtSpan(span)} · ${(entries.length / Math.max(1, span / 60000)).toFixed(1)} lines/min</span><span>${esc(new Date(t1).toLocaleString())}</span></div>`;
+        hist = `<div class="panel lg-tl"><div class="lg-hist">${bins.map((b, i) => `<div title="${esc(new Date(t0 + (span * i) / B).toLocaleTimeString())}: ${b.all} lines, ${b.err} errors"><i style="height:${(b.all / mx) * 100}%"></i><b style="height:${(b.err / mx) * 100}%"></b></div>`).join('')}</div><div class="lg-hist-ax"><span>${esc(new Date(t0).toLocaleString())}</span><span>${fmtSpan(span)} · ${(entries.length / Math.max(1, span / 60000)).toFixed(1)} lines/min</span><span>${esc(new Date(t1).toLocaleString())}</span></div></div>`;
       }
       out.innerHTML = `<div class="lg-sum">
           ${LEVELS.filter(l => counts[l])
             .map(
               l =>
-                `<button class="lg-lv lv-${l}${st.lv.has(l) ? ' on' : ''}" data-lv="${l}"><b>${counts[l]}</b>${l}</button>`,
+                `<button class="stat lg-lv lv-${l} ${LV_TONE[l] || ''}${st.lv.has(l) ? ' on' : ''}" data-lv="${l}"><b>${counts[l]}</b>${l}</button>`,
             )
             .join(
               '',
-            )}${none ? `<button class="lg-lv${st.lv.has('—') ? ' on' : ''}" data-lv="—"><b>${none}</b>no level</button>` : ''}
+            )}${none ? `<button class="stat lg-lv${st.lv.has('—') ? ' on' : ''}" data-lv="—"><b>${none}</b>no level</button>` : ''}
           <span class="faint" style="margin-left:auto;font-size:12.5px">${entries.length} entries${entries.some(e => e.extra.length) ? ` · ${entries.filter(e => e.extra.length).length} with stack traces` : ''}</span></div>
         ${hist}
         ${
@@ -267,7 +268,7 @@ DevHub.register({
                             .split(/N|<|"…"/)[0]
                             .trim()
                             .slice(0, 60),
-                    )}"><span class="lg-badge lv-${g.lv}">${g.lv}</span><b class="mono">${g.n}×</b><span class="mono s">${esc(g.s)}</span><span class="faint">${g.first.t ? esc(new Date(g.first.t).toLocaleTimeString()) + (g.n > 1 && g.lastE.t ? '–' + esc(new Date(g.lastE.t).toLocaleTimeString()) : '') : 'line ' + g.first.n}</span></div>`,
+                    )}"><span class="badge lg-badge lv-${g.lv} ${LV_TONE[g.lv] || ''}">${g.lv}</span><b class="mono">${g.n}×</b><span class="mono s">${esc(g.s)}</span><span class="faint">${g.first.t ? esc(new Date(g.first.t).toLocaleTimeString()) + (g.n > 1 && g.lastE.t ? '–' + esc(new Date(g.lastE.t).toLocaleTimeString()) : '') : 'line ' + g.first.n}</span></div>`,
                 )
                 .join('')}</div></div>`
             : ''
@@ -275,7 +276,7 @@ DevHub.register({
         ${http.length ? httpPanel(http) : ''}
         <div class="row lg-filter"><div class="dh-search" style="--search-w:210px;--search-w-open:310px">${icon('search', 14)}<input class="input sm" id="lg-q" placeholder="Filter lines…" value="${esc(st.q)}"></div><label class="check" style="font-size:13px"><input type="checkbox" id="lg-re" ${st.re ? 'checked' : ''}> Regex</label>
           ${st.lv.size || st.q ? `<button class="btn sm ghost" id="lg-reset">Reset filters</button>` : ''}<div class="spacer"></div><span class="faint" style="font-size:12.5px">${shown.length} shown${shown.length > 1500 ? ' (first 1500)' : ''}</span><button class="btn sm" id="lg-copy">${icon('copy', 13)} Copy shown</button></div>
-        <div class="lg-lines">${shown
+        <div class="code-out lg-lines">${shown
           .slice(0, 1500)
           .map(
             e =>
@@ -330,7 +331,7 @@ DevHub.register({
             `<span class="chip ${c[0] === '5' ? 'err' : c[0] === '4' ? 'warn' : c[0] === '2' ? 'ok' : ''}">${c}: ${n}</span>`,
         )
         .join('')}</div></div>
-        ${worst.length ? `<div class="lg-groups">${worst.map(([k, n]) => `<div class="lg-g" data-q="${esc(k.split(' ').slice(2).join(' '))}"><span class="lg-badge lv-${k[0] === '5' ? 'ERROR' : 'WARN'}" data-code="${k.slice(0, 3)}">${k.slice(0, 3)}</span><b class="mono">${n}×</b><span class="mono s">${esc(k.slice(4))}</span></div>`).join('')}</div>` : '<span class="muted">No failed requests.</span>'}</div>`;
+        ${worst.length ? `<div class="lg-groups">${worst.map(([k, n]) => `<div class="lg-g" data-q="${esc(k.split(' ').slice(2).join(' '))}"><span class="badge lg-badge ${k[0] === '5' ? 'err' : 'warn'}" data-code="${k.slice(0, 3)}">${k.slice(0, 3)}</span><b class="mono">${n}×</b><span class="mono s">${esc(k.slice(4))}</span></div>`).join('')}</div>` : '<span class="muted">No failed requests.</span>'}</div>`;
     }
     const hl = (s, q, rx) => {
       if (!q) return esc(s);

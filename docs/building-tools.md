@@ -319,7 +319,17 @@ DevHub.register({
   - Use `ctx.actions` (`#tb-actions` in primary, `#wb-split-actions` in split) for header action buttons.
 - **UI Primitives & Helpers exposed on `DevHub`:** `toast`, `copy`, `download`, `pickFile`, `modal`, `icon`, `$`, `$$`, `esc`, `debounce`, `isMac`, `utf8enc`, `toHex`, `fromHex`, `bytesToB64`, `b64ToBytes`, `b64url`, `bytesToText`, `randInt`, `hlJSON`, `relTime`, `pad2`, `todayStr`, `fmtDate`, `isTyping`.
 
-### 2.4 Shared Tree-Shakeable Libraries (`src/lib/`)
+### 2.4 Styling tools so Style Packs reach them
+
+Tool CSS sits in `@layer tool`, below `@layer pack`, so a pack restyles anything that carries a shared class. Anything a tool draws with its own class and fixed values is invisible to packs. Rules:
+
+- **Use the shared classes** instead of look-alikes: `.btn` (`.primary`, `.ghost`, `.danger`, `.sm`, `.icon`), `.input`, `.seg` with `button.on`, `.chip`, `.panel`, `.code-out` / `pre.code`, `.tbl`, `.kbd`, `.mini`, and the tool parts below. Add your own class next to the shared one for layout only (`class="btn tk-work"`).
+- **Tool parts** (pack parts in brackets): `.badge` (`badge`) for small labels such as levels, tags and HTTP methods; `.alert` (`alert`, also `.msg` and `.banner`) for a finding or message row with an icon; `.stat` (`stat`, also `.mini`) for a count tile, `button.stat.on` for a filter toggle. Give them a tone class: `err`, `warn`, `ok`, `info` or `acc`. A pack's background and text colour skip toned elements, so the meaning colour stays while radius, border and font follow the pack.
+- **Never hardcode radii or colours.** Use `var(--radius-sm|--radius|--radius-lg|--radius-pill)` and the colour tokens (`--panel`, `--panel2`, `--border`, `--accent`, `--err`, `--err-weak`, ...). Packs set these; `--radius-pill` turns square in square packs.
+- **Show selected/active states with `outline`**, not border or box-shadow: a pack's border and shadow win over tool CSS and would hide the state.
+- **Prefix every tool class** (`.lg-…`, `.tk-…`): tool CSS is global, and bare element selectors (`mark { }`) leak into every tool.
+
+### 2.5 Shared Tree-Shakeable Libraries (`src/lib/`)
 
 Import only what your tool needs so unused libraries tree-shake cleanly out of lean custom builds:
 

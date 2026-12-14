@@ -123,7 +123,7 @@ DevHub.register({
                     .join(', ')}</td><td>${d.count}</td><td class="faint" style="font-size:12px">why?</td></tr>`,
               )
               .join('')}</tbody></table></div>`
-          : `<div class="fd fd-ok">${icon('check', 15)}<div><b>Every package is installed in one version only.</b></div></div>`;
+          : `<div class="fd fd-ok alert ok">${icon('check', 15)}<div><b>Every package is installed in one version only.</b></div></div>`;
       } else if (tab === 'tree') {
         const roots = g.roots.slice().sort((x, y) => x.dev - y.dev || x.name.localeCompare(y.name));
         box.innerHTML = `<div class="panel lk-tree">${roots.map(r => treeRow(r, 0, [])).join('') || '<div class="muted">No top-level packages.</div>'}</div>`;
@@ -138,7 +138,7 @@ DevHub.register({
       const n = d.key && g.nodes.get(d.key);
       const kids = n ? n.deps.length : 0,
         cyc = n && anc.includes(n.key);
-      return `<div class="lk-node" style="padding-left:${depth * 18}px" data-key="${esc(d.key || '')}" data-depth="${depth}" data-anc="${esc(anc.join('\u0001'))}">${kids && !cyc ? `<button class="lk-tog">+</button>` : '<span class="lk-tog none"></span>'}<span class="mono">${esc(d.name)}</span><span class="faint mono">${n ? '@' + esc(n.version) : ' (not installed)'}</span><span class="faint" style="font-size:11.5px">${esc(d.range || '')}</span>${d.dev ? '<span class="nd-tag">dev</span>' : ''}${n && n.optional ? '<span class="nd-tag">optional</span>' : ''}${cyc ? '<span class="nd-tag warn">cycle</span>' : ''}${kids && !cyc ? `<span class="faint" style="font-size:11.5px">${kids} dep${kids === 1 ? '' : 's'}</span>` : ''}</div>`;
+      return `<div class="lk-node" style="padding-left:${depth * 18}px" data-key="${esc(d.key || '')}" data-depth="${depth}" data-anc="${esc(anc.join('\u0001'))}">${kids && !cyc ? `<button class="lk-tog">+</button>` : '<span class="lk-tog none"></span>'}<span class="mono">${esc(d.name)}</span><span class="faint mono">${n ? '@' + esc(n.version) : ' (not installed)'}</span><span class="faint" style="font-size:11.5px">${esc(d.range || '')}</span>${d.dev ? '<span class="badge nd-tag">dev</span>' : ''}${n && n.optional ? '<span class="badge nd-tag">optional</span>' : ''}${cyc ? '<span class="badge nd-tag warn">cycle</span>' : ''}${kids && !cyc ? `<span class="faint" style="font-size:11.5px">${kids} dep${kids === 1 ? '' : 's'}</span>` : ''}</div>`;
     }
     function why() {
       const w = $('#lk-why', out);
@@ -158,7 +158,7 @@ DevHub.register({
           const ch = a.chain(n.key),
             ps = a.parents.get(n.key) || [],
             direct = g.roots.filter(r => r.key === n.key);
-          return `<div class="lk-why"><div class="lk-why-h">${label(n)}${n.dev ? '<span class="nd-tag">dev</span>' : ''}${n.optional ? '<span class="nd-tag">optional</span>' : ''}${n.script ? '<span class="nd-tag warn">install script</span>' : ''}${n.license ? `<span class="nd-tag">${esc(n.license)}</span>` : ''}</div>
+          return `<div class="lk-why"><div class="lk-why-h">${label(n)}${n.dev ? '<span class="badge nd-tag">dev</span>' : ''}${n.optional ? '<span class="badge nd-tag">optional</span>' : ''}${n.script ? '<span class="badge nd-tag warn">install script</span>' : ''}${n.license ? `<span class="badge nd-tag">${esc(n.license)}</span>` : ''}</div>
           ${direct.length ? `<div class="lk-direct">${icon('check', 13)} In your package.json${direct.map(r => ` as <code>${esc(r.range)}</code>${r.dev ? ' (dev)' : ''}${r.importer && r.importer !== '.' ? ` in ${esc(r.importer)}` : ''}`).join(',')}</div>` : ''}
           ${
             ch && ch.length > 1

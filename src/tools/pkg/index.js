@@ -491,14 +491,14 @@ export function doctor(text) {
 
 const KIND_TAG = {
   range: '',
-  tag: '<span class="nd-tag warn">tag</span>',
-  git: '<span class="nd-tag">git</span>',
-  url: '<span class="nd-tag">url</span>',
-  file: '<span class="nd-tag">local</span>',
-  workspace: '<span class="nd-tag acc">workspace</span>',
-  alias: '<span class="nd-tag">alias</span>',
-  catalog: '<span class="nd-tag acc">catalog</span>',
-  invalid: '<span class="nd-tag err">invalid</span>',
+  tag: '<span class="badge nd-tag warn">tag</span>',
+  git: '<span class="badge nd-tag">git</span>',
+  url: '<span class="badge nd-tag">url</span>',
+  file: '<span class="badge nd-tag">local</span>',
+  workspace: '<span class="badge nd-tag acc">workspace</span>',
+  alias: '<span class="badge nd-tag">alias</span>',
+  catalog: '<span class="badge nd-tag acc">catalog</span>',
+  invalid: '<span class="badge nd-tag err">invalid</span>',
 };
 const FIELD_SHORT = {
   dependencies: 'prod',

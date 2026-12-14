@@ -123,7 +123,7 @@
     height: 20px;
     padding: 0;
     border: 1px solid var(--border2);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: none;
     cursor: pointer;
     flex: none;

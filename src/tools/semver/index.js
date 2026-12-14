@@ -99,9 +99,9 @@ DevHub.register({
           list
             .map(v => {
               if (!semver.parse(v, true))
-                return `<div class="sv-row"><span class="nd-tag err">invalid</span><code>${esc(v)}</code></div>`;
+                return `<div class="sv-row"><span class="badge nd-tag err">invalid</span><code>${esc(v)}</code></div>`;
               const c = semver.check(v, sets, pre);
-              return `<div class="sv-row${v === best ? ' best' : ''}">${c.ok ? `<span class="nd-tag ok">match</span>` : `<span class="nd-tag">no</span>`}<code>${esc(v)}</code>${c.why === 'prerelease' ? `<span class="faint" style="font-size:12px">in range, but a prerelease of another version (tick "Include prereleases")</span>` : ''}${v === best ? '<span class="faint" style="font-size:12px">highest match</span>' : ''}</div>`;
+              return `<div class="sv-row${v === best ? ' best' : ''}">${c.ok ? `<span class="badge nd-tag ok">match</span>` : `<span class="badge nd-tag">no</span>`}<code>${esc(v)}</code>${c.why === 'prerelease' ? `<span class="faint" style="font-size:12px">in range, but a prerelease of another version (tick "Include prereleases")</span>` : ''}${v === best ? '<span class="faint" style="font-size:12px">highest match</span>' : ''}</div>`;
             })
             .join('');
       }

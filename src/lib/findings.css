@@ -1,42 +1,6 @@
 /* Shared by the Node tools: findings list, two-pane layout, small helpers */
 .fd {
-  display: grid;
-  grid-template-columns: 18px 1fr;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: 9px;
-  font-size: 13px;
-  line-height: 1.5;
-  border: 1px solid var(--border);
   margin-bottom: 6px;
-  background: var(--panel);
-}
-.fd > .ic {
-  margin-top: 2px;
-}
-.fd-err {
-  border-color: transparent;
-  background: var(--err-weak);
-}
-.fd-err > .ic {
-  color: var(--err);
-}
-.fd-warn {
-  border-color: transparent;
-  background: var(--warn-weak);
-}
-.fd-warn > .ic {
-  color: var(--warn);
-}
-.fd-info > .ic {
-  color: var(--muted);
-}
-.fd-ok {
-  border-color: transparent;
-  background: var(--ok-weak);
-}
-.fd-ok > .ic {
-  color: var(--ok);
 }
 .fd b {
   font-weight: 600;
@@ -52,7 +16,7 @@
   background: var(--panel2);
   border: 1px solid var(--border);
   padding: 0 5px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   word-break: break-word;
 }
 .fd-w {
@@ -91,7 +55,7 @@
   align-items: center;
   padding: 28px;
   border: 1px dashed var(--border2);
-  border-radius: 12px;
+  border-radius: calc(var(--radius-lg) * 1.5);
   color: var(--muted);
 }
 .nd-empty b {
@@ -107,35 +71,7 @@
   background: var(--hover);
 }
 .nd-tag {
-  display: inline-block;
-  font: 600 10.5px var(--mono);
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--panel2);
-  color: var(--muted);
-  border: 1px solid var(--border);
-  vertical-align: 1px;
   margin-left: 4px;
-}
-.nd-tag.err {
-  color: var(--err);
-  background: var(--err-weak);
-  border-color: transparent;
-}
-.nd-tag.warn {
-  color: var(--warn);
-  background: var(--warn-weak);
-  border-color: transparent;
-}
-.nd-tag.ok {
-  color: var(--ok);
-  background: var(--ok-weak);
-  border-color: transparent;
-}
-.nd-tag.acc {
-  color: var(--accent);
-  background: var(--accent-weak);
-  border-color: transparent;
 }
 .nd-scroll {
   max-height: 440px;

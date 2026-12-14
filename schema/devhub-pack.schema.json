@@ -110,6 +110,7 @@
           "--radius",
           "--radius-sm",
           "--radius-lg",
+          "--radius-pill",
           "--border-w",
           "--sidebar-w",
           "--control-h",
@@ -261,6 +262,7 @@
                   "--radius",
                   "--radius-sm",
                   "--radius-lg",
+                  "--radius-pill",
                   "--border-w",
                   "--sidebar-w",
                   "--control-h",
@@ -361,6 +363,7 @@
                   "--radius",
                   "--radius-sm",
                   "--radius-lg",
+                  "--radius-pill",
                   "--border-w",
                   "--sidebar-w",
                   "--control-h",
@@ -546,6 +549,7 @@
                   "--radius",
                   "--radius-sm",
                   "--radius-lg",
+                  "--radius-pill",
                   "--border-w",
                   "--sidebar-w",
                   "--control-h",
@@ -646,6 +650,7 @@
                   "--radius",
                   "--radius-sm",
                   "--radius-lg",
+                  "--radius-pill",
                   "--border-w",
                   "--sidebar-w",
                   "--control-h",
@@ -1293,9 +1298,9 @@
     },
     "components": {
       "type": "object",
-      "description": "Keys are \"part\", \"part:state\", or \"tool:<id>[:state]\". Parts: app, sidebar, brand, brand.logo, brand.name, nav.group, nav.item, tabbar, tab, topbar, canvas, panel, card, slot, slot.head, slot.title, slot.notch, stage.title, clock, smart-input, button, button.primary, button.ghost, button.danger, input, code, chip, segment, kbd, modal, menu, toast. States: hover, active, focus, on, disabled.",
+      "description": "Keys are \"part\", \"part:state\", or \"tool:<id>[:state]\". Parts: app, sidebar, brand, brand.logo, brand.name, nav.group, nav.item, tabbar, tab, topbar, canvas, panel, card, slot, slot.head, slot.title, slot.notch, stage.title, clock, smart-input, button, button.primary, button.ghost, button.danger, input, code, chip, segment, kbd, modal, menu, toast, badge, alert, stat, editor, ticket, segment.group, table.head. States: hover, active, focus, on, disabled.",
       "propertyNames": {
-        "pattern": "^(app|sidebar|brand|brand\\.logo|brand\\.name|nav\\.group|nav\\.item|tabbar|tab|topbar|canvas|panel|card|slot|slot\\.head|slot\\.title|slot\\.notch|stage\\.title|clock|smart-input|button|button\\.primary|button\\.ghost|button\\.danger|input|code|chip|segment|kbd|modal|menu|toast|tool:[a-z][a-z0-9-]{0,31})(:(hover|active|focus|on|disabled))?$"
+        "pattern": "^(app|sidebar|brand|brand\\.logo|brand\\.name|nav\\.group|nav\\.item|tabbar|tab|topbar|canvas|panel|card|slot|slot\\.head|slot\\.title|slot\\.notch|stage\\.title|clock|smart-input|button|button\\.primary|button\\.ghost|button\\.danger|input|code|chip|segment|kbd|modal|menu|toast|badge|alert|stat|editor|ticket|segment\\.group|table\\.head|tool:[a-z][a-z0-9-]{0,31})(:(hover|active|focus|on|disabled))?$"
       },
       "additionalProperties": {
         "type": "object",
@@ -5184,7 +5189,14 @@
                         "kbd",
                         "modal",
                         "menu",
-                        "toast"
+                        "toast",
+                        "badge",
+                        "alert",
+                        "stat",
+                        "editor",
+                        "ticket",
+                        "segment.group",
+                        "table.head"
                       ]
                     },
                     {
@@ -5230,7 +5242,14 @@
                           "kbd",
                           "modal",
                           "menu",
-                          "toast"
+                          "toast",
+                          "badge",
+                          "alert",
+                          "stat",
+                          "editor",
+                          "ticket",
+                          "segment.group",
+                          "table.head"
                         ]
                       },
                       {
@@ -5298,7 +5317,14 @@
                         "kbd",
                         "modal",
                         "menu",
-                        "toast"
+                        "toast",
+                        "badge",
+                        "alert",
+                        "stat",
+                        "editor",
+                        "ticket",
+                        "segment.group",
+                        "table.head"
                       ]
                     },
                     {
@@ -5344,7 +5370,14 @@
                           "kbd",
                           "modal",
                           "menu",
-                          "toast"
+                          "toast",
+                          "badge",
+                          "alert",
+                          "stat",
+                          "editor",
+                          "ticket",
+                          "segment.group",
+                          "table.head"
                         ]
                       },
                       {
@@ -5526,7 +5559,14 @@
                         "kbd",
                         "modal",
                         "menu",
-                        "toast"
+                        "toast",
+                        "badge",
+                        "alert",
+                        "stat",
+                        "editor",
+                        "ticket",
+                        "segment.group",
+                        "table.head"
                       ]
                     },
                     {
@@ -5572,7 +5612,14 @@
                           "kbd",
                           "modal",
                           "menu",
-                          "toast"
+                          "toast",
+                          "badge",
+                          "alert",
+                          "stat",
+                          "editor",
+                          "ticket",
+                          "segment.group",
+                          "table.head"
                         ]
                       },
                       {
@@ -5627,7 +5674,14 @@
                         "kbd",
                         "modal",
                         "menu",
-                        "toast"
+                        "toast",
+                        "badge",
+                        "alert",
+                        "stat",
+                        "editor",
+                        "ticket",
+                        "segment.group",
+                        "table.head"
                       ]
                     },
                     {
@@ -5673,7 +5727,14 @@
                           "kbd",
                           "modal",
                           "menu",
-                          "toast"
+                          "toast",
+                          "badge",
+                          "alert",
+                          "stat",
+                          "editor",
+                          "ticket",
+                          "segment.group",
+                          "table.head"
                         ]
                       },
                       {
@@ -5784,7 +5845,14 @@
                           "kbd",
                           "modal",
                           "menu",
-                          "toast"
+                          "toast",
+                          "badge",
+                          "alert",
+                          "stat",
+                          "editor",
+                          "ticket",
+                          "segment.group",
+                          "table.head"
                         ]
                       },
                       {
@@ -5801,7 +5869,7 @@
               "type": "object",
               "description": "Per-part overrides of refraction, aberration, bevel, frost and specular.",
               "propertyNames": {
-                "pattern": "^(app|sidebar|brand|brand\\.logo|brand\\.name|nav\\.group|nav\\.item|tabbar|tab|topbar|canvas|panel|card|slot|slot\\.head|slot\\.title|slot\\.notch|stage\\.title|clock|smart-input|button|button\\.primary|button\\.ghost|button\\.danger|input|code|chip|segment|kbd|modal|menu|toast|tool:[a-z][a-z0-9-]{0,31})$"
+                "pattern": "^(app|sidebar|brand|brand\\.logo|brand\\.name|nav\\.group|nav\\.item|tabbar|tab|topbar|canvas|panel|card|slot|slot\\.head|slot\\.title|slot\\.notch|stage\\.title|clock|smart-input|button|button\\.primary|button\\.ghost|button\\.danger|input|code|chip|segment|kbd|modal|menu|toast|badge|alert|stat|editor|ticket|segment\\.group|table\\.head|tool:[a-z][a-z0-9-]{0,31})$"
               },
               "additionalProperties": {
                 "type": "object",
@@ -5928,7 +5996,14 @@
                           "kbd",
                           "modal",
                           "menu",
-                          "toast"
+                          "toast",
+                          "badge",
+                          "alert",
+                          "stat",
+                          "editor",
+                          "ticket",
+                          "segment.group",
+                          "table.head"
                         ]
                       },
                       {
@@ -5979,7 +6054,7 @@
               "type": "object",
               "description": "Map of part to animation",
               "propertyNames": {
-                "pattern": "^(app|sidebar|brand|brand\\.logo|brand\\.name|nav\\.group|nav\\.item|tabbar|tab|topbar|canvas|panel|card|slot|slot\\.head|slot\\.title|slot\\.notch|stage\\.title|clock|smart-input|button|button\\.primary|button\\.ghost|button\\.danger|input|code|chip|segment|kbd|modal|menu|toast|tool:[a-z][a-z0-9-]{0,31})$"
+                "pattern": "^(app|sidebar|brand|brand\\.logo|brand\\.name|nav\\.group|nav\\.item|tabbar|tab|topbar|canvas|panel|card|slot|slot\\.head|slot\\.title|slot\\.notch|stage\\.title|clock|smart-input|button|button\\.primary|button\\.ghost|button\\.danger|input|code|chip|segment|kbd|modal|menu|toast|badge|alert|stat|editor|ticket|segment\\.group|table\\.head|tool:[a-z][a-z0-9-]{0,31})$"
               },
               "additionalProperties": {
                 "oneOf": [

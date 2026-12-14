@@ -91,22 +91,31 @@
   border-color: var(--accent);
 }
 .card {
+  position: relative;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--pc, var(--p3));
   border-radius: var(--radius);
-  padding: 9px 11px 10px;
+  padding: 9px 11px 10px 13px;
   cursor: pointer;
+  overflow: hidden;
   transition:
     border-color 0.12s,
     box-shadow 0.12s,
     transform 0.12s;
   user-select: none;
 }
+/* priority stripe: drawn inside the card so a pack's card border can't hide it */
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--pc, var(--p3));
+  pointer-events: none;
+}
 .card:hover {
   border-color: var(--border2);
-  border-left-color: var(--pc);
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.16);
+  box-shadow: var(--card-hover-shadow, 0 3px 12px color-mix(in srgb, #000 16%, transparent));
 }
 .card.dragging {
   opacity: 0.35;
@@ -161,13 +170,10 @@
   align-items: center;
 }
 .tag {
+  font-family: var(--sans);
   font-size: 11px;
-  font-weight: 600;
+  letter-spacing: 0;
   padding: 1px 7px;
-  border-radius: 5px;
-  background: var(--panel2);
-  border: 1px solid var(--border);
-  color: var(--muted);
 }
 .meta-i,
 .due {
@@ -187,7 +193,7 @@
 }
 .ph {
   height: 44px;
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   border: 2px dashed var(--accent);
   opacity: 0.55;
 }
@@ -196,7 +202,7 @@
   text-align: center;
   color: var(--muted);
   border: 1px dashed var(--border2);
-  border-radius: 12px;
+  border-radius: calc(var(--radius-lg) * 1.5);
   margin-bottom: 16px;
 }
 table.list {
@@ -205,7 +211,7 @@ table.list {
   border-spacing: 0;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: calc(var(--radius-lg) * 1.5);
   overflow: hidden;
 }
 .list th {
@@ -276,7 +282,7 @@ table.list {
   text-decoration: none;
   font-size: 12.5px;
   padding: 3px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   margin-left: -6px;
 }
 .tk-crumb:hover {
@@ -288,27 +294,9 @@ table.list {
   margin: 0 2px;
 }
 .tk-work {
-  display: inline-flex;
-  align-items: center;
   gap: 7px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 15px;
-  border: 1px solid var(--border2);
-  background: none;
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 550;
-  cursor: pointer;
-  margin-right: 4px;
-}
-.tk-work:hover {
-  color: var(--text);
-  border-color: var(--muted);
 }
 .tk-work.on {
-  border-color: transparent;
-  background: var(--ok-weak);
   color: var(--ok);
 }
 .tk-work-stop {
@@ -339,7 +327,7 @@ table.list {
   overflow: hidden;
   padding: 4px 8px;
   margin: 0 -8px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
 }
 .tk-title:hover {
   background: var(--hover);
@@ -387,7 +375,7 @@ table.list {
   outline: none;
   padding: 6px 8px;
   margin: 2px -8px 0;
-  border-radius: 7px;
+  border-radius: var(--radius);
   color: var(--text);
   font: inherit;
   font-size: 13px;
@@ -420,7 +408,7 @@ table.list {
   background: none;
   outline: none;
   padding: 5px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   font: inherit;
 }
 .cl-item .cl-text:focus {
@@ -438,7 +426,7 @@ table.list {
 }
 .cl-progress {
   height: 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--panel2);
   overflow: hidden;
   flex: 0 0 72px;
@@ -455,7 +443,7 @@ table.list {
 .note {
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   margin-bottom: 8px;
   background: var(--panel);
 }
@@ -493,7 +481,7 @@ table.list {
   display: flex;
   align-items: center;
   gap: 8px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 2px 4px;
   margin: 0 -4px;
   white-space: nowrap;
@@ -559,7 +547,7 @@ table.list {
   height: 30px;
   border: 1px solid transparent;
   background: none;
-  border-radius: 7px;
+  border-radius: var(--radius);
   padding: 0 8px;
   color: var(--text);
   font: inherit;
@@ -619,7 +607,7 @@ select.ghost-in {
   gap: 6px;
   margin: 2px 0 10px;
   padding: 8px;
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   background: var(--bg2);
   border: 1px solid var(--border);
 }
@@ -659,7 +647,7 @@ select.ghost-in {
 .ln-prog {
   flex: 0 0 48px;
   height: 3px;
-  border-radius: 3px;
+  border-radius: min(var(--radius-sm), 3px);
   background: var(--panel2);
   overflow: hidden;
 }
@@ -690,7 +678,7 @@ select.ghost-in {
   flex: 1;
   min-width: 0;
   padding: 4px 6px;
-  border-radius: 7px;
+  border-radius: var(--radius);
   cursor: pointer;
   font-size: 13px;
 }
@@ -716,7 +704,7 @@ select.ghost-in {
   gap: 8px;
   padding: 5px 6px;
   margin: 0 -6px;
-  border-radius: 7px;
+  border-radius: var(--radius);
   font-size: 13px;
 }
 .res:hover {
@@ -775,7 +763,7 @@ a.res-name:hover {
   font: 11px/1.45 var(--mono);
   background: var(--bg2);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   white-space: pre;
   overflow: hidden;
   color: var(--muted);
@@ -816,8 +804,9 @@ a.res-name:hover {
 
 /* board */
 .card.is-working {
-  border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ok) 35%, transparent);
+  /* outlines, not borders: a pack's ticket border/shadow would hide these states */
+  outline: 2px solid color-mix(in srgb, var(--ok) 60%, transparent);
+  outline-offset: -1px;
 }
 .card-working {
   display: inline-flex;
@@ -841,13 +830,16 @@ a.res-name:hover {
   font-weight: 600;
 }
 .card.rel-src {
-  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
 }
 .card.rel {
-  box-shadow: 0 0 0 2px var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .card.rel-blk {
-  box-shadow: 0 0 0 2px var(--err);
+  outline: 2px solid var(--err);
+  outline-offset: 1px;
 }
 /* sidebar "working on" */
 #tk-focus {
@@ -858,7 +850,7 @@ a.res-name:hover {
   padding: 7px 6px 7px 10px;
   border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--border));
   background: var(--ok-weak);
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   cursor: pointer;
   font-size: 12.5px;
 }

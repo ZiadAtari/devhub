@@ -385,7 +385,17 @@ const cssUrl = uri => `url("${uri.replace(/"/g, '%22')}")`;
 
 /* ---------- Components ---------- */
 
-/** Part name -> selector(s) and the class that marks its "on"/selected state. */
+/* Tone classes (`.err`, `.warn`, ...) carry meaning, so a pack's background/colour for a part
+   leaves toned elements alone while radius, border, font etc. still apply. */
+const TONES = ['err', 'warn', 'ok', 'info', 'acc'];
+const BORDER_PROPS = ['border', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft'];
+const SHAPE_PROPS = ['radius', ...BORDER_PROPS, 'font', 'weight', 'case', 'tracking', 'italic', 'underline'];
+const TONE_PROPS = new Set(['background', 'color', 'textShadow']);
+
+/**
+ * Part name -> selector(s), the class that marks its "on"/selected state, optional per-state
+ * selector suffixes, tone classes, and the part it inherits from when a pack does not style it.
+ */
 export const COMPONENT_PARTS = {
   app: { sel: '#app' },
   sidebar: { sel: '#sidebar' },
@@ -413,12 +423,30 @@ export const COMPONENT_PARTS = {
   'button.danger': { sel: '.btn.danger' },
   input: { sel: '.input' },
   code: { sel: 'pre.code, .code-out' },
-  chip: { sel: '.chip' },
+  chip: { sel: '.chip', tones: TONES },
   segment: { sel: '.seg button', on: '.on' },
   kbd: { sel: '.kbd' },
   modal: { sel: '.modal' },
   menu: { sel: '.menu' },
   toast: { sel: '.toast' },
+  // Shared tool parts. Each one follows a broader part (`inherit.from`) until the pack styles it itself,
+  // so packs written before these parts existed still reach every tool.
+  badge: { sel: '.badge', tones: TONES, inherit: { from: 'chip', props: SHAPE_PROPS } },
+  alert: { sel: '.alert, .msg, .banner', tones: TONES, inherit: { from: 'panel', props: ['radius', ...BORDER_PROPS] } },
+  stat: {
+    sel: '.stat, .mini',
+    on: '.on',
+    tones: TONES,
+    inherit: { from: 'card', props: [...SHAPE_PROPS, 'background', 'shadow'] },
+  },
+  editor: {
+    sel: '.rx',
+    states: { focus: '.is-focused' },
+    inherit: { from: 'input', props: [...SHAPE_PROPS, 'background', 'shadow', 'color'] },
+  },
+  ticket: { sel: '.board .card', inherit: { from: 'card' } },
+  'segment.group': { sel: '.seg', inherit: { from: 'input', props: ['radius', ...BORDER_PROPS] } },
+  'table.head': { sel: '.tbl th, table.list th' },
 };
 export const COMPONENT_STATES = ['hover', 'active', 'focus', 'on', 'disabled'];
 const STATE_SUFFIX = { hover: ':hover', active: ':active', focus: ':focus-visible', disabled: ':disabled' };
@@ -963,15 +991,52 @@ export function validateKitAccents(raw, palette, warn, label = 'dynamic.kitAccen
 
 /* ---------- CSS builders ---------- */
 
-export function partSelector(part, state) {
+function stateSuffix(def, state) {
+  if (!state) return '';
+  if (state === 'on') return def.on || '';
+  return def.states?.[state] ?? STATE_SUFFIX[state] ?? '';
+}
+
+/** Selector for a part (and state). `untoned` skips elements that carry one of the part's tone classes. */
+export function partSelector(part, state, { untoned = false } = {}) {
   const def = resolveComponentPart(part);
   if (!def) return '';
-  const suffix = state === 'on' ? def.on || '' : state ? STATE_SUFFIX[state] || '' : '';
+  const notTone = untoned && def.tones ? def.tones.map(t => `:not(.${t})`).join('') : '';
+  const suffix = stateSuffix(def, state);
   return def.sel
     .split(',')
-    .map(s => `${s.trim()}${suffix}`)
+    .map(s => `${s.trim()}${notTone}${suffix}`)
     .join(', ');
 }
+
+/**
+ * Pack components plus the entries that inheriting parts (badge, alert, editor...) pick up from
+ * their parent part, for every state the pack styled on the parent and not on the child.
+ */
+export function expandInheritedComponents(components = {}) {
+  const out = [];
+  const keys = Object.keys(components);
+  for (const [child, def] of Object.entries(COMPONENT_PARTS)) {
+    if (!def.inherit) continue;
+    const { from, props } = def.inherit;
+    for (const key of keys) {
+      const { part, state } = parseComponentKey(key);
+      if (part !== from) continue;
+      if (state === 'on' && !def.on) continue;
+      const childKey = state ? `${child}:${state}` : child;
+      if (components[childKey]) continue;
+      const picked = {};
+      for (const [k, v] of Object.entries(components[key])) {
+        if (INHERIT_SKIP.has(k)) continue;
+        if (props && !props.includes(k)) continue;
+        picked[k] = v;
+      }
+      if (Object.keys(picked).length) out.push([childKey, picked]);
+    }
+  }
+  return [...out, ...Object.entries(components)];
+}
+const INHERIT_SKIP = new Set(['animation', 'effect', 'height', 'padding', 'size', 'opacity']);
 
 function compileProps(props, palette, assets, ctx) {
   const d = [];
@@ -1061,7 +1126,7 @@ function compileProps(props, palette, assets, ctx) {
 function partPseudoSelector(part, state, pseudo) {
   const def = resolveComponentPart(part);
   if (!def) return '';
-  const suffix = state === 'on' ? def.on || '' : state ? STATE_SUFFIX[state] || '' : '';
+  const suffix = stateSuffix(def, state);
   return def.sel
     .split(',')
     .map(s => `${s.trim()}${suffix}${pseudo}`)
@@ -1154,10 +1219,19 @@ export function buildDesignPackCss(c, opts = {}) {
   };
 
   // Components.
-  for (const [key, props] of Object.entries(c.components || {})) {
+  for (const [key, allProps] of expandInheritedComponents(c.components || {})) {
     const { part, state } = parseComponentKey(key);
     const sel = partSelector(part, state);
     if (!sel) continue;
+    // Toned parts (chip.err, badge.warn...) keep their meaning colours: paint goes to untoned ones only.
+    let props = allProps;
+    if (resolveComponentPart(part)?.tones) {
+      props = {};
+      const paint = {};
+      for (const [k, v] of Object.entries(allProps)) (TONE_PROPS.has(k) ? paint : props)[k] = v;
+      const paintDecl = Object.keys(paint).length ? compileProps(paint, palette, assets, ctx) : [];
+      if (paintDecl.length) rules.push(`${partSelector(part, state, { untoned: true })}{${paintDecl.join(';')}}`);
+    }
     const decl = compileProps(props, palette, assets, ctx);
     for (const a of ctx.animations.splice(0)) {
       used.add(a.name);

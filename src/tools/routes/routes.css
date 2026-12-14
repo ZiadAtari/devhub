@@ -4,7 +4,7 @@
   text-align: center;
   font: 650 11px var(--mono);
   padding: 3px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--panel2);
   color: var(--muted);
 }

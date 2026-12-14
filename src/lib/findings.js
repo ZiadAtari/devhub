@@ -27,13 +27,13 @@ export function summary(list, okText = 'No problems found') {
 }
 export function renderFindings(list, { empty = '' } = {}) {
   if (!list.length)
-    return empty ? `<div class="fd fd-ok">${icon('check', 15)}<div><b>${esc(empty)}</b></div></div>` : '';
+    return empty ? `<div class="fd fd-ok alert ok">${icon('check', 15)}<div><b>${esc(empty)}</b></div></div>` : '';
   return list
     .slice()
     .sort((a, b) => ORDER[a.sev] - ORDER[b.sev])
     .map(
       f =>
-        `<div class="fd fd-${f.sev}">${icon(ICON[f.sev] || 'info', 15)}<div><b>${md(f.title)}</b>${f.where ? ` <code class="fd-w">${esc(f.where)}</code>` : ''}${f.detail ? `<div class="fd-d">${md(f.detail)}</div>` : ''}</div></div>`,
+        `<div class="fd fd-${f.sev} alert ${f.sev}">${icon(ICON[f.sev] || 'info', 15)}<div><b>${md(f.title)}</b>${f.where ? ` <code class="fd-w">${esc(f.where)}</code>` : ''}${f.detail ? `<div class="fd-d">${md(f.detail)}</div>` : ''}</div></div>`,
     )
     .join('');
 }

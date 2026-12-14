@@ -19,7 +19,7 @@
 }
 .hash-row.match {
   background: var(--ok-weak);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   padding-left: 8px;
   padding-right: 8px;
 }

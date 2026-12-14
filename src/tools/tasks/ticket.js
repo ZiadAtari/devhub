@@ -101,7 +101,7 @@ export function openTicket(id, isNew, trail) {
       ${prev ? `<button class="btn ghost sm" id="tk-back" title="Back to ${esc(prev)}">← ${esc(prev)}</button><span class="tk-crumb-sep">/</span>` : ''}
       <span id="tk-parent"></span><span class="tid tk-id">${esc(t.id)}</span><span id="tk-arch-chip"></span>
       <div class="spacer"></div>
-      <button class="tk-work" id="tk-work"></button>
+      <button class="btn tk-work" id="tk-work"></button>
       <div class="menu-wrap"><button class="btn ghost sm icon" id="tk-copy-btn" title="Copy">${icon('copy', 15)}</button>
         <div class="menu" id="tk-copy-pop" hidden>
           <div class="menu-note">Copy with links, context and recent notes</div>

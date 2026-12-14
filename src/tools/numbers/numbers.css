@@ -7,7 +7,7 @@
 .nb-bit {
   width: 22px;
   height: 28px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--panel2);
   font: 600 12px var(--mono);

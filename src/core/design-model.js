@@ -370,6 +370,9 @@ export function lowerPackToDesign(pack, wantScheme = 'dark', opts = {}) {
     tokens['--radius-sm'] = `${materials.radius.sm}px`;
     tokens['--radius'] = `${materials.radius.md}px`;
     tokens['--radius-lg'] = `${materials.radius.lg}px`;
+    // Pills follow the pack: square packs get square pills, anything rounder keeps true pills.
+    if (tokens['--radius-pill'] === undefined)
+      tokens['--radius-pill'] = materials.radius.lg <= 4 ? `${materials.radius.lg}px` : '999px';
   }
   const borderKey = materials.borders || 'hairline';
   setDerived('--border-w', BORDER_WIDTH_MAP[borderKey] || '1px', borderKey === DEFAULT_MATERIALS.borders);

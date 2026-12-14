@@ -321,7 +321,7 @@ DevHub.register({
         ? ['second', 'minute', 'hour', 'day (month)', 'month', 'day (week)', 'year']
         : ['minute', 'hour', 'day (month)', 'month', 'day (week)'];
       $('#cr-f', el).innerHTML = c.src
-        .map((s, i) => `<div><code>${esc(s)}</code><span>${names[i]}</span></div>`)
+        .map((s, i) => `<div class="mini"><code>${esc(s)}</code><span>${names[i]}</span></div>`)
         .join('');
       $('#cr-desc', el).textContent = describe(c);
       let runs;

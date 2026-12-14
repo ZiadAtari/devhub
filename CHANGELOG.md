@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.2.0
+
+Every tool now follows the active Style Pack, not only the app chrome.
+
+- **Tools use the shared parts packs restyle.** The ticket's Start working button is a normal button; the ticket description and activity note boxes are editors that take the pack's input style (and its focus style while you type); the package.json, .env, npm scripts, tsconfig and lockfile findings are alerts; the Log analyzer's level counters, timeline, level labels and log view use stats, a panel, badges and the code style; Tasks board cards follow the pack's cards; regex flags are a normal segmented control; cron fields and world clock cards are tiles. Route methods, tags and the Node tools' small labels are badges.
+- **Every hardcoded corner radius in tools now uses the radius tokens**, so square packs like Press are square everywhere. New `--radius-pill` token for pill shapes: it turns square when a pack's corners are square (4px or less).
+- **New pack parts:** `badge`, `alert`, `stat` (with `:on`), `editor`, `ticket`, `segment.group` and `table.head`. Until a pack styles one, it follows a broader part (`chip`, `panel`, `card`, `input`), so existing packs (Press, Patchbay, Dune, Liquid Glass) reach the tools without changes. See docs/building-themes.md §5.1.
+- **Toned elements keep their meaning colours.** A pack's background and text colour for chips, badges, alerts and stats skip elements marked error, warning, ok, info or accent; their radius, border and font still follow the pack. Before this, a pack's chip background hid the red of "4 errors".
+- Selected and active states that tools draw (working ticket, linked tickets, world clock "you", log level filter) now use outlines, so a pack's border can't hide them.
+- Fixed: the Log analyzer's `mark` highlight style leaked into every tool.
+- docs/building-tools.md §2.4: how to style a tool so packs reach it.
+
 ## 2.1.0
 
 Style Packs can react to the pointer.
