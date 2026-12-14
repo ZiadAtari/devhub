@@ -2,6 +2,8 @@
 
 DevHub uses a unified CSS `@layer` cascade, an OKLCH/OKLab colour engine, declarative Style Pack schemas (`v1`, `v2`, `v3`), and an incremental CSSOM painter. Style Packs work completely offline (with bundled WOFF2 fonts and data-URI assets stored in IndexedDB) and can either be authored in JSON with full IDE autocomplete or crafted interactively in **Live Style Studio**.
 
+For complete, commented examples, see the sample packs in [`samples/`](../samples/README.md) (Neon Grid, Botanica, Prism): each has the pack JSON, the script that generates it and a table of which field makes which effect.
+
 ---
 
 ## 1. CSS `@layer` Cascade & Rendering Pipeline

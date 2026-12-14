@@ -26,6 +26,8 @@ export default [
     files: ['scripts/**', 'templates/**', 'test/**', 'vite.config.js', 'eslint.config.js'],
     languageOptions: { globals: { ...globals.node } },
   },
+  // Sample Style Pack generators run in Node.
+  { files: ['samples/packs/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
   // The smoke test passes functions to page.evaluate, which run in the page.
   { files: ['scripts/smoke-test.mjs'], languageOptions: { globals: { DevHub: 'readonly' } } },
 ];
