@@ -46,7 +46,8 @@ jobs:
       # They fail a PR. On a push to main they only warn, so they never hold back a release.
       - name: Perf budgets
         continue-on-error: ${{ github.event_name != 'pull_request' }}
-        run: node scripts/perf.mjs --check --json perf-results/perf.json
+        # GitHub's runners are about 1.5x slower than the machine the time budgets were set on.
+        run: node scripts/perf.mjs --check --time-scale 1.6 --json perf-results/perf.json
       - name: Slow-machine budgets
         continue-on-error: ${{ github.event_name != 'pull_request' }}
         run: node scripts/perf-slow.mjs --check --json perf-results/perf-slow.json

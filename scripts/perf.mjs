@@ -3,7 +3,7 @@
    Drives dist/DevHub.html in headless Chromium across the default theme and
    the showcase Style Packs (test/fixtures/packs/*.json).
    Usage:
-     node scripts/perf.mjs [--throttle 1|4] [--runs 3] [--json out.json] [--check] [--require-browser]
+     node scripts/perf.mjs [--throttle 1|4] [--runs 3] [--json out.json] [--check] [--time-scale 1.6] [--require-browser]
    ============================================================================= */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -29,6 +29,9 @@ const RUNS = Math.max(1, Number(argVal('--runs', '3')) || 3);
 const PACK_FILTER = argVal('--pack', '');
 const JSON_OUT = argVal('--json', '');
 const CHECK_BUDGETS = process.argv.includes('--check');
+// Time budgets were calibrated on a fast dev machine. Slower machines (CI runners) scale
+// them up with --time-scale or PERF_TIME_SCALE; count budgets never scale.
+const TIME_SCALE = Math.max(1, Number(argVal('--time-scale', process.env.PERF_TIME_SCALE || '1')) || 1);
 const REQUIRE_BROWSER = process.argv.includes('--require-browser') || CHECK_BUDGETS;
 
 let chromium;
@@ -73,14 +76,14 @@ const BUDGETS_1X = {
   bootIdbOpenMax: 2,
   bootFontPaintsMax: 2,
   bootV3PaintsMax: 3,
-  idleTaskMaxMs: 30,
+  idleTaskMaxMs: 30 * TIME_SCALE,
   studioDefsMax: 0,
   studioFontPaintsMax: 0,
   studioWritesPerInputMax: 0.25,
-  studioScriptPerInputMaxMs: 5,
-  studioTaskPerInputMaxMs: 28,
-  studioP50MaxMs: 25,
-  studioGlassP50MaxMs: 65,
+  studioScriptPerInputMaxMs: 5 * TIME_SCALE,
+  studioTaskPerInputMaxMs: 28 * TIME_SCALE,
+  studioP50MaxMs: 25 * TIME_SCALE,
+  studioGlassP50MaxMs: 65 * TIME_SCALE,
   liquidGlassHomeElsMax: 3,
 };
 
