@@ -52,16 +52,20 @@
     background: color-mix(in srgb, var(--rail-text, var(--text)) 8%, transparent);
   }
   #customize,
-  #theme {
+  #theme,
+  #keys-btn {
     gap: 6px;
     padding: 0 8px;
     color: var(--rail-muted, var(--muted));
   }
-  #theme {
+  #theme,
+  #keys-btn {
     padding: 0;
+    font: 600 12.5px var(--mono);
   }
   #customize:hover,
-  #theme:hover {
+  #theme:hover,
+  #keys-btn:hover {
     color: var(--rail-text, var(--text));
     background: color-mix(in srgb, var(--rail-text, var(--text)) 8%, transparent);
   }
@@ -128,8 +132,9 @@
   [data-sidebar='collapsed'] .jump span,
   [data-sidebar='collapsed'] .jump .kbd,
   [data-sidebar='collapsed'] .offline span,
-  [data-sidebar='collapsed'] #storage-status span span,
+  [data-sidebar='collapsed'] #storage-status .chip > span,
   [data-sidebar='collapsed'] #customize .cust-lbl,
+  [data-sidebar='collapsed'] #keys-btn,
   [data-sidebar='collapsed'] #version,
   [data-sidebar='collapsed'] #tk-focus .tkf-main,
   [data-sidebar='collapsed'] #tk-focus .btn {
@@ -453,15 +458,27 @@
   .cust-theme {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 9px;
+    gap: 4px;
+    padding: 0 7px 0 0;
     border-radius: var(--radius);
     border: 1px solid var(--border);
     background: var(--panel2);
-    cursor: pointer;
     transition:
       border-color 0.12s,
       background 0.12s;
+  }
+  .cust-theme-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    padding: 8px 4px 8px 9px;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    border-radius: var(--radius);
   }
   .cust-theme:hover {
     border-color: var(--border2);
@@ -573,20 +590,65 @@
     width: 24px;
     height: 24px;
   }
-  .cust-th-act {
-    opacity: 0;
-    transition: opacity 0.12s;
+  .cust-more {
+    position: relative;
   }
-  .cust-th-del {
-    opacity: 0.65;
-    transition: opacity 0.12s;
+  .cust-more > summary {
+    list-style: none;
   }
-  .cust-theme:hover .cust-th-act,
-  .cust-theme.on .cust-th-act,
-  .cust-theme:hover .cust-th-del,
-  .cust-theme.on .cust-th-del,
-  .cust-th-del:focus-visible {
-    opacity: 1;
+  .cust-more > summary::-webkit-details-marker {
+    display: none;
+  }
+  .cust-more-pop {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    min-width: 146px;
+    padding: 4px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border2);
+    background: var(--panel);
+    box-shadow: var(--shadow);
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .cust-more-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 550;
+    cursor: pointer;
+    text-align: left;
+  }
+  .cust-more-item:hover {
+    background: var(--hover);
+  }
+  .cust-more-item.danger {
+    color: var(--err);
+  }
+  .cust-more-item.danger:hover {
+    background: var(--err-weak);
+  }
+  .cust-restore-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    margin-bottom: 8px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    font-size: 12px;
   }
   .cust-pair-tag {
     font-size: 10px;
@@ -739,7 +801,7 @@
     font-size: 12px;
   }
   .cust-tool-list {
-    max-height: 255px;
+    max-height: min(380px, 46vh);
     overflow: auto;
     display: flex;
     flex-direction: column;

@@ -135,9 +135,9 @@ export const tasksStandupWidget = {
       <div class="hm-slot-body su-body">
         <div class="su-out md" id="su-out"></div>
         <div class="su-foot">
-          <label class="check"><input type="checkbox" id="su-notes"><span>Include notes</span></label>
+          <label class="check" title="Include today's notes in standup"><input type="checkbox" id="su-notes" aria-label="Include today's notes in standup"><span>Notes</span></label>
           <div class="spacer"></div>
-          <button type="button" class="btn sm primary" data-su="slack">${icon('copy', 13)} Slack</button>
+          <button type="button" class="btn sm" data-su="slack">${icon('copy', 13)} Slack</button>
           <button type="button" class="btn sm" data-su="jira">Jira</button>
           <button type="button" class="btn sm" data-su="md">MD</button>
         </div>
@@ -153,6 +153,7 @@ export const tasksStandupWidget = {
       const now = new Date(),
         since = previousWorkday(now, WEEKS[week].days);
       const label = since.toLocaleDateString(undefined, { weekday: 'long' });
+      const sinceShort = since.toLocaleDateString(undefined, { weekday: 'short' });
       const r = buildStandup(DB.all(), {
         now,
         since,
@@ -163,7 +164,7 @@ export const tasksStandupWidget = {
       su = r.markup;
       const todayNotes = notes.get(dayStr(now)).trim();
       if ($('#su-notes', box).checked && todayNotes) su += '\n\n*Notes*\n' + todayNotes;
-      $('#su-since', box).textContent = 'since ' + label;
+      $('#su-since', box).textContent = 'since ' + sinceShort;
       $('#su-out', box).innerHTML = renderMarkup(su, { refs: id => DB.ref(id) });
     }
 
@@ -221,21 +222,21 @@ export const tasksQueueWidget = {
           <div class="spacer"></div>
           <button type="button" class="btn sm ghost" data-go="tasks">Board</button>
         </div>
-        <div class="stats" data-go="tasks">
-          <div class="stat acc"><span class="k"><i class="sdot"></i>Doing</span><span class="n">${s.doing}</span></div>
-          <div class="stat warn"><span class="k"><i class="sdot"></i>Today</span><span class="n">${s.today}</span></div>
-          <div class="stat ${s.overdue ? 'err' : ''}"><span class="k"><i class="sdot"></i>Late</span><span class="n">${s.overdue}</span></div>
-          <div class="stat"><span class="k"><i class="sdot"></i>Open</span><span class="n">${s.open}</span></div>
-        </div>
+        <button type="button" class="stats" data-go="tasks" aria-label="Open Tasks board (${s.open} open)">
+          <span class="stat acc"><span class="k"><i class="sdot"></i>Doing</span><span class="n">${s.doing}</span></span>
+          <span class="stat warn"><span class="k"><i class="sdot"></i>Today</span><span class="n">${s.today}</span></span>
+          <span class="stat ${s.overdue ? 'err' : ''}"><span class="k"><i class="sdot"></i>Late</span><span class="n">${s.overdue}</span></span>
+          <span class="stat"><span class="k"><i class="sdot"></i>Open</span><span class="n">${s.open}</span></span>
+        </button>
         <div class="next">${
           next.length
             ? next
                 .map(
                   t =>
-                    `<div class="next-item pr-${t.priority}" data-t="${esc(t.id)}"><span class="pdot"></span><span class="tid">${esc(t.id)}</span><span class="t">${esc(t.title || 'Untitled')}</span>${t.due ? `<span class="due ${t.due < today ? 'over' : t.due === today ? 'today' : ''}">${icon('cal', 12)} ${esc(fmtDue(t.due))}</span>` : ''}<span class="chip">${esc(statusName(t.status))}</span></div>`,
+                    `<button type="button" class="next-item pr-${t.priority}" data-t="${esc(t.id)}"><span class="pdot"></span><span class="tid">${esc(t.id)}</span><span class="t">${esc(t.title || 'Untitled')}</span>${t.due ? `<span class="due ${t.due < today ? 'over' : t.due === today ? 'today' : ''}">${icon('cal', 12)} ${esc(fmtDue(t.due))}</span>` : ''}<span class="chip">${esc(statusName(t.status))}</span></button>`,
                 )
                 .join('')
-            : `<div class="next-item" data-go="tasks"><span class="muted">No active tickets. Open Board and press <span class="kbd">N</span>.</span></div>`
+            : `<button type="button" class="next-item" data-go="tasks"><span class="muted">No active tickets. Open Board and press <span class="kbd">N</span>.</span></button>`
         }</div>
       </div>`;
     };

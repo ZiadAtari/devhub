@@ -96,12 +96,30 @@ export function pickFile(accept) {
 
 /* ---- modal ---- */
 export const modalStack = [];
+const FOCUSABLE_SEL =
+  'button:not([disabled]),[href],input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
+
+export function visibleFocusables(root) {
+  return [...root.querySelectorAll(FOCUSABLE_SEL)].filter(el => {
+    if (el.closest('[hidden]')) return false;
+    const det = el.closest('details:not([open])');
+    if (det && el.tagName !== 'SUMMARY') return false;
+    if (typeof getComputedStyle === 'function') {
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    }
+    return true;
+  });
+}
+
 export function modal(opts) {
   opts = opts || {};
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="modal ${opts.cls || ''}" role="dialog" aria-modal="true"${opts.label ? ` aria-label="${String(opts.label).replace(/"/g, '&quot;')}"` : ''} tabindex="-1"></div>`;
   const opener = document.activeElement;
+  const appEl = $('#app');
+  if (!modalStack.length && appEl) appEl.inert = true;
   document.body.appendChild(ov);
   const box = ov.firstChild;
   let closed = false;
@@ -113,6 +131,10 @@ export function modal(opts) {
       ov.remove();
       const i = modalStack.indexOf(api);
       if (i >= 0) modalStack.splice(i, 1);
+      if (!modalStack.length) {
+        const app = $('#app');
+        if (app) app.inert = false;
+      }
       if (opts.onClose) opts.onClose();
       // Give focus back after the closed dialog has painted: focusing right away forces a full
       // style and layout pass in the middle of the close, which shows up as a hitch.
@@ -128,6 +150,27 @@ export function modal(opts) {
     },
   };
   modalStack.push(api);
+  ov.addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || modalStack[modalStack.length - 1] !== api) return;
+    const list = visibleFocusables(box);
+    if (!list.length) {
+      e.preventDefault();
+      box.focus();
+      return;
+    }
+    const first = list[0];
+    const last = list[list.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey) {
+      if (active === first || active === box || !box.contains(active)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !box.contains(active)) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
   ov.addEventListener('mousedown', e => {
     if (e.target === ov) api.close();
   });

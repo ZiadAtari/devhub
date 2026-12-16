@@ -15,12 +15,26 @@
   .banner .ic {
     color: var(--warn);
   }
+  .banner.banner-info {
+    background: var(--panel);
+    border: 1px solid var(--border);
+  }
+  .banner.banner-info .ic {
+    color: var(--muted);
+  }
 
   /* ---------- shared tool layout primitives ---------- */
   .io {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 16px;
+  }
+  @container pane (max-width: 640px) {
+    .io,
+    .grid2,
+    .checks {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .io textarea {
     width: 100%;

@@ -321,7 +321,7 @@ describe('custom tools runtime lifecycle, sync & Tool Builder UI', () => {
 
     reimport();
 
-    // 4. Built-in tool: 'home' is protected; deleting asks first, removes it for good, and its tool JSON re-adds it
+    // 4. Built-in tool: 'home' is protected; deleting asks first, shows Restore bar, and its tool JSON or Restore button re-adds it
     expect(Hub.removeBuiltinTool('home')).toBe(false);
     const builtinJson = customTools.exportTool('builtin-stub');
     expect(parseBuiltinToolRef(builtinJson)?.id).toBe('builtin-stub');
@@ -331,7 +331,12 @@ describe('custom tools runtime lifecycle, sync & Tool Builder UI', () => {
     expect(Hub.has('builtin-stub')).toBe(false);
     expect(document.querySelector('.nav-item[data-id="builtin-stub"]')).toBeNull();
     expect(Hub.removedBuiltinTools().some(t => t.id === 'builtin-stub')).toBe(true);
-    expect(dlg3.box.querySelector('[data-tl-restore]')).toBeNull();
+    expect(dlg3.box.querySelector('#cu-tl-restore-bar')).not.toBeNull();
+    dlg3.box.querySelector('[data-tl-restore-all]').click();
+    expect(Hub.has('builtin-stub')).toBe(true);
+    expect(dlg3.box.querySelector('#cu-tl-restore-bar')).toBeNull();
+    dlg3.box.querySelector('[data-tl-del="builtin-stub"]').click();
+    lastConfirm().querySelector('[data-confirm-ok]').click();
     expect(Hub.readdBuiltinTool(parseBuiltinToolRef(builtinJson).id)).toBe(true);
     expect(Hub.has('builtin-stub')).toBe(true);
     expect(document.querySelector('.nav-item[data-id="builtin-stub"]')).not.toBeNull();

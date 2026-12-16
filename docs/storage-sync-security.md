@@ -139,7 +139,7 @@ Whenever `connection.isOffline()` is `true` (default on boot for all presets):
 - **`navigator.sendBeacon`:** Replaced with a stub returning `false`.
 - **`window.WebSocket`** & **`window.EventSource`:** Replaced with throwing constructors.
 
-Toggling Online restores the saved native constructors; toggling Offline cancels any pending remote push timer and re-installs the guards.
+Toggling Online restores the saved native constructors; toggling Offline cancels any pending remote push timer and re-installs the guards. Every Offline → Online UI entry point (`#conn-badge`, Customize `#cu-net-toggle`, Command Palette `"Switch to Online mode"`, and activating a remote sync adapter) routes through `Hub.confirmGoOnline()` / `Hub.toggleOnlineWithConfirm()` so outbound network access is never enabled silently; switching Online → Offline remains instant. Manual backup imports (`importBackup()`) likewise preview item counts inside `confirmDialog` and offer an `Undo` toast instead of using native `window.confirm()`.
 
 ---
 

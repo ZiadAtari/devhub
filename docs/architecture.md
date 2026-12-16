@@ -160,19 +160,20 @@ sequenceDiagram
 
 ### 4.2 Workbench: Multi-Tab Bar & Split Pane (`src/core/workbench.js`)
 
-- **Open Tabs:** Non-Home tools append to file-scoped `workbench-tabs` (up to `MAX_TABS = 12`, FIFO eviction). Tabs support click/Enter/Space activation, middle-click or `×` close, `Alt+W` active-tab close, and **Close all** (shown when >= 2 tabs open) with an 8-second **Undo** toast.
-- **Side-by-Side Split Pane (`Alt+S`):** Opens a second independent tool inside `#view-split` (ratio persisted in `workbench-split-ratio`, clamped `25%–75%` via pointer drag on `#split-resizer`).
-  - Split tools receive their own `#wb-split-actions` bar and a no-op `onKey: () => {}` so single-key shortcuts remain owned by the primary pane.
-  - **Collision Guard (`ensureNoCollision`):** Navigating the primary pane to the tool currently in split swaps the previous primary tool into split (or closes split if leaving `home`).
+- **Open Tabs:** Non-Home tools append to file-scoped `workbench-tabs` (up to `MAX_TABS = 12`, FIFO eviction). Tabs use sibling `<button role="tab">` + close `<button>` markup with Arrow/Home/End roving tabindex, auto-scroll the active tab into view with overflow edge fades, collapse secondary actions into a mobile `⋯` overflow menu (`#wb-more-btn`), support middle-click or `×` close, `Alt+W` active-tab close, and shared `closeAllWithUndo()` (Tab Bar + Command Palette) restoring both closed tabs and any active split pane.
+- **Side-by-Side Split Pane (`Alt+S`):** Opens a second independent tool inside `#view-split` on viewports `> 760px` (ratio persisted in `workbench-split-ratio`, clamped `25%–75%` via pointer, touch, or keyboard `Arrow`/`Home`/`End`/`Enter` on `#split-resizer`). On `<= 760px` phones, Split Pane chrome is hidden so users rely on the Workbench multi-tab bar.
+  - **Active-Pane Focus & Shortcuts:** Clicking or focusing inside `#view` or `#split-pane` sets `data-active-pane`, highlights the active pane with a `2px` top `--accent` indicator, and routes tool `onKey` shortcuts to whichever pane is active.
+  - **Collision Guard (`ensureNoCollision` & Tab Click):** Clicking a Workbench tab already open in Split Pane focuses the split pane (from `home`) or swaps panes (from another tool) instead of tearing down Split Pane. Navigating via sidebar/hash/palette swaps the previous primary tool into split (or falls back cleanly).
   - **Shell Cycle (`#wb-shell-btn`):** Switches between `workbench` (tab bar visible) and `sidebar` (**Side Dock** rail navigation).
 
 ### 4.3 Home & 12-Column Modular Track (`src/core/home.js`, `src/core/appearance.js`)
 
-- Grid: `.hm-track` renders a 12-column CSS grid (`14px` gap) collapsing responsively at `1200px` and `760px`.
+- **Container-Responsive Grid:** `#view` and `#view-split` define `container-type: inline-size; container-name: pane`, so `.hm-track` (12-column CSS grid, `14px` gap) and shared two-column tool layouts adapt via `@container pane` queries inside narrow desktop split panes as well as small screens.
+- **Mobile Navigation Drawer (`<= 760px`):** Replaces the permanent rail with a labeled `280px` slide-over drawer featuring `#mob-nav-close`, `<main inert>`, `Tab` focus trapping, and opener focus restoration.
 - Span classes map `homeLayout` configurations: `full` (12 cols), `half` (6 cols), `wide` (5 cols), `third` / `mid` (4 cols), `narrow` (3 cols), `auto` (widget `defaultSpan`).
 - Built-in Home modules:
   - `smart-input` (`order: 5`, `full`): Date + ticking clock, open-tasks pill (hidden when `tasks` is hidden), auto-growing paste box wired directly into `DevHub.detect()`, and Pinned/Quick Launch strip (defaults to `json`, `diff`, `regex`, `jwt`, `encode`, `tasks`).
-  - `tools` (`order: 30`, `full`): Group-filterable, live-searchable Tool Index respecting `!Hub.isHidden(t.id)`.
+  - `tools` (`order: 30`, `full`): Group-filterable, live-searchable Tool Index with roving Arrow/Home/End tabs, defaulting to a `Quick` shelf that backfills up to 6 curated/pinned/recent tools while respecting `!Hub.isHidden(t.id)`.
 - Widget Slot API: Tools contribute cards via `homeWidget` or `homeWidgets` (`DevHub.registerHomeWidget`). Empty widgets (`slot.innerHTML.trim() === ''`) are automatically omitted from `#hm-modules`.
 
 ### 4.4 Priority Paste Detection (`src/core/detect.js`)

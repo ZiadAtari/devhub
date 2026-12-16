@@ -5,7 +5,7 @@
 import Hub from './hub.js';
 import { $, esc, todayStr } from './util.js';
 import { icon } from './icons.js';
-import { toast, modal, download, pickFile } from './ui.js';
+import { toast, modal, download, pickFile, confirmDialog } from './ui.js';
 import { store, data, dataFile, parseDataFile } from './storage.js';
 import { themes } from './themes.js';
 import { VERSION } from './version.js';
@@ -27,38 +27,69 @@ export async function importBackup() {
     return toast(e.message, 'error');
   }
   if (!incoming) return toast('That file is empty', 'error');
-  if (!confirm(`Replace your current data with the data in ${f.name}?\n\nTip: export a backup first if you're unsure.`))
-    return;
-  data.replace(Object.assign({}, incoming, { savedAt: Date.now() }), true);
-  let restoredPacks = 0;
-  if (Array.isArray(incoming.packs)) {
-    for (const p of incoming.packs) {
-      try {
-        themes.importTheme(p, false, { trustCustomCss: false });
-        restoredPacks++;
-      } catch (e) {}
-    }
-  }
-  dataFile.queueWrite();
-  toast(
-    restoredPacks
-      ? `Imported ${f.name} (${restoredPacks} style pack${restoredPacks === 1 ? '' : 's'})`
-      : 'Imported ' + f.name,
-  );
+  const parts = [];
+  const taskCount = incoming.items?.tasks?.tasks?.length || 0;
+  const noteCount = incoming.items?.notes ? Object.keys(incoming.items.notes).length : 0;
+  const snipCount = incoming.items?.snippets?.items?.length || 0;
+  const packCount = Array.isArray(incoming.packs) ? incoming.packs.length : 0;
+  if (taskCount) parts.push(`${taskCount} ticket${taskCount === 1 ? '' : 's'}`);
+  if (noteCount) parts.push(`${noteCount} daily note${noteCount === 1 ? '' : 's'}`);
+  if (snipCount) parts.push(`${snipCount} snippet${snipCount === 1 ? '' : 's'}`);
+  if (packCount) parts.push(`${packCount} style pack${packCount === 1 ? '' : 's'}`);
+  const summary = parts.length ? parts.join(', ') : 'saved data';
+  confirmDialog({
+    title: 'Import backup?',
+    message: `Replace your current data with ${f.name} (${summary})? You can Undo right after importing.`,
+    confirmLabel: 'Import backup',
+    onConfirm: () => {
+      const prevDoc = JSON.parse(JSON.stringify(data.doc));
+      data.replace(Object.assign({}, incoming, { savedAt: Date.now() }), true);
+      let restoredPacks = 0;
+      if (Array.isArray(incoming.packs)) {
+        for (const p of incoming.packs) {
+          try {
+            themes.importTheme(p, false, { trustCustomCss: false });
+            restoredPacks++;
+          } catch (e) {}
+        }
+      }
+      dataFile.queueWrite();
+      toast(
+        restoredPacks
+          ? `Imported ${f.name} (${restoredPacks} style pack${restoredPacks === 1 ? '' : 's'})`
+          : 'Imported ' + f.name,
+        null,
+        {
+          action: {
+            label: 'Undo',
+            run: () => {
+              data.replace(prevDoc, false);
+              dataFile.queueWrite();
+              toast('Backup import undone');
+            },
+          },
+        },
+      );
+    },
+  });
 }
 export const lastBackup = () => store.get('last-backup', (data.get('tasks') || {}).lastBackup || null);
 
 /* small status shown in the sidebar footer and the Tasks top bar */
 export function statusHTML(compact) {
   const f = dataFile;
-  const trigger = compact ? ' data-storage="about" role="button" tabindex="0"' : '';
-  if (f.status === 'linked')
-    return `<span class="chip ok${compact ? ' is-link' : ''}"${trigger} title="Saving to ${esc(f.name)}">${icon('file', 13)}<span>${compact ? 'File linked' : esc(f.name)}</span></span>`;
+  if (f.status === 'linked') {
+    return compact
+      ? `<button type="button" class="chip ok is-link" data-storage="about" title="Saving to ${esc(f.name)}" aria-label="Storage: File linked (${esc(f.name)}). Open storage settings">${icon('file', 13)}<span>File linked</span></button>`
+      : `<span class="chip ok" title="Saving to ${esc(f.name)}">${icon('file', 13)}<span>${esc(f.name)}</span></span>`;
+  }
   if (f.status === 'needs-permission')
-    return `<button class="btn sm warn" data-storage="reconnect" title="Click to reconnect ${esc(f.name)}">${icon('link', 14)}<span>Reconnect ${compact ? 'file' : esc(f.name)}</span></button>`;
+    return `<button type="button" class="btn sm warn" data-storage="reconnect" title="Click to reconnect ${esc(f.name)}">${icon('link', 14)}<span>Reconnect ${compact ? 'file' : esc(f.name)}</span></button>`;
   if (f.status === 'error')
-    return `<button class="btn sm warn" data-storage="reconnect" title="${esc(f.lastError)}">${icon('alert', 14)}<span>File save failed</span></button>`;
-  return `<span class="chip${compact ? ' is-link' : ''}"${trigger} title="Stored in this browser only">${icon('db', 13)}<span>${compact ? 'Local' : 'Browser storage'}</span></span>`;
+    return `<button type="button" class="btn sm warn" data-storage="reconnect" title="${esc(f.lastError)}">${icon('alert', 14)}<span>File save failed</span></button>`;
+  return compact
+    ? `<button type="button" class="chip is-link" data-storage="about" title="Stored in this browser only" aria-label="Storage: Local browser storage. Open storage settings">${icon('db', 13)}<span>Local</span></button>`
+    : `<span class="chip" title="Stored in this browser only">${icon('db', 13)}<span>Browser storage</span></span>`;
 }
 
 /* Banner for Home when there's something to do about storage */
@@ -69,8 +100,8 @@ export function bannerHTML() {
   if (f.status === 'error')
     return `<div class="banner">${icon('alert')}<span>Save failed for <b>${esc(f.name)}</b>${f.lastError ? ': ' + esc(f.lastError) : ''}.</span><div class="spacer"></div><button class="btn sm" data-storage="reconnect">Retry</button><button class="btn sm" data-storage="open">Open file…</button></div>`;
   if (f.status === 'none' && f.supported && data.isEmpty() && !store.get('storage-dismissed', false))
-    return `<div class="banner">${icon('db')}<span>Save data to a local JSON file or keep it in this browser.</span><div class="spacer"></div>
-      <button class="btn sm primary" data-storage="link">Create file…</button><button class="btn sm" data-storage="open">Open file…</button><button class="btn sm ghost" data-storage="dismiss">Browser only</button></div>`;
+    return `<div class="banner banner-info">${icon('db')}<span>Save data to a local JSON file or keep it in this browser.</span><div class="spacer"></div>
+      <button class="btn sm" data-storage="link">Create file…</button><button class="btn sm" data-storage="open">Open file…</button><button class="btn sm ghost" data-storage="dismiss">Browser only</button></div>`;
   return '';
 }
 

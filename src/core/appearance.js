@@ -307,6 +307,15 @@ export const appearance = {
   isComparing: () => comparing,
   canUndo: () => undoStack.length > 0,
   canRedo: () => redoStack.length > 0,
+  snapshot: () => snapshotState(),
+  restore(snap) {
+    if (!snap || typeof snap !== 'object') return false;
+    this.flushPending();
+    restoreSnapshot(snap);
+    this.apply();
+    emit(appListeners, { ...state });
+    return true;
+  },
   flushPending() {
     const hadApply = pendingApply;
     cancelPendingApply();

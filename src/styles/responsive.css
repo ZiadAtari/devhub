@@ -8,6 +8,13 @@
       height: 5px;
       cursor: row-resize;
     }
+    #split-resizer::before {
+      inset: -6px 0;
+    }
+    #split-resizer::after {
+      width: 24px;
+      height: 3px;
+    }
     #app {
       grid-template-columns: 60px minmax(0, 1fr);
     }
@@ -50,9 +57,23 @@
     #view {
       padding: 16px;
     }
-    #storage-status span span,
+    #storage-status {
+      margin-left: 0;
+    }
+    #storage-status .chip > span,
+    #keys-btn,
     #version {
       display: none;
+    }
+    #nav {
+      scrollbar-width: none;
+    }
+    #nav::-webkit-scrollbar {
+      display: none;
+    }
+    .nav-group + .nav-group {
+      border-top: 1px solid var(--rail-border, var(--border));
+      padding-top: 8px;
     }
     .sidebar-foot,
     .sidebar-foot2 {
@@ -67,6 +88,226 @@
     }
     #nav button.nav-label {
       display: none;
+    }
+  }
+
+  /* Narrow phones & tablets: replace permanent 60px icon rail with a labeled slide-over drawer. */
+  @media (max-width: 760px) {
+    :root {
+      --control-h: 44px;
+      --control-h-sm: 40px;
+    }
+    #app {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .mob-nav-btn {
+      display: inline-flex;
+      width: 44px;
+      height: 44px;
+    }
+    [data-shell='workbench'] .topbar .mob-nav-btn {
+      display: none;
+    }
+    .btn.mob-nav-close {
+      display: inline-flex;
+      width: 44px;
+      height: 44px;
+    }
+    .wb-tools-sec {
+      display: none;
+    }
+    .wb-more-wrap {
+      display: block;
+    }
+    .wb-more-btn {
+      width: 44px;
+      height: 44px;
+    }
+    /* Phones rely on the Workbench multi-tab bar; disable Split Pane chrome on <=760px */
+    #wb-split-btn,
+    #tb-split-btn,
+    #wb-mob-split-bar,
+    #split-resizer,
+    #split-pane,
+    .hm-launch-split,
+    .tool-split,
+    .smart-split {
+      display: none !important;
+    }
+    #workbench.is-split > #view {
+      flex: 1 1 auto !important;
+    }
+    #sidebar {
+      position: fixed;
+      inset: 0 auto 0 0;
+      width: min(280px, 85vw);
+      z-index: 45;
+      padding: 12px 10px 10px;
+      align-items: stretch;
+      transform: translateX(-100%);
+      transition: transform 0.18s ease;
+    }
+    [data-mobile-nav='open'] #sidebar {
+      transform: translateX(0);
+      box-shadow: var(--shadow);
+    }
+    .nav-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 44;
+      background: rgba(0, 0, 0, 0.52);
+    }
+    .brand {
+      padding: 2px 6px 12px;
+      justify-content: flex-start;
+    }
+    .brand span,
+    .brand .spacer,
+    .nav-label,
+    .nav-item span,
+    .nav-count,
+    .jump span,
+    .jump .kbd,
+    .offline span,
+    #customize .cust-lbl,
+    #storage-status .chip > span,
+    #keys-btn,
+    #version {
+      display: revert;
+    }
+    #nav button.nav-label {
+      display: flex;
+      min-height: 44px;
+    }
+    .nav-group.closed .nav-items {
+      display: none;
+    }
+    .nav-group + .nav-group {
+      border-top: 0;
+      padding-top: 0;
+    }
+    .nav-item,
+    .jump {
+      justify-content: flex-start;
+      min-height: 44px;
+    }
+    #customize {
+      width: auto;
+      padding: 0 10px;
+      min-height: 44px;
+    }
+    #storage-status {
+      margin-left: auto;
+    }
+    .sidebar-foot > button.offline,
+    #storage-status .chip,
+    #storage-status .btn,
+    #keys-btn,
+    #theme,
+    #version {
+      min-height: 44px;
+      min-width: 44px;
+    }
+    .sidebar-foot,
+    .sidebar-foot2 {
+      flex-wrap: nowrap;
+      justify-content: flex-start;
+    }
+    .sidebar-foot2 .spacer {
+      display: block;
+    }
+    #tabbar {
+      height: 48px;
+      padding: 4px 8px 0;
+    }
+    .wb-tab:not(.wb-home) {
+      min-width: 112px;
+      max-width: 180px;
+    }
+    .wb-shell-btn span {
+      display: none;
+    }
+    .wb-tab-x {
+      width: 44px;
+      height: 44px;
+      opacity: 0.72;
+    }
+    .wb-add {
+      width: 44px;
+      height: 44px;
+    }
+    .menu button {
+      min-height: 44px;
+    }
+    .seg button {
+      min-height: 44px;
+      min-width: 44px;
+    }
+    .hm-slot-sel,
+    .split-pick {
+      height: 44px !important;
+      min-height: 44px;
+    }
+    .su-foot .btn.sm {
+      min-height: 44px;
+      min-width: 44px;
+      justify-content: center;
+    }
+    .check {
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+    }
+    .dh-search-clr {
+      width: 44px;
+      height: 44px;
+      right: 0;
+    }
+    .hm-launch-go {
+      min-height: 44px;
+      padding: 0 12px;
+    }
+    .hm-tab {
+      min-height: 44px;
+      min-width: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .hm-meta-pill,
+    .next-item {
+      min-height: 44px;
+    }
+    .tool-card-go {
+      min-height: 48px;
+    }
+    .tool-card-acts .btn.icon {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .wb-tab-x {
+      width: 44px;
+      height: 44px;
+      opacity: 0.72;
+    }
+    .dh-search-clr {
+      width: 44px;
+      height: 44px;
+      right: 0;
+    }
+    .menu button,
+    .seg button {
+      min-height: 44px;
+    }
+    .hm-launch-go {
+      min-height: 44px;
+    }
+    .btn.sm.icon {
+      min-width: 44px;
+      min-height: 44px;
     }
   }
 
@@ -124,6 +365,9 @@
     }
     .chip {
       white-space: normal;
+    }
+    #wb-split-actions .chip {
+      display: none;
     }
   }
   @media (max-width: 700px) {

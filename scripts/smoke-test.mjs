@@ -670,6 +670,7 @@ const blockedFetch = await page.evaluate(() =>
 );
 blockedFetch.includes('Offline') ? ok('offline guard blocks fetch') : fail('fetch not blocked: ' + blockedFetch);
 await page.click('#conn-badge');
+await page.click('.dh-confirm [data-confirm-ok]');
 (await page.textContent('#conn-badge')).includes('Online')
   ? ok('toggles to Online mode')
   : fail('expected Online badge after toggle');

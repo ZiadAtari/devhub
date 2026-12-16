@@ -145,7 +145,7 @@ DevHub.register({
         <div class="hsmart">
           <div class="hsmart-in">
             ${icon('wand', 16)}
-            <textarea id="hm-smart" rows="1" spellcheck="false" placeholder="${esc(smartPlaceholder)}"></textarea>
+            <textarea id="hm-smart" rows="1" spellcheck="false" placeholder="${esc(smartPlaceholder)}" aria-label="Paste data or type a tool name"></textarea>
             <button type="button" class="kbd hsmart-kbd" id="hm-pal-btn" title="Command Palette">${kbd}</button>
           </div>
           <div class="hsmart-out" id="hm-smart-out"></div>
@@ -199,7 +199,7 @@ DevHub.register({
               .slice(0, 5)
               .map(
                 (h, i) =>
-                  `<span class="smart-chip-grp"><button type="button" class="btn sm${i ? '' : ' primary'}" data-smart="${h.tool}">${icon(DevHub.byId[h.tool].icon, 14)} ${esc(h.label)}</button><button type="button" class="btn ghost sm icon smart-split" data-smart-split="${h.tool}" title="Open in split pane">${icon('columns', 12)}</button></span>`,
+                  `<span class="smart-chip-grp"><button type="button" class="btn sm${i ? '' : ' primary'}" data-smart="${h.tool}">${icon(DevHub.byId[h.tool].icon, 14)} ${esc(h.label)}</button><button type="button" class="btn ghost sm icon smart-split" data-smart-split="${h.tool}" title="Open in split pane" aria-label="Open ${esc(h.label)} in split pane">${icon('columns', 12)}</button></span>`,
               )
               .join('');
           return;
@@ -245,120 +245,163 @@ DevHub.register({
 
     const renderToolsModule = box => {
       const visible = DevHub.visibleTools().filter(t => t.id !== 'home');
-      const pins = store.get('pins', []);
       const groupNames = [];
       visible.forEach(t => {
         if (t.group && !groupNames.includes(t.group)) groupNames.push(t.group);
       });
 
-      let activeFilter = store.get(FILTER_KEY, 'all');
+      let activeFilter = store.get(FILTER_KEY, 'shelf');
       let searchQuery = '';
-      if (activeFilter !== 'all' && activeFilter !== 'pinned' && !groupNames.includes(activeFilter)) {
-        activeFilter = 'all';
+      if (activeFilter !== 'shelf' && activeFilter !== 'all' && !groupNames.includes(activeFilter)) {
+        activeFilter = 'shelf';
       }
-      if (activeFilter === 'pinned' && !visible.some(t => pins.includes(t.id))) {
-        activeFilter = 'all';
-      }
+
+      box.innerHTML = `<div class="hm-tools-mod">
+        <div class="hm-tools-head">
+          <i class="hm-slot-notch" aria-hidden="true"></i>
+          <span class="hm-slot-title">Tool Index</span>
+          <span class="hm-tools-count" id="hm-tools-count"></span>
+          <input type="search" class="input sm hm-tool-q" id="hm-tool-q" placeholder="Filter…" aria-label="Filter tools" value="">
+          ${
+            visible.length
+              ? `<div class="hm-track-tabs" role="tablist" aria-label="Filter tools by group">
+              <button type="button" role="tab" aria-selected="false" class="hm-tab" data-hm-filter="shelf">Quick</button>
+              <button type="button" role="tab" aria-selected="false" class="hm-tab" data-hm-filter="all">All</button>
+              ${groupNames.map(g => `<button type="button" role="tab" aria-selected="false" class="hm-tab" data-hm-filter="${esc(g)}">${esc(g)}</button>`).join('')}
+            </div>`
+              : ''
+          }
+        </div>
+        <div id="hm-tools-body"></div>
+      </div>`;
+
+      const countEl = $('#hm-tools-count', box);
+      const qInp = $('#hm-tool-q', box);
+      const bodyEl = $('#hm-tools-body', box);
+      const tabBtns = [...$$('[data-hm-filter]', box)];
 
       const paintTools = () => {
-        const curPins = store.get('pins', []);
-        const hasPinned = visible.some(t => curPins.includes(t.id));
+        const curPins = store.get('pins', []).filter(id => visible.some(t => t.id === id));
+        const rawRec = store.get('recent-tools', []);
+        const recents = (Array.isArray(rawRec) ? rawRec : []).filter(id => visible.some(t => t.id === id));
+        const shelfIds = [...new Set([...curPins, ...recents])];
+        for (const id of DEFAULT_LAUNCH_IDS) {
+          if (shelfIds.length >= 6) break;
+          if (!shelfIds.includes(id) && visible.some(t => t.id === id)) shelfIds.push(id);
+        }
+        const shelfTools = shelfIds.map(id => DevHub.byId[id]).filter(Boolean);
         const q = searchQuery.trim().toLowerCase();
-        const shown = visible.filter(t => {
-          if (!q) {
-            if (activeFilter === 'pinned' && !curPins.includes(t.id)) return false;
-            if (activeFilter !== 'all' && activeFilter !== 'pinned' && t.group !== activeFilter) return false;
-          } else {
-            const hay = `${t.name} ${t.id} ${t.group || ''} ${t.desc || ''} ${t.keywords || ''}`.toLowerCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
-        });
+        const shown = q
+          ? visible.filter(t =>
+              `${t.name} ${t.id} ${t.group || ''} ${t.desc || ''} ${t.keywords || ''}`.toLowerCase().includes(q),
+            )
+          : activeFilter === 'shelf'
+            ? shelfTools
+            : activeFilter === 'all'
+              ? visible
+              : visible.filter(t => t.group === activeFilter);
 
-        box.innerHTML = `<div class="hm-tools-mod">
-          <div class="hm-tools-head">
-            <i class="hm-slot-notch" aria-hidden="true"></i>
-            <span class="hm-slot-title">Tool Index</span>
-            <span class="hm-tools-count">${shown.length}</span>
-            <input type="search" class="input sm hm-tool-q" id="hm-tool-q" placeholder="Filter…" aria-label="Filter tools" value="${esc(searchQuery)}">
-            ${
-              visible.length
-                ? `<div class="hm-track-tabs" role="tablist" aria-label="Filter tools by group">
-                <button type="button" role="tab" aria-selected="${activeFilter === 'all' && !q}" class="hm-tab${activeFilter === 'all' && !q ? ' on' : ''}" data-hm-filter="all">All</button>
-                ${hasPinned ? `<button type="button" role="tab" aria-selected="${activeFilter === 'pinned' && !q}" class="hm-tab${activeFilter === 'pinned' && !q ? ' on' : ''}" data-hm-filter="pinned">Pinned</button>` : ''}
-                ${groupNames.map(g => `<button type="button" role="tab" aria-selected="${activeFilter === g && !q}" class="hm-tab${activeFilter === g && !q ? ' on' : ''}" data-hm-filter="${esc(g)}">${esc(g)}</button>`).join('')}
-              </div>`
-                : ''
-            }
-          </div>
-          ${
-            shown.length
-              ? `<div class="tools">${shown
-                  .map(t => {
-                    const isPin = curPins.includes(t.id);
-                    return `<div class="tool-card${isPin ? ' is-pinned' : ''}" data-go="${t.id}" title="${esc(t.desc || t.name)}">
-                    <div class="tool-ic">${icon(t.icon, 14)}</div>
-                    <div class="tool-meta">
-                      <b>${esc(t.name)}</b>
-                      <span>${esc(t.desc || '')}</span>
-                    </div>
+        if (countEl) countEl.textContent = String(shown.length);
+        let hasActiveTab = false;
+        tabBtns.forEach(b => {
+          const on = !q && b.dataset.hmFilter === activeFilter;
+          if (on) hasActiveTab = true;
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-selected', String(on));
+          b.setAttribute('tabindex', on ? '0' : '-1');
+        });
+        if (!hasActiveTab && tabBtns[0]) tabBtns[0].setAttribute('tabindex', '0');
+
+        bodyEl.innerHTML = shown.length
+          ? `<div class="tools">${shown
+              .map(t => {
+                const isPin = curPins.includes(t.id);
+                return `<div class="tool-card${isPin ? ' is-pinned' : ''}" title="${esc(t.desc || t.name)}">
+                    <button type="button" class="tool-card-go" data-go="${t.id}">
+                      <span class="tool-ic">${icon(t.icon, 14)}</span>
+                      <span class="tool-meta">
+                        <b>${esc(t.name)}</b>
+                        <span>${esc(t.desc || '')}</span>
+                      </span>
+                    </button>
                     <div class="tool-card-acts">
                       <button type="button" class="btn ghost sm icon tool-split" data-hm-split="${t.id}" title="Open in split pane" aria-label="Open ${esc(t.name)} in split pane">${icon('columns', 12)}</button>
                       <button type="button" class="btn ghost sm icon tool-pin${isPin ? ' on' : ''}" data-hm-pin="${t.id}" title="${isPin ? 'Unpin' : 'Pin to sidebar'}" aria-label="${isPin ? 'Unpin' : 'Pin'} ${esc(t.name)}">${icon(isPin ? 'star-fill' : 'star', 12)}</button>
                     </div>
                   </div>`;
-                  })
-                  .join('')}</div>`
-              : `<div class="hm-empty">
-                  <span class="muted">${q ? 'No matching tools.' : 'No visible tools.'}</span>
-                  ${q ? `<button type="button" class="btn sm" id="hm-q-clr">Clear filter</button>` : `<button type="button" class="btn sm" id="hm-empty-cust">${icon('sliders', 13)} Manage tools</button>`}
-                </div>`
-          }
-        </div>`;
+              })
+              .join('')}</div>`
+          : `<div class="hm-empty">
+              <span class="muted">${q ? 'No matching tools.' : 'No visible tools.'}</span>
+              ${q ? `<button type="button" class="btn sm" id="hm-q-clr">Clear filter</button>` : `<button type="button" class="btn sm" id="hm-empty-cust">${icon('sliders', 13)} Manage tools</button>`}
+            </div>`;
+      };
 
-        const qInp = $('#hm-tool-q', box);
-        if (qInp) {
-          qInp.addEventListener('input', e => {
-            searchQuery = e.target.value;
-            const pos = e.target.selectionStart;
-            paintTools();
-            const next = $('#hm-tool-q', box);
-            if (next) {
-              next.focus();
-              next.setSelectionRange(pos, pos);
-            }
-          });
-        }
-        $('#hm-q-clr', box)?.addEventListener('click', () => {
-          searchQuery = '';
+      if (qInp) {
+        qInp.addEventListener('input', e => {
+          searchQuery = e.target.value;
           paintTools();
         });
-        $$('[data-hm-filter]', box).forEach(b => {
-          b.addEventListener('click', () => {
-            searchQuery = '';
-            activeFilter = b.dataset.hmFilter;
-            store.set(FILTER_KEY, activeFilter);
-            paintTools();
-          });
+      }
+      tabBtns.forEach(b => {
+        b.addEventListener('click', () => {
+          searchQuery = '';
+          if (qInp) qInp.value = '';
+          activeFilter = b.dataset.hmFilter;
+          store.set(FILTER_KEY, activeFilter);
+          paintTools();
         });
-        $$('[data-hm-split]', box).forEach(b => {
-          b.addEventListener('click', e => {
-            e.stopPropagation();
-            if (DevHub.workbench) DevHub.workbench.openSplit(b.dataset.hmSplit, DevHub.current(), DevHub);
-          });
+      });
+      const tabList = $('.hm-track-tabs', box);
+      if (tabList && tabBtns.length) {
+        tabList.addEventListener('keydown', e => {
+          const curBtn = e.target.closest('[data-hm-filter]');
+          if (!curBtn) return;
+          const idx = tabBtns.indexOf(curBtn);
+          if (idx < 0) return;
+          let nextIdx = -1;
+          if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabBtns.length;
+          else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabBtns.length) % tabBtns.length;
+          else if (e.key === 'Home') nextIdx = 0;
+          else if (e.key === 'End') nextIdx = tabBtns.length - 1;
+          if (nextIdx < 0) return;
+          e.preventDefault();
+          const target = tabBtns[nextIdx];
+          searchQuery = '';
+          if (qInp) qInp.value = '';
+          activeFilter = target.dataset.hmFilter;
+          store.set(FILTER_KEY, activeFilter);
+          paintTools();
+          target.focus();
         });
-        $$('[data-hm-pin]', box).forEach(b => {
-          b.addEventListener('click', e => {
-            e.stopPropagation();
-            DevHub.togglePin(b.dataset.hmPin);
-            paintTools();
-          });
-        });
-        const emptyCust = $('#hm-empty-cust', box);
-        if (emptyCust) {
-          emptyCust.addEventListener('click', () => DevHub.openCustomize && DevHub.openCustomize('tools'));
+      }
+      bodyEl.addEventListener('click', e => {
+        const clr = e.target.closest('#hm-q-clr');
+        if (clr) {
+          searchQuery = '';
+          if (qInp) qInp.value = '';
+          paintTools();
+          qInp?.focus();
+          return;
         }
-      };
+        const emptyCust = e.target.closest('#hm-empty-cust');
+        if (emptyCust) {
+          DevHub.openCustomize && DevHub.openCustomize('tools');
+          return;
+        }
+        const sp = e.target.closest('[data-hm-split]');
+        if (sp) {
+          e.stopPropagation();
+          if (DevHub.workbench) DevHub.workbench.openSplit(sp.dataset.hmSplit, DevHub.current(), DevHub);
+          return;
+        }
+        const pn = e.target.closest('[data-hm-pin]');
+        if (pn) {
+          e.stopPropagation();
+          DevHub.togglePin(pn.dataset.hmPin);
+          paintTools();
+        }
+      });
 
       paintTools();
     };

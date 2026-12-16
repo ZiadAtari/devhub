@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.4.0
+
+Foundation workbench UX, mobile navigation, split-pane responsiveness, accessibility, and safety upgrades across all themes and Style Packs.
+
+### Workbench, Split Pane & Home
+
+- **Container-responsive Split Pane (`@container pane`):** `#view` and `#view-split` now act as inline-size containers so Home slots (`Notes`, `Up Next`, `Standup`) and two-column tool layouts adapt cleanly inside narrow split panes without clipping.
+- **Active Split-Pane Focus & Keyboard Routing:** Clicking or focusing either split pane highlights it with a `2px` top `--accent` hairline and routes tool `onKey` shortcuts to the active pane. Clicking a Workbench tab already open in Split View focuses or swaps panes instead of closing Split Pane, and `#split-resizer` now supports keyboard (`Arrow`/`Home`/`End`/`Enter`), touch, and vertical drag resizing.
+- **Tab Bar Overflow & Shared `Close all` Undo:** Active tabs auto-scroll into view with left/right scroll edge fades, and both the Tab Bar and Command Palette share `workbench.closeAllWithUndo()` (restoring closed tabs and the active split pane).
+- **Home `Quick` Shelf & Standup Polish:** Home's `Tool Index` now defaults to a `Quick` shelf backfilled to 6 curated/pinned/recent tools on a wider card grid, `Standup` fits its header (`since <day>` + `Mon–Fri`) and single-row footer (`Notes` + `Slack`/`Jira`/`MD`) cleanly at `1280×800`, and the first-run storage prompt uses calm neutral `.banner-info` styling instead of warning amber.
+
+### Mobile Experience (`<= 760px`)
+
+- **Labeled Slide-Over Drawer:** Replaced the locked `60px` unlabeled mobile icon rail with a `280px` slide-over drawer featuring a dedicated close button (`#mob-nav-close`), `<main inert>`, `Tab` focus trapping, and opener focus restoration.
+- **Mobile Tab Chrome & Touch Targets:** Removed the duplicate Workbench `.topbar` hamburger button, tucked secondary tabbar actions into a `⋯` overflow menu (`#wb-more-btn`), disabled Split Pane chrome on `<= 760px` phones (relying on Workbench tabs), and raised interactive mobile/coarse-pointer controls to `>= 44×44px`.
+
+### Privacy, Safety & Recovery
+
+- **Centralized Offline → Online Confirmation:** Every path that enables outbound network access (`#conn-badge`, `#cu-net-toggle`, Command Palette `"Switch to Online mode"`, and remote sync adapter activation) now prompts `confirmDialog` via `Hub.confirmGoOnline()` / `Hub.toggleOnlineWithConfirm()`, while switching back to Offline remains instant.
+- **Backup, Reset & Built-in Recovery:** Replaced native `window.confirm()` on backup import with an item-summary `confirmDialog` + `Undo` toast, added `confirmDialog` + lossless `Undo` to Appearance and Home Layout resets, moved built-in tool/theme deletion behind `⋯` overflow menus with one-click **Restore built-ins**, and replaced Workspace's orange `Shown` buttons with calmer visibility pills.
+
+### Accessibility & Contrast
+
+- **Keyboard & ARIA Semantics:** Added a focus-visible `Skip to workspace` link, modal focus trapping + `#app.inert`, semantic `<button>` elements on Home cards, Up Next tickets, and Pack cards, a visible `?` shortcuts button in the sidebar and Command Palette footers, descriptive `aria-label`s, and valid sibling `[role="tab"]` buttons with Arrow/Home/End roving tabindex on `#tabbar` and `Tool Index`.
+- **Contrast & Native Controls:** Lifted `--faint` text and explicit `::placeholder` rules to WCAG AA (`>= 4.5:1`), lifted `--border2` control borders to WCAG 1.4.11 (`>= 3:1`), added a visible `.pal-in:focus-within` indicator, eliminated double `<select>` chevrons, isolated `#sidebar` scrollbars and ghost-button hover states inside the dark rail in Light mode, and ensured solid opaque `.modal` surfaces.
+- Added `test/core-ux.test.js` covering modal/drawer focus traps, centralized Offline → Online gates, backup/reset/close-all Undo, split-pane focus/routing, roving tablists, and Home Quick shelf backfill.
+
 ## 2.3.1
 
 Three sample Style Packs, as references for building your own.

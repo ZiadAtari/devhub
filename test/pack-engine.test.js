@@ -415,9 +415,13 @@ describe('Style Packs v2, OKLCH color engine & Live Style Studio', () => {
     confirmOk();
     expect(themes.get('braun-light')).toBeNull();
     expect(appearance.compiled().materials.enclosure).toBe('beveled');
-    expect(appDlg.box.querySelector('#cu-th-removed-toggle')).toBeNull();
-    expect(appDlg.box.querySelector('[data-theme-restore]')).toBeNull();
-    expect(appDlg.box.textContent).not.toContain('Removed');
+    expect(appDlg.box.querySelector('#cu-th-restore-bar')).not.toBeNull();
+    appDlg.box.querySelector('[data-theme-restore-all]').click();
+    expect(themes.get('braun-light')).not.toBeNull();
+    expect(appDlg.box.querySelector('#cu-th-restore-bar')).toBeNull();
+    appDlg.box.querySelector('[data-theme-del="braun-light"]').click();
+    confirmOk();
+    expect(themes.get('braun-light')).toBeNull();
     appDlg.close();
 
     // Keeps at least one dark and one light theme

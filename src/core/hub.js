@@ -4,7 +4,7 @@
    ============================================================================= */
 import * as util from './util.js';
 import { icon, ICONS, registerIcon, registerIcons } from './icons.js';
-import { toast, copy, download, pickFile, modal, modalStack } from './ui.js';
+import { toast, copy, download, pickFile, modal, modalStack, confirmDialog, visibleFocusables } from './ui.js';
 import { store, idb, data, dataFile } from './storage.js';
 import { VERSION, API_VERSION, BUILD } from './version.js';
 import { detect, registerDetector, unregisterDetectorsByTool } from './detect.js';
@@ -266,6 +266,88 @@ registerPaintHook('brand', (design, { safeMode } = {}) => {
   }
 });
 
+let mobileNavOpener = null;
+function setMobileNav(open) {
+  if (typeof document === 'undefined') return;
+  const on = Boolean(open);
+  const wasOpen = document.documentElement.dataset.mobileNav === 'open';
+  const mainEl = $('main');
+  if (on) {
+    if (!wasOpen) mobileNavOpener = document.activeElement;
+    document.documentElement.dataset.mobileNav = 'open';
+    if (mainEl) mainEl.inert = true;
+    const scrim = $('#nav-scrim');
+    if (scrim) scrim.hidden = false;
+    $$('#mob-nav-btn, #wb-mob-nav').forEach(b => b.setAttribute('aria-expanded', 'true'));
+    const sb = $('#sidebar');
+    const first = (sb && ($('#mob-nav-close', sb) || $('#jump', sb) || visibleFocusables(sb)[0])) || null;
+    if (first && typeof first.focus === 'function') {
+      try {
+        first.focus({ preventScroll: true });
+      } catch (e) {}
+    }
+  } else {
+    delete document.documentElement.dataset.mobileNav;
+    if (mainEl) mainEl.inert = false;
+    const scrim = $('#nav-scrim');
+    if (scrim) scrim.hidden = true;
+    $$('#mob-nav-btn, #wb-mob-nav').forEach(b => b.setAttribute('aria-expanded', 'false'));
+    const opener = mobileNavOpener;
+    mobileNavOpener = null;
+    const sb = $('#sidebar');
+    if (
+      wasOpen &&
+      opener &&
+      opener !== document.body &&
+      document.contains(opener) &&
+      (!sb || !sb.contains(opener)) &&
+      !modalStack.length
+    ) {
+      try {
+        opener.focus({ preventScroll: true });
+      } catch (e) {}
+    }
+  }
+}
+Hub.setMobileNav = setMobileNav;
+Hub.toggleMobileNav = () => setMobileNav(document.documentElement.dataset.mobileNav !== 'open');
+
+Hub.confirmGoOnline = (onOnline, opts) => {
+  if (!connection.canToggleOnline()) {
+    if (Hub.openCustomize) Hub.openCustomize('connection');
+    return false;
+  }
+  if (!connection.isOffline()) {
+    onOnline?.();
+    return true;
+  }
+  confirmDialog({
+    title: opts?.title || 'Switch to Online mode?',
+    message:
+      opts?.message ||
+      'Outbound network requests will be allowed for cloud sync adapters. Sensitive tool inputs stay local and are never sent automatically.',
+    confirmLabel: opts?.confirmLabel || 'Go Online',
+    onConfirm: () => {
+      connection.setOffline(false, opts?.notify !== false);
+      onOnline?.();
+    },
+  });
+  return true;
+};
+
+Hub.toggleOnlineWithConfirm = onDone => {
+  if (!connection.canToggleOnline()) {
+    if (Hub.openCustomize) Hub.openCustomize('connection');
+    return false;
+  }
+  if (connection.isOffline()) {
+    return Hub.confirmGoOnline(() => onDone?.(true));
+  }
+  connection.setOffline(true, true);
+  onDone?.(false);
+  return true;
+};
+
 let current = null,
   cleanup = null,
   inbox = null;
@@ -281,6 +363,7 @@ function send(id, text) {
   return true;
 }
 function openTool(id, arg) {
+  setMobileNav(false);
   const t = Hub.byId[id] || Hub.byId[String(id).toLowerCase()] || Hub.byId.home;
   if (t.id !== id) {
     try {
@@ -349,6 +432,11 @@ function openTool(id, arg) {
   });
   document.title = (t.id === 'home' ? '' : t.name + ' · ') + brandName();
   store.set('last', t.id);
+  if (t.id !== 'home') {
+    const prevRec = store.get('recent-tools', []);
+    const nextRec = [t.id, ...(Array.isArray(prevRec) ? prevRec.filter(x => x !== t.id) : [])].slice(0, 12);
+    store.set('recent-tools', nextRec);
+  }
   workbench.renderTabBar(t.id, Hub);
   if (workbench.splitId(Hub)) workbench.mountSplit(t.id, Hub);
 }
@@ -640,7 +728,7 @@ function openPalette() {
   const m = modal({ cls: 'palette', label: 'Jump to a tool' });
   const hasTasks = Boolean(Hub.byId.tasks && !isHidden('tasks'));
   const palHint = hasTasks ? 'Jump to a tool, run an action, or find a ticket' : 'Jump to a tool or run an action';
-  m.box.innerHTML = `<div class="pal-in">${icon('search', 18)}<input placeholder="${palHint}…" aria-label="${palHint}" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list"></div><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div><div class="pal-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> move</span><span><span class="kbd">↵</span> open</span><span><span class="kbd">esc</span> close</span></div>`;
+  m.box.innerHTML = `<div class="pal-in">${icon('search', 18)}<input placeholder="${palHint}…" aria-label="${palHint}" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list"></div><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div><div class="pal-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> move</span><span><span class="kbd">↵</span> open</span><span><span class="kbd">esc</span> close</span><button type="button" class="pal-keys-btn" id="pal-keys-btn" title="All keyboard shortcuts"><span class="kbd">?</span> shortcuts</button></div>`;
   const inp = $('input', m.box),
     list = $('.pal-list', m.box);
   let items = [],
@@ -763,14 +851,7 @@ function openPalette() {
             label: 'Close all tabs',
             icon: 'x',
             kw: 'close all tabs workbench clear',
-            run: () => {
-              const { closed } = workbench.closeAllTabs(current, Hub);
-              if (closed.length) {
-                workbench.renderTabBar('home', Hub);
-                if (current !== 'home') go('home');
-                toast(`Closed ${closed.length} tabs`);
-              }
-            },
+            run: () => workbench.closeAllWithUndo(current, Hub),
           },
         ]
       : []),
@@ -905,6 +986,10 @@ function openPalette() {
     if (it) run(+it.dataset.i);
   });
   render();
+  $('#pal-keys-btn', m.box)?.addEventListener('click', () => {
+    m.close();
+    showKeys();
+  });
   inp.focus();
 }
 Hub.openPalette = openPalette;
@@ -962,6 +1047,32 @@ document.addEventListener('keydown', e => {
     modalStack[modalStack.length - 1].close();
     return;
   }
+  if (document.documentElement.dataset.mobileNav === 'open' && !modalStack.length) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setMobileNav(false);
+      return;
+    }
+    if (e.key === 'Tab') {
+      const sb = $('#sidebar');
+      const list = sb ? visibleFocusables(sb) : [];
+      if (list.length) {
+        const first = list[0];
+        const last = list[list.length - 1];
+        const active = document.activeElement;
+        if (e.shiftKey) {
+          if (active === first || active === sb || (sb && !sb.contains(active))) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || (sb && !sb.contains(active))) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+      return;
+    }
+  }
   if (modalStack.length || isTyping(e.target)) return;
   if (e.altKey && !e.ctrlKey && !e.metaKey) {
     if (e.key.toLowerCase() === 's') {
@@ -978,7 +1089,10 @@ document.addEventListener('keydown', e => {
     }
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (Hub.keyHandler) {
+  if (workbench.activePane() === 'split' && workbench.splitId(Hub)) {
+    workbench.dispatchKey(e);
+    if (e.defaultPrevented) return;
+  } else if (Hub.keyHandler) {
     Hub.keyHandler(e);
     if (e.defaultPrevented) return;
   }
@@ -1055,6 +1169,9 @@ Hub.boot = function () {
   appearance.onChange(syncSidebarBtn);
   const sbBtn = $('#sidebar-toggle');
   if (sbBtn) sbBtn.addEventListener('click', () => appearance.toggleSidebar());
+  $('#mob-nav-btn')?.addEventListener('click', () => Hub.toggleMobileNav());
+  $('#mob-nav-close')?.addEventListener('click', () => setMobileNav(false));
+  $('#nav-scrim')?.addEventListener('click', () => setMobileNav(false));
   workbench.initResizer();
   $('#tb-split-btn')?.addEventListener('click', () => {
     if (workbench.splitId(Hub)) workbench.closeSplit(current, Hub);
@@ -1067,13 +1184,11 @@ Hub.boot = function () {
   initDockFit();
   const badge = $('#conn-badge');
   if (badge) {
-    badge.addEventListener('click', () => {
-      if (connection.canToggleOnline()) connection.toggleOffline(true);
-      else if (Hub.openCustomize) Hub.openCustomize('connection');
-    });
+    badge.addEventListener('click', () => Hub.toggleOnlineWithConfirm());
   }
   $('#jump-kbd').textContent = isMac ? '⌘K' : 'Ctrl K';
   $('#jump').addEventListener('click', openPalette);
+  $('#keys-btn')?.addEventListener('click', showKeys);
   $('#theme').addEventListener('click', toggleTheme);
   $('#tb-pin').addEventListener('click', () => togglePin());
   $('#nav').addEventListener('click', e => {
