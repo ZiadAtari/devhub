@@ -217,6 +217,8 @@ async function runScenario(browser, sc, url) {
   const switchWorst = switches.reduce((m, s) => (s.wall > m.wall ? s : m), switches[0]);
   const switchAvg = switches.reduce((n, s) => n + s.wall, 0) / switches.length;
   const switchAnimatedMax = Math.max(...switches.map(s => s.started));
+  // Main-thread work per switch: steadier than wall time between runs (CI runners swing ~2x in wall time).
+  const switchTaskAvg = switches.reduce((n, s) => n + s.task, 0) / switches.length;
 
   // Open a new ticket.
   await page.goto(scUrl.replace('#/home', '#/tasks'));
@@ -299,6 +301,7 @@ async function runScenario(browser, sc, url) {
     throttle: THROTTLE,
     bootMs: round1(boot),
     switchAvgMs: round1(switchAvg),
+    switchTaskAvgMs: round1(switchTaskAvg),
     switchAnimatedMax,
     switchWorst: { id: switchWorst.id, ms: round1(switchWorst.wall), style: round1(switchWorst.style) },
     switches: switches.map(s => ({ id: s.id, wall: s.wall, task: round1(s.task) })),
@@ -361,7 +364,7 @@ try {
     const r = await runScenario(browser, sc, url);
     results.push(r);
     console.log(
-      `${r.id.padEnd(11)} | boot ${r.bootMs}ms | switch avg ${r.switchAvgMs}ms anim ${r.switchAnimatedMax} worst ${r.switchWorst.ms}ms (${r.switchWorst.id}) | ticket ${r.ticketOpenMs}ms (paint ${r.ticketPaintMs}ms) | typing ${r.typing.msPerKey}ms/key (${r.typing.taskPerKey} main) ${r.typing.writesPerKey} writes/key (${r.typing.writesPerWindow}/window) | palette ${r.paletteOpenMs}ms | anims home ${r.home.running}/${r.home.infinite}∞ dialog ${r.dialog.running}/${r.dialog.infinite}∞ | backdrop ${r.home.backdrop}/${r.dialog.backdrop}`,
+      `${r.id.padEnd(11)} | boot ${r.bootMs}ms | switch avg ${r.switchAvgMs}ms (${r.switchTaskAvgMs} main) anim ${r.switchAnimatedMax} worst ${r.switchWorst.ms}ms (${r.switchWorst.id}) | ticket ${r.ticketOpenMs}ms (paint ${r.ticketPaintMs}ms) | typing ${r.typing.msPerKey}ms/key (${r.typing.taskPerKey} main) ${r.typing.writesPerKey} writes/key (${r.typing.writesPerWindow}/window) | palette ${r.paletteOpenMs}ms | anims home ${r.home.running}/${r.home.infinite}∞ dialog ${r.dialog.running}/${r.dialog.infinite}∞ | backdrop ${r.home.backdrop}/${r.dialog.backdrop}`,
     );
   }
 } finally {

@@ -362,7 +362,22 @@ function send(id, text) {
   if (current === id && inbox) openTool(id);
   return true;
 }
+// Lets the highlight/focus changes of a tool switch jump instead of animating (see `[data-switching]`
+// in base.css). Cleared two frames later, once the new tool has painted.
+let switchingFrame = 0;
+function markSwitching() {
+  const root = document.documentElement;
+  if (typeof requestAnimationFrame !== 'function') return;
+  root.dataset.switching = '';
+  const token = ++switchingFrame;
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (token === switchingFrame) delete root.dataset.switching;
+    }),
+  );
+}
 function openTool(id, arg) {
+  markSwitching();
   setMobileNav(false);
   const t = Hub.byId[id] || Hub.byId[String(id).toLowerCase()] || Hub.byId.home;
   if (t.id !== id) {

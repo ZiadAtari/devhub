@@ -1178,6 +1178,15 @@
     animation-play-state: paused !important;
   }
 
+  /* Tool switch (src/core/hub.js openTool): for two frames, state changes jump instead of fading.
+     A switch moves the sidebar highlight and the tab highlight and focuses the new tool's input;
+     each of those 120 ms colour/focus-ring transitions repainted the whole new tool on every frame
+     (2.5.0 at 6x CPU: ~26 paints per switch, ~45 ms of extra paint). Kept to the few parts a switch
+     changes, so adding/removing the class only restyles those. */
+  :root[data-switching] :is(.nav-item, .wb-tab, .wb-tab-go, .wb-tab-x, #tb-pin, .input, .dh-select-trigger) {
+    transition: none !important;
+  }
+
   /* Low graphics (Customize → Appearance → Performance). These sit in the first layer, so their
      !important beats every later layer, packs and Style Studio included. Motion is what costs most
      on a slow machine: each transition or animation restyles and repaints for every frame it runs. */

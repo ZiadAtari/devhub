@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.1
+
+Faster tool switching and dropdowns on slow machines. Measured at 6x CPU slowdown in headless Chromium against 2.5.0.
+
+- **Tool switches no longer animate the highlight moves (`src/core/hub.js`, `base.css`):** for two frames after a switch, `<html data-switching>` turns off transitions on the sidebar item, tab, pin and the input the new tool focuses. Those 120 ms colour/focus-ring fades repainted the whole freshly rendered tool every frame (~26 paints per switch in DevHub Light). Main-thread work per warm switch: Light 78 → 57 ms, paint 60 → 14 ms; Patchbay and Liquid Glass animate 10 elements per switch instead of 15.
+- **Tab bar measures in the next frame (`src/core/workbench.js`):** 2.4.0's active-tab `scrollIntoView` and edge fades forced a full style + layout of the new tool right after it rendered, before late DOM writes (select enhancement, the tool's own updates), so the frame laid it out again. Now done once in `requestAnimationFrame`, and only scrolls when the tab is cut off.
+- **Sidebar footer fit ignores per-switch attributes (`src/core/dock-fit.js`):** it re-measured the footer (2 forced layouts) whenever any `<html>` attribute was set, which every switch does (`data-active-tool`). Unchanged values and switch-only attributes are skipped now.
+- **Cheaper dropdowns (`src/core/select.js`, `select.css`):** opening + closing a dropdown went from ~330 to ~175 ms of main-thread work. The trigger's border/focus-ring/background no longer fade on open/close (it repainted its whole dialog every frame), and options no longer stagger in one by one (one compositor layer per option); the menu itself still fades and slides in. The `<body>` observer skips added nodes that hold no `<select>` with a tag lookup instead of matching the full selector, and ignores its own wrapping.
+- **`perf:slow` reports main-thread work per switch** (`switchTaskAvgMs`, shown as `(N main)`), which is steadier than wall time on CI runners that swing ~2x between runs.
+
 ## 2.5.0
 
 Animated, theme- and Style-Pack-aware dropdown menus across DevHub, plus a **People** field and search filtering in Tasks.

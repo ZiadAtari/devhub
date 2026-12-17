@@ -153,7 +153,6 @@ export function enhanceSelect(sel) {
       b.id = `${listId}-o${idx}`;
       b.setAttribute('role', 'option');
       b.dataset.idx = String(idx);
-      b.style.setProperty('--dh-i', String(Math.min(idx, 7)));
       const isSel = o.selected || idx === sel.selectedIndex;
       if (isSel) b.classList.add('is-selected');
       b.setAttribute('aria-selected', isSel ? 'true' : 'false');
@@ -359,6 +358,9 @@ export function enhanceSelect(sel) {
 
 export function enhanceSelectsIn(root) {
   if (!root || root.nodeType !== 1) return;
+  // Most added nodes hold no <select> (tool renders, editor lines, list rows, toasts). The tag lookup
+  // is far cheaper than matching SELECT_SEL's :not() chain against every descendant.
+  if (root.tagName !== 'SELECT' && !root.getElementsByTagName('select').length) return;
   if (root.matches?.(SELECT_SEL)) enhanceSelect(root);
   for (const s of root.querySelectorAll(SELECT_SEL)) enhanceSelect(s);
 }
@@ -390,6 +392,8 @@ export function initSelects() {
   if (!rootObserver && typeof MutationObserver !== 'undefined') {
     rootObserver = new MutationObserver(recs => {
       for (const r of recs) {
+        // Our own wrapping (wrap.append(sel, trigger)) re-adds the select: skip it.
+        if (r.target.classList?.contains('dh-select')) continue;
         for (const n of r.addedNodes) if (n.nodeType === 1) enhanceSelectsIn(n);
       }
       if (activeCtrl && !activeCtrl.sel.isConnected) activeCtrl.close({ immediate: true });

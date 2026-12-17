@@ -19,11 +19,16 @@
     text-align: left;
     cursor: pointer;
     user-select: none;
+    /* Hover fades only. Opening/closing changes border, focus ring and background at once: animating
+       those repainted the trigger's whole layer (often a dialog) every frame, ~60% of the paint work
+       of opening a dropdown at 6x CPU. */
     transition:
-      border-color 0.14s ease,
       background-color 0.14s ease,
-      box-shadow 0.14s ease,
       color 0.14s ease;
+  }
+  .dh-select.is-open .dh-select-trigger,
+  .dh-select-trigger.is-open {
+    transition: none;
   }
   .dh-select-trigger.input {
     padding: 0 10px 0 12px;
@@ -130,17 +135,11 @@
     font-size: 13px;
     cursor: pointer;
     text-align: left;
-    opacity: 0;
-    transform: translateY(-3px);
+    /* The menu itself fades and slides in (one composited layer). Options no longer stagger in on
+       their own: one layer per option cost ~25% of the open work at 6x CPU for a barely visible effect. */
     transition:
       background-color 0.11s ease,
-      color 0.11s ease,
-      opacity 0.14s ease calc(var(--dh-i, 0) * 14ms),
-      transform 0.18s var(--fx-ease, var(--dh-ease)) calc(var(--dh-i, 0) * 14ms);
-  }
-  .menu.dh-select-menu.is-open .dh-select-opt {
-    opacity: 1;
-    transform: translateY(0);
+      color 0.11s ease;
   }
   .menu.dh-select-menu .dh-select-opt:hover:not(:disabled),
   .menu.dh-select-menu .dh-select-opt.is-active:not(:disabled) {
