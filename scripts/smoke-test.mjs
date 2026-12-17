@@ -147,19 +147,29 @@ await page.fill('#res-in', 'https://github.com/ZiadAtari/devhub/pull/1');
 await page.press('#res-in', 'Enter');
 await page.click('#tk-work');
 await page.keyboard.press('Escape');
-await page.waitForTimeout(150);
-const linked = await page.evaluate(() => {
-  const ts = JSON.parse(localStorage.getItem('devhub:data')).items.tasks.tasks;
-  const a = ts.find(t => t.id === 'T-1'),
-    b = ts.find(t => t.id === 'T-2'),
-    c = ts.find(t => t.title === 'Smoke subtask');
-  return (
-    a.links.some(l => l.type === 'blocked-by' && l.id === 'T-2') &&
-    b.links.some(l => l.type === 'blocks' && l.id === 'T-1') &&
-    c.links.some(l => l.type === 'parent' && l.id === 'T-1') &&
-    a.resources[0].kind === 'url'
+// Saves are debounced, so poll until all four writes land instead of reading once after a fixed wait.
+const linked = await page
+  .waitForFunction(
+    () => {
+      const data = JSON.parse(localStorage.getItem('devhub:data') || 'null');
+      const ts = data?.items?.tasks?.tasks || [];
+      const a = ts.find(t => t.id === 'T-1'),
+        b = ts.find(t => t.id === 'T-2'),
+        c = ts.find(t => t.title === 'Smoke subtask');
+      return !!(
+        a?.links?.some(l => l.type === 'blocked-by' && l.id === 'T-2') &&
+        b?.links?.some(l => l.type === 'blocks' && l.id === 'T-1') &&
+        c?.links?.some(l => l.type === 'parent' && l.id === 'T-1') &&
+        a?.resources?.[0]?.kind === 'url'
+      );
+    },
+    null,
+    { timeout: 5000 },
+  )
+  .then(
+    () => true,
+    () => false,
   );
-});
 linked ? ok('links stored on both tickets, subtask and context item saved') : fail('links not stored');
 (await page.locator('#tk-focus:not([hidden])', { hasText: 'T-1' }).count())
   ? ok('working-on ticket shown in sidebar')
