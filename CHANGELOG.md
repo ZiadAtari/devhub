@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **YAML (js-yaml 5):** Convert data and the Lockfile inspector use js-yaml 5. When writing YAML, values other parsers would read as booleans (`yes`, `on`, `n`) are now quoted. Empty or comment-only YAML still converts to nothing instead of an error, and big numbers keep their exact digits.
+
 ## 1.0.0
 
 First stable release, and the first one in the public repository.
