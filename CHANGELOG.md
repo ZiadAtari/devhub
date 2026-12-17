@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.5.0
+
+Animated, theme- and Style-Pack-aware dropdown menus across DevHub, plus a **People** field and search filtering in Tasks.
+
+### Enhanced Dropdowns & Style Pack Integration
+
+- **Progressive `<select>` Enhancement (`src/core/select.js`, `src/core/select.css`):** Progressively upgrades `<select class="input">` and `<select class="ghost-in">` across all built-in tools, modals, and Custom Tools into animated `.menu.dh-select-menu` listboxes while keeping the native `<select>` in the DOM for full event, `innerHTML`, and programmatic `.value` compatibility.
+- **Unified Search-Bar Motion Language:** Mirrors `.dh-search` / `.dh-sug` choreography with `--fx-ease` / `--dh-menu-dur` entrance glides, rotating `--accent` chevrons, `.has-val` active-filter borders, staggered option reveal, `--accent-weak` selected rows, `<optgroup>` headers, full keyboard navigation + typeahead, automatic viewport bottom/top flip, and modal `.overlay` mounting so `#app.inert` never blocks clicks.
+- **Action `.menu` Popovers & Material / Pack Support:** Added matching `dh-menu-in` entrance motion to all `.menu` popovers, added `select` (inheriting from `input`) and `menu.item` (`:on`) to Style Pack v3 (`src/core/pack-v3.js` & `schema/devhub-pack.schema.json`), updated `material-presets.js` (`borders`, `enclosure`, `controls: 'pill'`, `motion`), and preserved automatic `effects.glass` Liquid Glass refraction on dropdown menus while keeping `minimal` under its 410 KB single-file budget.
+
+### Tasks: People Involved & Search Filtering
+
+- **People Field (`src/tools/tasks/db.js`, `ticket.js`):** Added normalized `people` storage on tickets (`normalizePeople()`, `DB.people()`), a **People** editor input with `<datalist id="tk-peoplelist">` autocomplete in the ticket dialog, and `**People:**` in Markdown/Slack/Jira context copies.
+- **Board, List & Exports (`src/tools/tasks/index.js`, `tasks.css`):** Displays `.badge.person` pills on Board cards, adds a sortable **People** column in List view, and includes `people` in CSV exports.
+- **Search & Palette Filtering (`src/tools/tasks/index.js`, `src/lib/search-bar.js`):** Added `people:<name>`, `person:<name>`, quoted multi-word names (`people:"Alice Chen"`), `@<name>` matching against `People`, and free-text indexing in both the Tasks search bar (with `people:` + top-people suggestion chips) and the Command Palette.
+
 ## 2.4.0
 
 Foundation workbench UX, mobile navigation, split-pane responsiveness, accessibility, and safety upgrades across all themes and Style Packs.

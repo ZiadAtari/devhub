@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { DB, guessKind } from '../src/tools/tasks/db.js';
+import { DB, guessKind, normalizePeople, contextMarkdown } from '../src/tools/tasks/db.js';
+import { matcher } from '../src/tools/tasks/index.js';
 
 beforeEach(() => {
   localStorage.clear();
@@ -41,11 +42,44 @@ describe('tasks data', () => {
     ).toEqual(['T-5', 'T-6']);
   });
   it('normalizes bad fields', () => {
-    DB.replace({ tasks: [{ id: 'T-1', status: 'weird', priority: 9, tags: 'x' }] });
+    DB.replace({ tasks: [{ id: 'T-1', status: 'weird', priority: 9, tags: 'x', people: 42 }] });
     const t = DB.get('T-1');
     expect(t.status).toBe('todo');
     expect(t.priority).toBe(3);
     expect(Array.isArray(t.tags)).toBe(true);
+    expect(t.people).toEqual([]);
+  });
+  it('stores, normalizes, lists, and exports people involved', () => {
+    expect(normalizePeople(' Alice Chen , bob, alice chen,  ')).toEqual(['Alice Chen', 'bob']);
+    const a = DB.create({ title: 'API review', people: ['Alice Chen', 'Bob'] });
+    const b = DB.create({ title: 'Docs', people: 'bob, Clara' });
+    expect(a.people).toEqual(['Alice Chen', 'Bob']);
+    expect(b.people).toEqual(['bob', 'Clara']);
+    expect(DB.people()).toEqual(['Alice Chen', 'Bob', 'Clara']);
+
+    DB.update(a.id, { people: 'Alice Chen, Dan' });
+    expect(DB.get(a.id).people).toEqual(['Alice Chen', 'Dan']);
+    expect(contextMarkdown(DB.get(a.id))).toContain('**People:** Alice Chen, Dan');
+  });
+});
+
+describe('tasks search matcher (people)', () => {
+  it('filters tickets by people:, person:, @name, quoted names, and free text', () => {
+    const a = DB.create({ title: 'Fix auth', people: ['Alice Chen', 'Bob'] });
+    const b = DB.create({ title: 'Ship UI', people: ['Clara'] });
+    const c = DB.create({ title: 'Refactor', desc: 'ping @clara on slack' });
+
+    const ids = q =>
+      DB.all()
+        .filter(matcher(q))
+        .map(t => t.id);
+
+    expect(ids('people:alice')).toEqual([a.id]);
+    expect(ids('people:"Alice Chen"')).toEqual([a.id]);
+    expect(ids('person:bob')).toEqual([a.id]);
+    expect(ids('@clara')).toEqual([b.id, c.id]);
+    expect(ids('chen')).toEqual([a.id]);
+    expect(ids('people:clara')).toEqual([b.id]);
   });
 });
 

@@ -169,11 +169,17 @@
   margin-top: 8px;
   align-items: center;
 }
-.tag {
+.tag,
+.person {
   font-family: var(--sans);
   font-size: 11px;
   letter-spacing: 0;
   padding: 1px 7px;
+}
+.person {
+  color: var(--accent2);
+  background: color-mix(in srgb, var(--accent2) 13%, transparent);
+  border-color: color-mix(in srgb, var(--accent2) 28%, transparent);
 }
 .meta-i,
 .due {
@@ -581,6 +587,14 @@ select.ghost-in {
   appearance: none;
   -webkit-appearance: none;
 }
+.dh-select-trigger.ghost-in {
+  height: auto;
+  padding: 4px 6px;
+}
+.dh-select.is-open .dh-select-trigger.ghost-in {
+  background: var(--panel2);
+  border-color: var(--accent);
+}
 .side-sec {
   padding: 12px 0;
   border-bottom: 1px solid var(--border);
@@ -623,11 +637,13 @@ select.ghost-in {
   display: flex;
   gap: 6px;
 }
-.side-form-row .input {
+.side-form-row .input,
+.side-form-row .dh-select {
   flex: 1;
   min-width: 0;
 }
-.side-form select.input {
+.side-form select.input,
+.side-form .dh-select {
   width: 100%;
 }
 .side-empty {

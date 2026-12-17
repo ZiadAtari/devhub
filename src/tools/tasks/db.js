@@ -102,6 +102,21 @@ function logEvent(t, at, text) {
   t.log.push({ at, kind: 'event', text });
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+export function normalizePeople(raw) {
+  const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (typeof item !== 'string') continue;
+    const name = item.trim().replace(/\s+/g, ' ');
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+  }
+  return out;
+}
 export const fmtDur = ms => {
   const m = Math.round(ms / 6e4);
   if (m < 1) return '<1m';
@@ -122,6 +137,7 @@ export const DB = {
       t.title = t.title || '';
       t.desc = t.desc || '';
       t.tags = Array.isArray(t.tags) ? t.tags : [];
+      t.people = normalizePeople(t.people);
       t.checklist = Array.isArray(t.checklist) ? t.checklist : [];
       t.log = Array.isArray(t.log) ? t.log : [];
       if (!STATUSES.some(x => x.id === t.status)) t.status = 'todo';
@@ -294,6 +310,16 @@ export const DB = {
   mentions() {
     return this.index().mentions;
   },
+  people() {
+    const map = new Map();
+    this.state.tasks.forEach(t => {
+      (t.people || []).forEach(p => {
+        const key = p.toLowerCase();
+        if (!map.has(key)) map.set(key, p);
+      });
+    });
+    return [...map.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  },
 
   create(f) {
     f = f || {};
@@ -307,6 +333,7 @@ export const DB = {
       status,
       priority: 3,
       tags: [],
+      people: [],
       due: '',
       checklist: [],
       log: [{ at: now, kind: 'event', text: 'Created' }],
@@ -318,8 +345,8 @@ export const DB = {
       resources: [],
       time: 0,
     };
-    ['title', 'priority', 'due', 'tags', 'desc'].forEach(k => {
-      if (f[k] != null) t[k] = f[k];
+    ['title', 'priority', 'due', 'tags', 'people', 'desc'].forEach(k => {
+      if (f[k] != null) t[k] = k === 'people' ? normalizePeople(f[k]) : f[k];
     });
     this.state.tasks.push(t);
     this._idx = null;
@@ -351,7 +378,8 @@ export const DB = {
     }
     if (patch.priority && +patch.priority !== t.priority)
       logEvent(t, Date.now(), `Priority: ${PRI[t.priority]} → ${PRI[patch.priority]}`);
-    Object.assign(t, patch);
+    const patchData = patch.people !== undefined ? { ...patch, people: normalizePeople(patch.people) } : patch;
+    Object.assign(t, patchData);
     t.updated = Date.now();
     this.save();
     if (unblocked.length) DevHub.toast(`Unblocked: ${unblocked.map(o => o.id).join(', ')}`);
@@ -603,6 +631,7 @@ export function contextMarkdown(t, opt) {
   const meta = [`**Status:** ${statusName(t.status)}`, `**Priority:** ${PRI[t.priority]}`];
   if (t.due) meta.push(`**Due:** ${t.due}`);
   if (t.tags.length) meta.push(`**Tags:** ${t.tags.join(', ')}`);
+  if (t.people.length) meta.push(`**People:** ${t.people.join(', ')}`);
   if (DB.timeOn(t) > 6e4) meta.push(`**Time spent:** ${fmtDur(DB.timeOn(t))}`);
   line(meta.join(' · '));
   if (t.desc.trim()) {

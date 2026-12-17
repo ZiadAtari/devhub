@@ -17,7 +17,7 @@ function isPrefixToken(token) {
 }
 
 function splitWords(value) {
-  return value.trim().split(/\s+/).filter(Boolean);
+  return value.trim().match(/(?:[^\s"]+|"[^"]*")+/g) || [];
 }
 
 /** Ensures `.has-val` state and a single inline clear button inside `.dh-search`. */

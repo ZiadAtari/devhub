@@ -18,6 +18,7 @@ import {
   fmtDur,
   snippets,
   contextMarkdown,
+  normalizePeople,
 } from './db.js';
 
 const { $, esc, icon, toast, modal, fmtDate, go } = DevHub;
@@ -79,6 +80,7 @@ export function openTicket(id, isNew, trail) {
         !t.title.trim() &&
         !t.desc.trim() &&
         !t.checklist.length &&
+        !t.people.length &&
         !t.log.some(l => l.kind === 'note') &&
         !t.links.length &&
         !t.resources.length;
@@ -139,11 +141,15 @@ export function openTicket(id, isNew, trail) {
             .join('')}</select></label>
           <label class="prop"><span>Due</span><input class="ghost-in" type="date" data-f="due"></label>
           <label class="prop"><span>Tags</span><input class="ghost-in" data-f="tags" placeholder="None" list="tk-taglist"></label>
+          <label class="prop"><span>People</span><input class="ghost-in" data-f="people" placeholder="None" list="tk-peoplelist"></label>
           <div class="prop" id="tk-time-row" hidden><span>Time</span><b id="tk-time"></b></div>
         </div>
         <datalist id="tk-taglist">${[...new Set(DB.all().flatMap(x => x.tags))]
           .sort()
           .map(g => `<option value="${esc(g)}">`)
+          .join('')}</datalist>
+        <datalist id="tk-peoplelist">${DB.people()
+          .map(p => `<option value="${esc(p)}">`)
           .join('')}</datalist>
 
         <section class="side-sec"><div class="side-h"><span>Linked tickets</span><button class="btn ghost sm icon" data-toggle="tk-addlink" title="Link a ticket">${icon('plus', 15)}</button></div>
@@ -186,6 +192,7 @@ export function openTicket(id, isNew, trail) {
   $('[data-f=priority]', B).value = t.priority;
   $('[data-f=due]', B).value = t.due;
   $('[data-f=tags]', B).value = t.tags.join(', ');
+  $('[data-f=people]', B).value = t.people.join(', ');
   const upd = patch => {
     DB.update(t.id, patch);
     renderMeta();
@@ -228,6 +235,11 @@ export function openTicket(id, isNew, trail) {
     ];
     e.target.value = tags.join(', ');
     upd({ tags });
+  });
+  $('[data-f=people]', B).addEventListener('change', e => {
+    const people = normalizePeople(e.target.value);
+    e.target.value = people.join(', ');
+    upd({ people });
   });
   if (prev) $('#tk-back', B).addEventListener('click', () => jump(prev));
 

@@ -17,7 +17,11 @@ export function fontDataUri(pkg, file) {
   const target = path.join(dir, 'package', 'files', file);
   if (!fs.existsSync(target)) {
     fs.mkdirSync(dir, { recursive: true });
-    const tgz = execFileSync('npm', ['pack', pkg, '--silent', '--pack-destination', dir], { encoding: 'utf8' })
+    const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    const tgz = execFileSync(npmCmd, ['pack', pkg, '--silent', '--pack-destination', dir], {
+      encoding: 'utf8',
+      shell: process.platform === 'win32',
+    })
       .trim()
       .split('\n')
       .pop();

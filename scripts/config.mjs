@@ -310,6 +310,8 @@ export function generateVirtualEntry(resolved) {
   }
 
   if (resolved.styleStudio !== false) {
+    lines.push("import { initSelects } from '/src/core/select.js';");
+    lines.push('initSelects();');
     lines.push("import { initStyleStudioFeature } from '/src/core/style-studio.js';");
     lines.push('initStyleStudioFeature();');
   }
