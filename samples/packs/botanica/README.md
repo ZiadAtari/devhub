@@ -10,7 +10,7 @@ and the pointer casts dappled sunlight; at night fireflies blink in the dark and
 | ![Tasks on specimen paper](screenshots/light-tasks.webp) | ![JSON tool at night](screenshots/dark-json.webp) |
 
 **Import:** Customize → Themes → Import pack… → [`devhub-pack-botanica.json`](devhub-pack-botanica.json), then
-trust its custom CSS. Needs DevHub 2.1.0+.
+trust its custom CSS. Needs DevHub v01.00.00+.
 
 ## What it demonstrates
 

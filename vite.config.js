@@ -56,6 +56,17 @@ const dynamicCsp = () => ({
     ),
 });
 
+// Credits the third-party code bundled into the single file (see THIRD_PARTY_NOTICES.md).
+const notices = () => ({
+  name: 'devhub-notices',
+  apply: 'build',
+  transformIndexHtml: html =>
+    html.replace(
+      /<head>/i,
+      `<head>\n<!-- DevHub ${pkg.version} ${repoUrl}\n     Includes js-yaml (MIT License, Copyright (C) 2011-2015 by Vitaly Puzrin).\n     Third-party notices: ${repoUrl}/blob/main/THIRD_PARTY_NOTICES.md -->`,
+    ),
+});
+
 // Name the output dist/<output.filename> instead of dist/index.html.
 const renameOutput = () => ({
   name: 'devhub-rename-output',
@@ -86,6 +97,7 @@ export default defineConfig({
     devhubCssLayers(),
     devhubComposer(),
     dynamicCsp(),
+    notices(),
     viteSingleFile({ removeViteModuleLoader: true }),
     renameOutput(),
   ],

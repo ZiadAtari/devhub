@@ -23,7 +23,7 @@ Check a screenshot against the design: measure gaps, pick colours, test contrast
 
 - **Pasted and dropped images** arrive as `{ type: 'image', bitmap }` events in the Worker.
 - **`keep` and `info.kept`:** one image saved per tool in local IndexedDB and handed back to `setup()` on the next run.
-- **`download`** of a generated Blob (the annotated PNG) and **text `copy`** (new in DevHub 2.3.0).
+- **`download`** of a generated Blob (the annotated PNG) and **text `copy`**.
 - **Pointer events** with buttons and modifiers (Shift, right click, middle drag), **wheel** and **keyboard** events, and the **`cursor`** return value (crosshair, grab, pointer).
 - **Params editor:** `select`, `range`, `color` and `checkbox` fields.
 - **`info.theme`** for every colour and font of the chrome around the screenshot.

@@ -181,7 +181,7 @@ await page.keyboard.press('Escape');
 
 // 4. Version, CSP, palette, data dialog.
 const ver = await page.textContent('#version');
-/^v\d+\.\d+\.\d+/.test(ver) ? ok('version shown: ' + ver) : fail('version text: ' + ver);
+/^v\d{2,}\.\d{2,}\.\d{2,}/.test(ver) ? ok('version shown: ' + ver) : fail('version text: ' + ver);
 const csp = await page.$eval('meta[http-equiv="Content-Security-Policy"]', m => m.content).catch(() => '');
 csp.includes("default-src 'none'") && csp.includes('connect-src') && csp.includes('worker-src blob:')
   ? ok('CSP present with worker-src blob:')

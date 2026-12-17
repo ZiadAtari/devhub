@@ -1,6 +1,21 @@
 # Changelog
 
-## 2.5.1
+## v01.00.00
+
+First stable release, and the first one in the public repository.
+
+- **New version numbers:** releases are now numbered `vMM.mm.pp`, each part two digits, starting from `v01.00.00`. DevHub shows its version the same way. `package.json` keeps plain semver (`1.0.0`) because npm rejects leading zeros; CI makes the tag from it. Builds before this were development builds numbered 0.2.0 to 2.5.1, listed below.
+- **Neutral test pack:** the Dune perf/visual test pack is now **Dune** (`test/fixtures/packs/dune.json`). It has the same layout, colours and fonts, so perf budgets are unchanged, but no third-party brand name or logo.
+- **Third-party notices:** new `THIRD_PARTY_NOTICES.md` credits js-yaml (MIT), the Catppuccin, Nord and Solarized palettes (MIT), and the OFL fonts embedded in the sample and test packs. Built `DevHub.html` files now start with a short comment crediting js-yaml and linking the notices.
+- **Contributor files:** `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reports), issue templates for bugs and tool ideas, and a pull request template.
+- **CI permissions:** the Build workflow is read-only by default. Publishing a release moved to its own `release` job, the only one with write access, and it never runs on pull requests.
+- **AGENTS.md:** now says to bump the version in every PR, matching how releases work.
+
+## Development builds (before v01.00.00)
+
+These builds came before the first stable release and used the old numbering.
+
+### 2.5.1
 
 Faster tool switching and dropdowns on slow machines. Measured at 6x CPU slowdown in headless Chromium against 2.5.0.
 
@@ -10,50 +25,50 @@ Faster tool switching and dropdowns on slow machines. Measured at 6x CPU slowdow
 - **Cheaper dropdowns (`src/core/select.js`, `select.css`):** opening + closing a dropdown went from ~330 to ~175 ms of main-thread work. The trigger's border/focus-ring/background no longer fade on open/close (it repainted its whole dialog every frame), and options no longer stagger in one by one (one compositor layer per option); the menu itself still fades and slides in. The `<body>` observer skips added nodes that hold no `<select>` with a tag lookup instead of matching the full selector, and ignores its own wrapping.
 - **`perf:slow` reports main-thread work per switch** (`switchTaskAvgMs`, shown as `(N main)`), which is steadier than wall time on CI runners that swing ~2x between runs.
 
-## 2.5.0
+### 2.5.0
 
 Animated, theme- and Style-Pack-aware dropdown menus across DevHub, plus a **People** field and search filtering in Tasks.
 
-### Enhanced Dropdowns & Style Pack Integration
+#### Enhanced Dropdowns & Style Pack Integration
 
 - **Progressive `<select>` Enhancement (`src/core/select.js`, `src/core/select.css`):** Progressively upgrades `<select class="input">` and `<select class="ghost-in">` across all built-in tools, modals, and Custom Tools into animated `.menu.dh-select-menu` listboxes while keeping the native `<select>` in the DOM for full event, `innerHTML`, and programmatic `.value` compatibility.
 - **Unified Search-Bar Motion Language:** Mirrors `.dh-search` / `.dh-sug` choreography with `--fx-ease` / `--dh-menu-dur` entrance glides, rotating `--accent` chevrons, `.has-val` active-filter borders, staggered option reveal, `--accent-weak` selected rows, `<optgroup>` headers, full keyboard navigation + typeahead, automatic viewport bottom/top flip, and modal `.overlay` mounting so `#app.inert` never blocks clicks.
 - **Action `.menu` Popovers & Material / Pack Support:** Added matching `dh-menu-in` entrance motion to all `.menu` popovers, added `select` (inheriting from `input`) and `menu.item` (`:on`) to Style Pack v3 (`src/core/pack-v3.js` & `schema/devhub-pack.schema.json`), updated `material-presets.js` (`borders`, `enclosure`, `controls: 'pill'`, `motion`), and preserved automatic `effects.glass` Liquid Glass refraction on dropdown menus while keeping `minimal` under its 410 KB single-file budget.
 
-### Tasks: People Involved & Search Filtering
+#### Tasks: People Involved & Search Filtering
 
 - **People Field (`src/tools/tasks/db.js`, `ticket.js`):** Added normalized `people` storage on tickets (`normalizePeople()`, `DB.people()`), a **People** editor input with `<datalist id="tk-peoplelist">` autocomplete in the ticket dialog, and `**People:**` in Markdown/Slack/Jira context copies.
 - **Board, List & Exports (`src/tools/tasks/index.js`, `tasks.css`):** Displays `.badge.person` pills on Board cards, adds a sortable **People** column in List view, and includes `people` in CSV exports.
 - **Search & Palette Filtering (`src/tools/tasks/index.js`, `src/lib/search-bar.js`):** Added `people:<name>`, `person:<name>`, quoted multi-word names (`people:"Alice Chen"`), `@<name>` matching against `People`, and free-text indexing in both the Tasks search bar (with `people:` + top-people suggestion chips) and the Command Palette.
 
-## 2.4.0
+### 2.4.0
 
 Foundation workbench UX, mobile navigation, split-pane responsiveness, accessibility, and safety upgrades across all themes and Style Packs.
 
-### Workbench, Split Pane & Home
+#### Workbench, Split Pane & Home
 
 - **Container-responsive Split Pane (`@container pane`):** `#view` and `#view-split` now act as inline-size containers so Home slots (`Notes`, `Up Next`, `Standup`) and two-column tool layouts adapt cleanly inside narrow split panes without clipping.
 - **Active Split-Pane Focus & Keyboard Routing:** Clicking or focusing either split pane highlights it with a `2px` top `--accent` hairline and routes tool `onKey` shortcuts to the active pane. Clicking a Workbench tab already open in Split View focuses or swaps panes instead of closing Split Pane, and `#split-resizer` now supports keyboard (`Arrow`/`Home`/`End`/`Enter`), touch, and vertical drag resizing.
 - **Tab Bar Overflow & Shared `Close all` Undo:** Active tabs auto-scroll into view with left/right scroll edge fades, and both the Tab Bar and Command Palette share `workbench.closeAllWithUndo()` (restoring closed tabs and the active split pane).
 - **Home `Quick` Shelf & Standup Polish:** Home's `Tool Index` now defaults to a `Quick` shelf backfilled to 6 curated/pinned/recent tools on a wider card grid, `Standup` fits its header (`since <day>` + `Mon–Fri`) and single-row footer (`Notes` + `Slack`/`Jira`/`MD`) cleanly at `1280×800`, and the first-run storage prompt uses calm neutral `.banner-info` styling instead of warning amber.
 
-### Mobile Experience (`<= 760px`)
+#### Mobile Experience (`<= 760px`)
 
 - **Labeled Slide-Over Drawer:** Replaced the locked `60px` unlabeled mobile icon rail with a `280px` slide-over drawer featuring a dedicated close button (`#mob-nav-close`), `<main inert>`, `Tab` focus trapping, and opener focus restoration.
 - **Mobile Tab Chrome & Touch Targets:** Removed the duplicate Workbench `.topbar` hamburger button, tucked secondary tabbar actions into a `⋯` overflow menu (`#wb-more-btn`), disabled Split Pane chrome on `<= 760px` phones (relying on Workbench tabs), and raised interactive mobile/coarse-pointer controls to `>= 44×44px`.
 
-### Privacy, Safety & Recovery
+#### Privacy, Safety & Recovery
 
 - **Centralized Offline → Online Confirmation:** Every path that enables outbound network access (`#conn-badge`, `#cu-net-toggle`, Command Palette `"Switch to Online mode"`, and remote sync adapter activation) now prompts `confirmDialog` via `Hub.confirmGoOnline()` / `Hub.toggleOnlineWithConfirm()`, while switching back to Offline remains instant.
 - **Backup, Reset & Built-in Recovery:** Replaced native `window.confirm()` on backup import with an item-summary `confirmDialog` + `Undo` toast, added `confirmDialog` + lossless `Undo` to Appearance and Home Layout resets, moved built-in tool/theme deletion behind `⋯` overflow menus with one-click **Restore built-ins**, and replaced Workspace's orange `Shown` buttons with calmer visibility pills.
 
-### Accessibility & Contrast
+#### Accessibility & Contrast
 
 - **Keyboard & ARIA Semantics:** Added a focus-visible `Skip to workspace` link, modal focus trapping + `#app.inert`, semantic `<button>` elements on Home cards, Up Next tickets, and Pack cards, a visible `?` shortcuts button in the sidebar and Command Palette footers, descriptive `aria-label`s, and valid sibling `[role="tab"]` buttons with Arrow/Home/End roving tabindex on `#tabbar` and `Tool Index`.
 - **Contrast & Native Controls:** Lifted `--faint` text and explicit `::placeholder` rules to WCAG AA (`>= 4.5:1`), lifted `--border2` control borders to WCAG 1.4.11 (`>= 3:1`), added a visible `.pal-in:focus-within` indicator, eliminated double `<select>` chevrons, isolated `#sidebar` scrollbars and ghost-button hover states inside the dark rail in Light mode, and ensured solid opaque `.modal` surfaces.
 - Added `test/core-ux.test.js` covering modal/drawer focus traps, centralized Offline → Online gates, backup/reset/close-all Undo, split-pane focus/routing, roving tablists, and Home Quick shelf backfill.
 
-## 2.3.1
+### 2.3.1
 
 Three sample Style Packs, as references for building your own.
 
@@ -64,7 +79,7 @@ Three sample Style Packs, as references for building your own.
 - Every sample's motion is in `customCss` behind `prefers-reduced-motion` or in `motion`, so Low graphics stops all of it. Measured with `perf:slow` at 6x CPU: all three pass the slow-machine budgets in Full and Low, with zero running animations in Low.
 - `test/sample-packs.test.js` checks that each sample imports with no validator warnings and keeps its custom CSS intact. The generators run the same validation and refuse to write a pack that would lose anything on import.
 
-## 2.3.0
+### 2.3.0
 
 Three showcase tools under `samples/tools/`, and live tools can copy text.
 
@@ -75,7 +90,7 @@ Three showcase tools under `samples/tools/`, and live tools can copy text.
 - **A live tool's frame can return `copy: 'some text'`** to copy text (a CSS value, a hex colour, a stack). Images still copy as before. Documented in docs/building-tools.md.
 - ESLint checks `samples/`: build scripts as Node, tool scripts as Worker scripts with a top-level `return`.
 
-## 2.2.3
+### 2.2.3
 
 Liquid Glass gets its refraction back, its toasts are readable, and new tickets open faster.
 
@@ -89,7 +104,7 @@ Liquid Glass gets its refraction back, its toasts are readable, and new tickets 
 - **While a dialog is open, only the dialog's glass refracts.** The page behind the scrim keeps its frost, which saves a displacement pass per frame while you type in a ticket.
 - `perf:slow` counts typing saves per 250 ms batching window instead of per key. When keys arrive slower than the window (Liquid Glass on CI types at ~225 ms/key), one save per key is still batched, and the old per-key limit failed `main` and PRs at random. Writing on every keystroke still fails.
 
-## 2.2.2
+### 2.2.2
 
 A safety net in CI, so fast releases don't bring back slowness or visual breakage.
 
@@ -100,7 +115,7 @@ A safety net in CI, so fast releases don't bring back slowness or visual breakag
 - On a push to `main` the perf checks only warn, so they never hold back a release.
 - The Press pack is now a test fixture (`test/fixtures/packs/press.json`).
 
-## 2.2.1
+### 2.2.1
 
 Sidebar footer fixes.
 
@@ -109,7 +124,7 @@ Sidebar footer fixes.
 - **The Online/Offline badge and the storage status always fit on one row**, in every pack. When a pack's type (uppercase mono, wide letter spacing, such as Press) makes them wider than the sidebar, the connection badge shows just its icon, then the storage status does too if needed. Their colours, tooltips and screen-reader labels still say what they are. The fit is measured, and it updates when you switch theme or pack, resize, or a label changes.
 - **Customize and the theme toggle are readable on dark sidebars again** in themes whose controls are styled for the light canvas (Wild Braun Light's keycap buttons drew them dark on dark).
 
-## 2.2.0
+### 2.2.0
 
 Every tool now follows the active Style Pack, not only the app chrome.
 
@@ -121,14 +136,14 @@ Every tool now follows the active Style Pack, not only the app chrome.
 - Fixed: the Log analyzer's `mark` highlight style leaked into every tool.
 - docs/building-tools.md §2.4: how to style a tool so packs reach it.
 
-## 2.1.0
+### 2.1.0
 
 Style Packs can react to the pointer.
 
 - **New `effects.pointer` effect plugin.** It sets `--mx`/`--my` (pointer position) on `#app`, and `--lx`/`--ly` (position inside) plus `data-lit` on the card, slot, input, panel or button under the pointer, so a pack can draw a spotlight, a crosshair or edges that light up with plain CSS. The properties don't inherit, so moving the pointer restyles only `#app` and one surface, at most once per frame. Off in Low graphics and Safe Style mode. See docs/building-themes.md §5.4.
 - Made for the new **Press** pack (tuxedo brutalist: oxblood ticker, stamped slabs that press in on hover, a drafting crosshair that follows the pointer), which is shared as a pack file rather than built in.
 
-## 2.0.3
+### 2.0.3
 
 Low graphics mode for slower computers.
 
@@ -143,7 +158,7 @@ Low graphics mode for slower computers.
   - A slow `:has()` rule on Home tool cards is now a class.
 - Effect plugins can provide `lowCss(cfg, ctx)` to give a cheap stand-in in Low graphics.
 
-## 2.0.2
+### 2.0.2
 
 Smoother dialogs and typing on slower machines.
 
@@ -151,37 +166,37 @@ Smoother dialogs and typing on slower machines.
 - **Saving while you type is batched.** Every change to tickets, notes or custom tools used to rewrite the whole saved document to browser storage straight away, once per keystroke. Changes still apply at once but are written about 250 ms after you stop, and always when the tab is hidden or closed. The linked data file is unchanged.
 - **Switching tabs doesn't rebuild the tab bar.** Clicking a tool or tab only moves the highlight unless tabs were opened, closed or renamed.
 
-## 2.0.1
+### 2.0.1
 
 UI/UX polish, Style Pack & core reliability fixes, and comprehensive open-source documentation.
 
-### UI & UX Polish
+#### UI & UX Polish
 
 - **Global dropdowns:** Replaced cramped native `<select>` carets with a crisp, theme-aware inline SVG chevron and balanced padding across `select.input`, `.sm`, and Home layout controls (preserving backgrounds across material wells presets).
 - **Expanding search bars & suggestions:** Added a shared `src/lib/search-bar.js` control (`initSearchBox`, `attachSearchSuggestions`) with compact default widths, smooth focus-expand transitions, inline clear (`×`), and staggered animated filter/query chips across Tasks, JSON filter, Error & status codes, Cheat sheets, Logs, Routes, Profile viewer, Lockfile inspector, and Snippets.
 - **Customize → Tools declutter:** Unified the tools list chrome, replaced bright accent `Shown` buttons with calm status pills, revealed bulk actions contextually on selection, distinguished `Import tool` from `Export setup` / `Restore setup…`, and moved CLI `Build config` (`devhub.config.json`) under a plain-English collapsible **Advanced: Custom HTML build (CLI)** section.
 
-### Fixes
+#### Fixes
 
 - **Security, trust & sync:** Audited and fixed per-scheme `customCss` capability gating and stripping (`capabilities.js`, `pack-engine.js`, `customize-ui.js`, `themes.js`), remote sync retry recovery after transient `'error'` states (`connection.js`), `isLocalUrl(URL)` handling, `rest` URL validation without stranding Online mode, stale `dataBase` cleanup in `dataFile.unlink()`, and `Hub.exportBuildConfig()` fallback to `'system'` when a custom pack is active.
 - **Core shell & merge:** Redirected to Home when the active tool is removed, preserved hash `arg` on `Hub.reload()`, fixed stale split-pane headers and hidden-tool filtering plus Enter/Space keyboard tab activation (`workbench.js`), guarded non-ID arrays and escaped task prefixes in `mergeDocs()` / `mergeTasks()`, moved `tasks`/`git`/`snippets` Command Palette providers cleanly into `DevHub.register({ palette })`, cleaned up `Regex` tester `ResizeObserver` / worker URL disposal, fixed `new-tool --register` CRLF handling on Windows, fixed `filter-lines` `g`-flag statefulness and `Ctrl+Enter` / `ImageBitmap` transfers in sandboxed script tools, and updated `Tool Builder` starters and CLI help flags.
 - **Style engine & JSON Schema:** Preserved per-scheme v3 blocks across `extends` inheritance, allowed registered custom skins/shells in `appearance.js`, honored pack `materials.radius` presets when untouched, aligned stacked `micro-grid` layers in `pack-v3.js`, implemented `tactile` motion and `glow`/`bloom` `strength`, fixed Painter/Liquid Glass cache invalidation and `validateDesignDraft` external-asset warnings, and synced `schema/devhub-pack.schema.json` with runtime v3 validation.
 
-### Documentation
+#### Documentation
 
 - Added a complete open-source `docs/` suite with Mermaid architecture/sequence/flow diagrams covering [`docs/architecture.md`](docs/architecture.md), [`docs/storage-sync-security.md`](docs/storage-sync-security.md), [`docs/building-tools.md`](docs/building-tools.md), [`docs/building-themes.md`](docs/building-themes.md), [`docs/development-and-testing.md`](docs/development-and-testing.md), [`docs/README.md`](docs/README.md), and refreshed `README.md`.
 
-## 2.0.0
+### 2.0.0
 
 Unified Style Model, explicit CSS `@layer` cascade, extensible effect/material/capability plugins, and major Style Pack performance improvements.
 
-### Performance & Rendering
+#### Performance & Rendering
 
 - **Faster startup:** Validated custom packs stay cached in memory instead of being re-parsed on every lookup, IndexedDB reuses one memoised connection, and pack fonts + assets hydrate together in a single batch before painting.
 - **Smooth live editing:** Style Studio sliders coalesce to one animation frame and debounce draft saves (300 ms). Token edits diff live CSSOM `:root` properties in place without re-parsing stylesheets or touching `dh-pack-fonts`, and unchanged style tags and attributes are skipped.
 - **Effect budgets & animation hygiene:** Liquid Glass reuses existing displacement lenses across repaints, filters DOM observers, caps active lenses, and targets floating overlays (`modal`, `menu`, `toast`) by default unless `effects.glass.refract` opts in. Glow-pulse animates compositor-friendly pseudo-element opacity, and animations pause automatically when the tab is hidden.
 
-### Unified Style Model & Extensibility
+#### Unified Style Model & Extensibility
 
 - **Explicit CSS `@layer` cascade:** Declared layer order (`base`, `primitives`, `app`, `tool`, `materials`, `pack`, `effects`, `user`, `responsive`), automatic layering for imported tool/library CSS in Vite, `dynamic.kitAccents` directly on `:root`, and complete removal of selector specificity (`BOOST`) and `body` hacks.
 - **One `Design` model & declarative materials:** v1 tokens, v2 materials/textures/chrome/typography, skins, and v3 components/effects lower into one canonical `Design` object. Material presets compile on demand for the active look only.
@@ -190,7 +205,7 @@ Unified Style Model, explicit CSS `@layer` cascade, extensible effect/material/c
 - **Scoped storage, portable backups & unified trust:** File-scoped IndexedDB asset keys with transparent legacy migration, custom packs included in backup exports without secrets or auto-trusted custom CSS, one unified capability review & digest-pinned local trust store (`capability-trust`) for packs and script tools, and optional `styleStudio`/`liquidGlass` build flags keeping the Minimal offline build under 350 KB.
 - **Regression harnesses:** Added `npm run perf` and `npm run visual` with showcase pack fixtures.
 
-## 1.4.0
+### 1.4.0
 
 Style Packs can be made of liquid glass.
 
@@ -199,7 +214,7 @@ Style Packs can be made of liquid glass.
 - When modals are glass, the overlay behind them no longer blurs, so the modal bends the page underneath instead of a flat scrim.
 - Fix: gradient backgrounds in pack components and zones were dropped when a stored pack was loaded again (after a reload or switching packs), so packs like Patchbay lost their gradient buttons and panels.
 
-## 1.3.0
+### 1.3.0
 
 Live script tools can save and copy images, take pasted or dropped images, remember their work, and match the active theme or Style Pack.
 
@@ -210,22 +225,22 @@ Live script tools can save and copy images, take pasted or dropped images, remem
 - Script tools can be up to 256 KB (was 64 KB).
 - Deleting a custom tool also deletes the image it kept.
 
-## 1.2.0
+### 1.2.0
 
 Script tools can draw, animate and take mouse and keyboard input, and get slider and colour fields.
 
-### Script tools can draw and animate
+#### Script tools can draw and animate
 
 - Script tools can return a canvas: `helpers.canvas(w, h)` gives an `OffscreenCanvas`, and returning it shows the image.
 - New live mode: return `{ live: { width, height, frame(ctx, info) } }` and DevHub runs it every animation frame on a real canvas (2D, WebGL or WebGL2) inside the same sandboxed worker, with mouse, wheel and keyboard input, Pause and Fullscreen, an fps counter and a status line. Field and input edits reach the running tool without a restart. Each frame has a 1 s budget.
 - New field types for template and script tools: `range` (slider with min/max/step and a live value) and `color`. `number` fields accept min/max/step too.
 - Tool Builder: script tools now have a Parameters editor (same as template fields), and the field editor offers Slider and Colour.
 
-## 1.1.2
+### 1.1.2
 
 Style Pack schema v3, plus fixes for pack fields that were accepted but did nothing.
 
-### Fixes
+#### Fixes
 
 - **Per-kit accents work again:** `dynamic.kitAccents` (and the Style Studio "Per-kit dynamic accents" box) had no effect for any pack, because pack colours are set inline on `<html>` and beat the kit rules. The kit accent is now declared on `<body>`, along with a matching `--accent-weak` and focus ring.
 - **`chrome.density` applies:** It was validated but never used. Picking or importing a pack now uses it as the density when the pack has no `appearance.density`.
@@ -234,7 +249,7 @@ Style Pack schema v3, plus fixes for pack fields that were accepted but did noth
 - **Custom CSS anchored at `:root`:** Pack CSS runs inside `@scope`, so rules such as `:root[data-theme='dark'] .x` or `:root { --x: … }` never matched. Selectors that start at `:root`, `html` or `body` are now routed through `:scope`.
 - **Text overflow:** Tool Index descriptions no longer run outside their cards in the Matrix layout (they wrap to two lines), and long unbroken text in Error & status codes wraps inside its panel.
 
-### Style Pack schema v3
+#### Style Pack schema v3
 
 Packs get far more control from JSON alone, without `customCss`. v1 and v2 packs import unchanged.
 
@@ -252,13 +267,13 @@ Packs get far more control from JSON alone, without `customCss`. v1 and v2 packs
 - **Style Studio:** a "Pack Design JSON (v3)" box edits these blocks live with warnings, and saved packs keep them. Export writes them back out, assets included.
 - The minimal build budget in `npm run verify` is now 380 KB (the v3 engine adds about 40 KB).
 
-## 1.1.1
+### 1.1.1
 
 Each DevHub file now keeps its own theme and tool setup.
 
 - **Separate Setup per File:** Browsers share one storage area across every page opened from disk, so a newly downloaded DevHub.html used to show the same theme, deleted tools and themes, pins and layout as your other copies. That setup is now kept per file (by its path). Tasks, notes, custom tools, sync settings and tool options stay shared. Setup saved before this change moves to the first file you open afterwards.
 
-## 1.1.0
+### 1.1.0
 
 Zero-CLI Custom Tools & visual Tool Builder, permanent deletes for theme packs and tools, conflict-free build-time `customTools` authoring, and rail/chip material polish. This is the first release since 0.9.2, so it also ships everything listed under 1.0.1 and 1.0.0 below.
 
@@ -269,7 +284,7 @@ Zero-CLI Custom Tools & visual Tool Builder, permanent deletes for theme packs a
 - **CI Smoke Test Fix:** The smoke test now looks for the current first-run storage banner text, which was renamed in 1.0.0 and kept the 1.0.0 and 1.0.1 builds from releasing.
 - **Permanent Deletes for Theme Packs & Tools:** Deleting a theme pack or a tool (built-in or custom) now asks for confirmation and then removes it for good, with no Removed list, Restore chips or Undo. To get one back, re-import its pack or tool JSON (built-in tools export a small reference JSON that re-adds them). DevHub always keeps at least one dark and one light theme and explains why when you try to delete the last one.
 
-## 1.0.1
+### 1.0.1
 
 Surface override unification, Layer Mixer persistence, hidden-tool-aware search, and Workbench tab closing improvements.
 
@@ -278,7 +293,7 @@ Surface override unification, Layer Mixer persistence, hidden-tool-aware search,
 - **Hidden-Tool-Aware Search & Command Palette:** Home Smart Input placeholders and the open-tasks pill now adapt to currently visible tools, and the Command Palette hides `"or find a ticket"` and tool-registered search sources for hidden tools.
 - **Workbench Tab Bar UX:** Standardized open tool tabs to uniform widths (`min-width: 96px`, `max-width: 144px`) so close buttons stay under the pointer during rapid clicking, and added a contextual `Close all` button (when 2+ tool tabs are open) with an `Undo` toast and a `"Close all tabs"` Command Palette action.
 
-## 1.0.0
+### 1.0.0
 
 Modular Track workbench, Style Packs v2 engine, and Live Docked Style Studio.
 
@@ -287,7 +302,7 @@ Modular Track workbench, Style Packs v2 engine, and Live Docked Style Studio.
 - **Live Docked Style Studio:** Non-blocking right-side Studio drawer with OKLCH seed-to-ramp auto-derivation, live WCAG 2.1 contrast audit & one-click `Auto-fix AA`, Layer Mixer, offline Photo → Pack palette extractor, self-contained WOFF2 font bundling (stored in IndexedDB & portable in exports), Undo/Redo, Before/After compare, Token Inspector, and opt-in sanitized Scoped Custom CSS with `Ctrl+Shift+Alt+R` / `?safe-style=1` Safe Mode recovery.
 - **Unified Customize Hub & Hardening:** Unified 4-section Settings modal (`Appearance`, `Tools`, `Workspace`, `Data & Sync`), preserved offline-first CSP invariants, and 185 Vitest unit tests.
 
-## 0.9.2
+### 0.9.2
 
 Modular platform revamp, runtime customization, and instant Offline/Online toggle.
 
@@ -295,14 +310,14 @@ Modular platform revamp, runtime customization, and instant Offline/Online toggl
 - **Customize Modal (Themes, Tools & Kits, Connection & Sync):** Switch between 6 built-in themes (`dark`, `light`, `nord`, `catppuccin-mocha`, `solarized-light`, `high-contrast`), import/export Schema v1 JSON themes, configure your paired Dark/Light themes for the sidebar toggle and `Follow system`, filter tools by kit or search with `Select all` + bulk `Show selected` / `Hide selected`, apply or save custom runtime View Presets, and export/import profiles or `devhub.config.json`.
 - **Instant Offline / Online Toggle & Guided Sync:** Default `DevHub.html` starts in **Offline mode** with a runtime network guard blocking outbound `fetch`, `XHR`, `WebSocket`, `EventSource`, and `sendBeacon`, and a one-click sidebar toggle to switch Online when needed. Simplified Connection & Sync screen with **Local file (`.json`)**, guided **GitHub Gist** sync (with three-way merge), and **Custom HTTP / WebDAV** + technical details tucked under Advanced.
 
-## 0.9.1
+### 0.9.1
 
 UI fixes.
 
 - Error & status codes: the code column now fits the longest code in each list, so long Node.js codes like `ERR_REQUIRE_ASYNC_MODULE` no longer run into the title. Very long codes wrap instead of overlapping.
 - Regex tester: match highlights line up with the test text again, including wrapped lines, scrolling, resizing and a visible scrollbar. The test box was picking up the padding of the Tasks/Notes editor, which shared its class name.
 
-## 0.9.0
+### 0.9.0
 
 Daily-work tools, safer sync, and a proper test setup.
 
@@ -318,7 +333,7 @@ Daily-work tools, safer sync, and a proper test setup.
 - Data file on two PCs: when the file changed on another machine and this browser changed too, the two are merged instead of the newer one replacing the other. Tickets and snippets merge one by one, notes and context from both sides are kept, and a ticket created with the same ID on both machines is renumbered rather than lost. DevHub also checks the file before each save, so it no longer writes over changes that arrived from another PC.
 - Developer: the code is formatted with Prettier and checked with ESLint. 91 unit tests (Vitest) cover paste detection, semver, the markup renderer, JSON/JSONC, Convert, Diff, Cron, lockfiles and the Tasks data. CI runs lint, the format check and the unit tests before building.
 
-## 0.8.0
+### 0.8.0
 
 Fixes from a full audit of 0.6.0.
 
@@ -356,7 +371,7 @@ Fixes from a full audit of 0.6.0.
 - Profile viewer: deep stacks (thousands of frames) draw, zero-sample profiles show no NaN, and malformed profiles get a clear message.
 - npm scripts, package.json doctor, tsconfig (commas inside strings), Regex (group labels, JS and Python code export, empty matches with `u`), JSON → types (date-only strings, clashing field names, reserved words, unions of objects, array roots), Text tools (non-Latin case conversion, emoji reversal, `007` in SQL IN), URL inspector (`localhost:3000`, Strip tracking keeps other parameters as written), chmod (`000`, setuid in symbolic form) and Mock data (same seed, same dates) got smaller fixes.
 
-## 0.6.0
+### 0.6.0
 
 The ticket view, reworked.
 
@@ -367,7 +382,7 @@ The ticket view, reworked.
 - Activity: notes are cards; the history between them folds into one line ("4 updates"). The same event twice in a row is kept once, a start/stop under a minute leaves no trace, removing something you just attached removes its history line, and snippets show their name instead of an ID.
 - The title wraps onto more lines, Copy and Archive/Delete moved into the header menus, and the parent ticket shows as a breadcrumb.
 
-## 0.5.0
+### 0.5.0
 
 Tasks got rich text, links and context.
 
@@ -382,7 +397,7 @@ Tasks got rich text, links and context.
 - Notes can be edited. Search understands `is:blocked`, `is:working`, `is:open`, `is:done`, `is:subtask`, `has:subtasks`, `has:links`, `links:T-12`, `@name`, `#tag`, `p:1`, and also searches notes and context. CSV export has parent and links columns.
 - Existing tickets and data files load unchanged; the new fields are added on first load.
 
-## 0.4.0
+### 0.4.0
 
 - New **Node.js** section with 9 tools, all offline:
   - **package.json doctor**: invalid or risky semver ranges (`*`, `latest`, no upper bound), the same dependency listed twice or in two sections, missing `engines`/`type`, ESM vs CommonJS mix-ups and broken `exports` maps (condition order, `./` targets, `require` pointing at ESM).
@@ -397,7 +412,7 @@ Tasks got rich text, links and context.
 - Error lens knows 28 more Node.js and npm errors (ERR_REQUIRE_ESM, ERR_MODULE_NOT_FOUND, ERR_PACKAGE_PATH_NOT_EXPORTED, heap out of memory, unhandled rejections, EADDRINUSE, localhost on IPv6, fetch failed, native module ABI mismatch, lockfile out of sync and more). Error & status codes has a Node.js ERR_* list.
 - Paste anything recognises package.json, lockfiles, tsconfig, .cpuprofile and heap snapshots, router code, semver ranges and Node error codes; .env files now open in .env tools first.
 
-## 0.3.0
+### 0.3.0
 
 - **Paste anything**: paste with nothing focused, into Ctrl+K, or into the new box on Home, and DevHub recognises about 40 kinds of text and opens the right tool with it filled in.
 - New Debug tools: Error lens (stack-trace analyzer with root cause, app frames and ~80 known errors with fixes), Log analyzer, Text inspector, Diff, Regex tester, Error & status codes.
@@ -407,7 +422,7 @@ Tasks got rich text, links and context.
 - Pin tools to the top of the sidebar (star or `P`), fold sidebar sections, `?` shows keyboard shortcuts.
 - JWT, JSON, Encode and Timestamps accept text handed over from other tools; Encode guesses the encoding.
 
-## 0.2.0
+### 0.2.0
 
 - Split the single-file prototype into a Vite project: one folder per tool in `src/tools/`, shared code in `src/core/`. `npm run build` still produces one offline `DevHub.html`.
 - Data file: all app data (not just tasks) can be saved to a `.json` file you pick. DevHub reconnects to it on start, offers to reopen it if browser data was wiped, picks up newer changes made elsewhere when you return to the tab, and flushes pending saves when you leave. Old `devhub-tasks.json` files and browser data from the prototype are read automatically.

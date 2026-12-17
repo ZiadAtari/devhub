@@ -10,7 +10,7 @@ Light mode is "outrun dawn": a dark violet rail against a pink sky.
 | ![JSON tool with a lit card](screenshots/dark-json-hover.webp) | ![Tasks board](screenshots/dark-tasks.webp) |
 
 **Import:** Customize → Themes → Import pack… → [`devhub-pack-neon-grid.json`](devhub-pack-neon-grid.json), then
-trust its custom CSS (needed for the motion). Needs DevHub 2.1.0+.
+trust its custom CSS (needed for the motion). Needs DevHub v01.00.00+.
 
 ## What it demonstrates
 

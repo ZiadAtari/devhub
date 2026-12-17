@@ -87,3 +87,9 @@ npm run new-tool -- my-tool "My tool" --custom
 ```
 
 See [**docs/building-tools.md**](docs/building-tools.md), [**docs/building-themes.md**](docs/building-themes.md), and [**docs/development-and-testing.md**](docs/development-and-testing.md) for full schemas, APIs, and contributor guidelines.
+
+---
+
+## Contributing
+
+Bug reports, tool ideas, Style Packs and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and report security problems privately as described in [SECURITY.md](SECURITY.md). Third-party code, palettes and fonts are credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

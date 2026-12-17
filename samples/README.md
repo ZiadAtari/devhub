@@ -24,7 +24,7 @@ Both are plain JSON. Packs with custom CSS and tools with scripts ask for your c
 <img src="packs/prism/screenshots/light-home-hover.webp" width="32%" alt="Prism, light">
 </p>
 
-All three are dual packs (dark and light), Schema v3, and need DevHub 2.1.0 or newer (the pointer light). Every
+All three are dual packs (dark and light), Schema v3, and need DevHub v01.00.00 or newer. Every
 animation sits in `customCss` or `motion`, so **Low graphics** (Customize → Appearance → Performance) and the
 system's reduce-motion setting turn all of it off and leave a still version of the same look.
 

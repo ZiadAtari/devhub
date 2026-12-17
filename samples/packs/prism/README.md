@@ -10,7 +10,7 @@ travelling rainbow edge, and the command palette, menus and toasts are real glas
 | ![Glass command palette](screenshots/light-json-palette.webp) | ![Glass toast over Tasks](screenshots/dark-tasks-toast.webp) |
 
 **Import:** Customize → Themes → Import pack… → [`devhub-pack-prism.json`](devhub-pack-prism.json), then trust its
-custom CSS. Needs DevHub 2.1.0+.
+custom CSS. Needs DevHub v01.00.00+.
 
 ## What it demonstrates
 

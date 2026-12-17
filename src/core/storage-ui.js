@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 import { toast, modal, download, pickFile, confirmDialog } from './ui.js';
 import { store, data, dataFile, parseDataFile } from './storage.js';
 import { themes } from './themes.js';
-import { VERSION } from './version.js';
+import { DISPLAY_VERSION } from './version.js';
 
 export async function exportBackup() {
   const packs = await themes.exportAllCustomPacks();
@@ -143,7 +143,7 @@ export function initStorageUI() {
   const paint = () => {
     if (foot) foot.innerHTML = statusHTML(true);
   };
-  ver.textContent = 'v' + VERSION;
+  ver.textContent = DISPLAY_VERSION;
   paint();
   dataFile.onChange(paint);
   // Home shows the banner; re-render it when the status changes.

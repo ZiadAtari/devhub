@@ -32,7 +32,7 @@ Picking an easing by staring at four numbers doesn't work. Easing Lab shows the 
 - **Params editor:** `range` and `select` fields change the running tool live, without restarting it.
 - **`info.input`:** the input box is read every frame, so typing an easing redraws it at once.
 - **`info.theme`:** every colour, radius and font comes from the active theme or Style Pack, so a pack restyles the whole tool.
-- **Text copy from a live frame** (`return { copy: 'text' }`, new in DevHub 2.3.0).
+- **Text copy from a live frame** (`return { copy: 'text' }`).
 - **`detect`:** a paste-detection rule for CSS easings.
 
 ![In the app, light theme](screenshots/3-in-app-light.png)

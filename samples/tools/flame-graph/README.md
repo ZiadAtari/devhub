@@ -44,7 +44,7 @@ node --cpu-prof --cpu-prof-dir=./profiles server.js
 - **Pointer, wheel and keyboard events**, including typing into an in-canvas search box.
 - **Params editor:** `select` and `checkbox` fields for layout, colours and idle filtering.
 - **`info.theme`** for every colour and font, so packs restyle it.
-- **`download`** of the canvas as PNG and **text `copy`** of a stack (new in DevHub 2.3.0).
+- **`download`** of the canvas as PNG and **text `copy`** of a stack.
 - **`detect`:** pasting collapsed stacks or a profile into Home offers to open it here.
 
 ## Files
