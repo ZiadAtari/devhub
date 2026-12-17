@@ -29,9 +29,9 @@ The guides in [`docs/`](docs/README.md) explain how DevHub is built. Start with
 
 1. Fork the repo and branch from `main`.
 2. Keep each pull request to one change. A new tool goes in `src/tools/<id>/` (`npm run new-tool` scaffolds it).
-3. Bump the version, following [Versioning](docs/development-and-testing.md#5-versioning): `package.json`, `package-lock.json` (`npm version <x.y.z> --no-git-tag-version` does
-   both), and add a matching section at the top of `CHANGELOG.md`, headed `## x.y.z`, that says what changed for users.
-   Merging a version that has no release yet publishes it automatically. `npm run version:check` checks the bump.
+3. Add a line under `## Unreleased` at the top of `CHANGELOG.md` that says what changes for people using DevHub.
+   **Don't change the version.** The maintainer picks it when releasing (see [docs/versioning.md](docs/versioning.md)).
+   `npm run version:check` checks this.
 4. Run the checks CI runs:
 
    ```sh
@@ -42,7 +42,7 @@ The guides in [`docs/`](docs/README.md) explain how DevHub is built. Start with
    npm run build && npm run smoke   # smoke needs Playwright's Chromium
    ```
 
-   CI also checks the version bump and performance budgets, and lists screens that look different.
+   CI also checks the changelog and performance budgets, and lists screens that look different.
    A maintainer may need to approve CI before it runs on your first pull request.
    [docs/development-and-testing.md](docs/development-and-testing.md) explains each one.
 

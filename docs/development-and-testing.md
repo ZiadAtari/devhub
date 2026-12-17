@@ -77,23 +77,23 @@ _(Note: `./devhub.config.json` and `custom-tools/` are gitignored by default so 
 
 The **CI** workflow runs on every pull request (forks included), every push to `main`, and `v*` tag pushes. It's read-only by default; only the `release` job can write, and it never runs on pull requests. A new push to a PR cancels that PR's older run.
 
-| Job                                      | Runs on              | What it does                                                                                                                                                                       | Blocks a PR?                |
-| ---------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| **Lint, format & unit tests** (`checks`) | PRs, `main`          | `npm run lint`, `format:check`, `pack-schema --check`, `test:unit`, `verify`                                                                                                       | Yes                         |
-| **Build & smoke test** (`build`)         | PRs, `main`          | `npm run build`, then `npm run smoke` in Playwright Chromium. Uploads `DevHub.html` as the `DevHub` artifact                                                                       | Yes                         |
-| **Version & changelog** (`version`)      | PRs (not Dependabot) | `scripts/release-version.mjs --check --base <base branch>`: version higher than the base, `package-lock.json` matches, `CHANGELOG.md` has the `## X.Y.Z` section                   | Yes                         |
-| **Performance budgets** (`perf`)         | PRs, `main`          | `scripts/perf.mjs` and `scripts/perf-slow.mjs` on the built file, results in the `perf-results` artifact                                                                           | Yes on PRs, warns on `main` |
-| **Visual changes** (`visual`)            | PRs                  | Builds the base branch and runs `scripts/visual-compare.mjs`. The job summary lists changed screens, and the `visual-report` artifact holds before/after/diff images               | Never                       |
-| **CI passed** (`ci-passed`)              | always               | Passes only when every blocking job above passed or didn't apply. This is the one check to require in branch rules                                                                 | Yes                         |
-| **Release** (`release`)                  | `main`, `v*` tags    | When `package.json` has a version with no tag yet, tags it and publishes a GitHub Release with `DevHub.html` and `DevHub-vX.Y.Z.html`, with notes from that `CHANGELOG.md` section | n/a                         |
+| Job                                               | Runs on           | What it does                                                                                                                                                                                                                                         | Blocks a PR?                |
+| ------------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| **Lint, format & unit tests** (`checks`)          | PRs, `main`       | `npm run lint`, `format:check`, `pack-schema --check`, `test:unit`, `verify`                                                                                                                                                                         | Yes                         |
+| **Build & smoke test** (`build`)                  | PRs, `main`       | `npm run build`, then `npm run smoke` in Playwright Chromium. Uploads `DevHub.html` as the `DevHub` artifact                                                                                                                                         | Yes                         |
+| **Changelog** (`changelog.yml`, its own workflow) | PRs               | `scripts/release-version.mjs --check`: a normal PR keeps the version and adds notes under `## Unreleased`. A release PR (maintainers only) raises the version and moves the notes under `## X.Y.Z`. The `skip-changelog` label skips the notes check | Yes                         |
+| **Performance budgets** (`perf`)                  | PRs, `main`       | `scripts/perf.mjs` and `scripts/perf-slow.mjs` on the built file, results in the `perf-results` artifact                                                                                                                                             | Yes on PRs, warns on `main` |
+| **Visual changes** (`visual`)                     | PRs               | Builds the base branch and runs `scripts/visual-compare.mjs`. The job summary lists changed screens, and the `visual-report` artifact holds before/after/diff images                                                                                 | Never                       |
+| **CI passed** (`ci-passed`)                       | always            | Passes only when every blocking job above passed or didn't apply. Require this and **Changelog** in branch rules                                                                                                                                     | Yes                         |
+| **Release** (`release`)                           | `main`, `v*` tags | When a release PR has raised `package.json` to a version with no tag yet, tags it and publishes a GitHub Release with `DevHub.html` and `DevHub-vX.Y.Z.html`, with notes from that `CHANGELOG.md` section                                            | n/a                         |
 
-Run `npm run version:check` before opening a PR to catch a missing bump. Dependabot (`.github/dependabot.yml`) opens grouped monthly PRs for dev tooling and Actions, and `.github/CODEOWNERS` requests the maintainer's review on every PR.
+Run `npm run version:check` before opening a PR to check the changelog and version. Dependabot (`.github/dependabot.yml`) opens grouped monthly PRs for dev tooling and Actions, and `.github/CODEOWNERS` requests the maintainer's review on every PR.
 
 ### Repository settings for maintainers
 
 These live in GitHub settings rather than in the repo, so set them once the repo is public:
 
-- **Settings → Rules → Rulesets → New branch ruleset** for `main`: require a pull request (1 approval, code owner review, dismiss stale approvals), require the **CI passed** status check, block force pushes and deletions. Add yourself to the bypass list only if you want to push hotfixes directly.
+- **Settings → Rules → Rulesets → New branch ruleset** for `main`: require a pull request (1 approval, code owner review, dismiss stale approvals), require the **CI passed** and **Changelog** status checks, block force pushes and deletions. Add yourself to the bypass list only if you want to push hotfixes directly.
 - **Settings → Actions → General → Fork pull request workflows:** "Require approval for all outside collaborators", so a first-time contributor's workflow runs only after you look at it.
 - **Settings → Actions → General → Workflow permissions:** "Read repository contents and packages permissions". The release job asks for write access itself.
 - **Settings → Code security:** turn on private vulnerability reporting (`SECURITY.md` points to it), Dependabot alerts and secret scanning.
@@ -102,33 +102,4 @@ These live in GitHub settings rather than in the repo, so set them once the repo
 
 ## 5. Versioning
 
-DevHub uses [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`, starting from **1.0.0**, the first stable release. Builds numbered 0.2.0 to 2.5.1 were development builds from before the repository was public. Their notes are at the bottom of `CHANGELOG.md`.
-
-### Which number to bump
-
-Every pull request bumps the version, because merging it publishes a release. Pick the part by what changes for someone using DevHub:
-
-| Bump                      | When                                                          | Examples                                                                                                                                                                           |
-| ------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Patch** `1.0.0 → 1.0.1` | Fixes and polish that need nothing from users                 | a bug fix, a contrast fix, a faster tool switch, docs, CI, dependency updates                                                                                                      |
-| **Minor** `1.0.0 → 1.1.0` | Something new that keeps working with what users already have | a new tool or kit, a new built-in theme, a new Style Pack or custom tool feature, a new sync adapter                                                                               |
-| **Major** `1.0.0 → 2.0.0` | Anything that can break what users already have               | a data file or backup that older builds can't read, a Style Pack or custom tool schema change that breaks existing packs or tools, a removed tool, a changed `DevHub.register` API |
-
-When one PR mixes changes, the biggest one wins. A minor bump resets the patch number (`1.2.3 → 1.3.0`), and a major bump resets both (`1.2.3 → 2.0.0`).
-
-Style Pack, custom tool and data file formats carry their own `schemaVersion` or `format` numbers. Those change only when the format changes, and a format change that older builds can't read is a major DevHub release.
-
-### Where the version appears
-
-| Place                                  | Form                                   | Example              |
-| -------------------------------------- | -------------------------------------- | -------------------- |
-| `package.json` and `package-lock.json` | `X.Y.Z`                                | `1.2.0`              |
-| `CHANGELOG.md` section heading         | `## X.Y.Z`                             | `## 1.2.0`           |
-| Git tag                                | `vX.Y.Z`                               | `v1.2.0`             |
-| GitHub Release title                   | `DevHub vX.Y.Z`                        | `DevHub v1.2.0`      |
-| Release files                          | `DevHub.html` and `DevHub-vX.Y.Z.html` | `DevHub-v1.2.0.html` |
-| In the app (Data & Sync, Customize)    | `vX.Y.Z`                               | `v1.2.0`             |
-
-To bump, run `npm version <X.Y.Z> --no-git-tag-version`, which updates both `package.json` and `package-lock.json`. Then add the `## X.Y.Z` section at the top of `CHANGELOG.md`: one line saying what the release is about, then a bullet for each change, written for users. `npm run version:check` checks that all three agree and that the version is higher than `main`.
-
-Don't create tags or releases by hand. The **Release** job in CI does both when the version reaches `main`. If a tag is pushed by hand anyway, CI checks that it matches `package.json` before releasing.
+How to decide between a patch, minor and major release, and how releases are cut, is in [**versioning.md**](versioning.md). In short: contributors add notes under `## Unreleased` in `CHANGELOG.md` and never change the version. The maintainer picks the number with the checklist there and runs `npm run release:prepare -- <patch|minor|major>`.

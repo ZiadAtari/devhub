@@ -1,16 +1,19 @@
 # Changelog
 
+## Unreleased
+
 ## 1.0.0
 
 First stable release, and the first one in the public repository.
 
 - **MIT License:** DevHub is now open source under the MIT License (`LICENSE`).
-- **Version numbers start again at 1.0.0:** this is the first stable release. Builds before it were development builds numbered 0.2.0 to 2.5.1, listed below. How versions are numbered is now written down in `docs/development-and-testing.md` (Versioning).
+- **Version numbers start again at 1.0.0:** this is the first stable release. Builds before it were development builds numbered 0.2.0 to 2.5.1, listed below.
+- **New release process:** pull requests add notes under `## Unreleased` in this file and don't change the version. The maintainer releases with `npm run release:prepare -- <patch|minor|major>`, choosing the bump with the checklist in the new `docs/versioning.md`. A new **Changelog** check enforces this on PRs.
 - **Neutral test pack:** the branded perf/visual test pack is replaced by **Dune** (`test/fixtures/packs/dune.json`), with the same layout, colours and fonts (so perf budgets are unchanged) and no third-party brand name or logo.
 - **Third-party notices:** new `THIRD_PARTY_NOTICES.md` credits js-yaml (MIT), the Catppuccin, Nord and Solarized palettes (MIT), and the OFL fonts embedded in the sample and test packs. Built `DevHub.html` files now start with a short comment crediting js-yaml and linking the notices.
 - **Contributor files:** `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reports), issue templates for bugs and tool ideas, and a pull request template.
-- **CI for contributors:** the Build workflow becomes **CI**, split into parallel jobs (lint/format/unit, build & smoke, performance, visual changes) with one **CI passed** check to require. New **Version & changelog** check on PRs (`scripts/release-version.mjs`, also `npm run version:check`). Read-only permissions by default, and only the release job, which never runs on PRs, can write. A new push to a PR cancels its older run. Adds Dependabot (monthly, grouped) and CODEOWNERS. `docs/development-and-testing.md` lists the repo settings to turn on once public.
-- **AGENTS.md:** now says to bump the version in every PR, matching how releases work.
+- **CI for contributors:** the Build workflow becomes **CI**, split into parallel jobs (lint/format/unit, build & smoke, performance, visual changes) with one **CI passed** check to require. Read-only permissions by default, and only the release job, which never runs on PRs, can write. A new push to a PR cancels its older run. Adds Dependabot (monthly, grouped) and CODEOWNERS. `docs/development-and-testing.md` lists the repo settings to turn on once public.
+- **AGENTS.md:** matches the new release process.
 
 ## Development builds (before 1.0.0)
 

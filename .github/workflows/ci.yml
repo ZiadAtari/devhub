@@ -63,20 +63,6 @@ jobs:
           name: DevHub
           path: dist/DevHub.html
 
-  # Every PR bumps the version and adds a CHANGELOG section, because merging releases it.
-  version:
-    name: Version & changelog
-    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - run: git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-      - run: node scripts/release-version.mjs --check --base FETCH_HEAD
-
   # Performance budgets live in scripts/perf.mjs (normal speed) and scripts/perf-slow.mjs
   # (CPU slowed 6x, Full and Low graphics, like a weak laptop). They fail a PR.
   # On main they only warn, so they never hold back a release.
@@ -153,12 +139,12 @@ jobs:
           path: visual-report/
           if-no-files-found: ignore
 
-  # The one check to require in branch rules. It passes only when every required job passed,
-  # or was skipped because it doesn't apply (like the version check on main).
+  # The check to require in branch rules (with "Changelog" from changelog.yml). It passes only
+  # when every required job passed, or was skipped because it doesn't apply.
   ci-passed:
     name: CI passed
     if: always()
-    needs: [checks, build, version, perf]
+    needs: [checks, build, perf]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -180,8 +166,10 @@ jobs:
             process.exit(ok ? 0 : 1);
           '
 
-  # Releases. A push to main whose package.json version has no vX.Y.Z tag yet creates the
-  # tag and the release here (a tag made with GITHUB_TOKEN starts no other workflow).
+  # Releases. Maintainers release by merging a release PR that raises the version (see
+  # docs/versioning.md). A push to main whose package.json version has no vX.Y.Z tag yet creates
+  # the tag and the release here (a tag made with GITHUB_TOKEN starts no other workflow).
+  # Other merges keep the version, so they release nothing.
   # A vX.Y.Z tag pushed by hand also releases, after checking it matches package.json.
   release:
     name: Release

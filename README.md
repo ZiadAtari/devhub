@@ -16,6 +16,7 @@ Paste an error, log, JWT, curl command, TLS certificate, or data blob anywhere a
 | [**Building Tools**](docs/building-tools.md) | Complete guide to **Zero-CLI Custom Tools** (`template`, `reference`, `pipeline`, `script` + Live `2d`/`webgl`/`webgl2` Canvas API) and **Platform API v1** (`DevHub.register`, `new-tool`, `customTools`, `homeWidgets`, `detect`, `palette`, 10 shared `src/lib/` primitives). |
 | [**Building Themes & Style Packs**](docs/building-themes.md) | CSS `@layer` cascade, Design lowering & CSSOM painter, Schema v1/v2/v3 (`palette`, OKLCH `seed`, 90 CSS tokens, materials, textures, 32+ components, 10 zones, WOFF2 fonts & assets, Liquid Glass & effects, motion), Live Style Studio, and plugin APIs. |
 | [**Development, Testing & Release**](docs/development-and-testing.md) | `devhub` CLI, Vitest (`happy-dom`), `verify`, Playwright `smoke` / `perf` / `visual` harnesses, Windows formatting guardrails, and CI auto-releases. |
+| [**Versioning & Releases**](docs/versioning.md) | How to tell a patch from a minor or major release (DevHub-specific checklist and examples), and how changelog notes become a release. |
 
 ---
 

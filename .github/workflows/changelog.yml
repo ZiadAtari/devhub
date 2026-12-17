@@ -1,0 +1,33 @@
+name: Changelog
+
+# Kept apart from CI so adding or removing the "skip-changelog" label re-runs only this check.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: changelog-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # A normal PR keeps the version and adds a line under "## Unreleased" in CHANGELOG.md.
+  # A release PR (maintainers only) raises the version and moves those notes under "## X.Y.Z".
+  # See docs/versioning.md.
+  changelog:
+    name: Changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+      - name: Check version and changelog
+        env:
+          MAINTAINER: ${{ contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) }}
+          SKIP_CHANGELOG: ${{ contains(github.event.pull_request.labels.*.name, 'skip-changelog') || github.actor == 'dependabot[bot]' }}
+        run: node scripts/release-version.mjs --check --base FETCH_HEAD
