@@ -2,6 +2,7 @@
   "name": "devhub",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "An offline toolbox for everyday engineering work, built into one self-contained HTML file.",
   "type": "module",
   "repository": "https://github.com/ZiadAtari/devhub",

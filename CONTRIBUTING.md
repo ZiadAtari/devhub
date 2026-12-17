@@ -61,5 +61,5 @@ human contributors too.
 
 ## Licensing of contributions
 
-By contributing, you agree that your contribution is released under the same license as the rest of the
-project.
+DevHub is under the [MIT License](LICENSE). By contributing, you agree that your contribution is released
+under it too.

@@ -1,6 +1,6 @@
 # Third-party notices
 
-DevHub's own code is not covered by this file. This file lists the third-party work that DevHub ships
+DevHub's own code is under the MIT License (see [LICENSE](LICENSE)). This file lists the third-party work that DevHub ships
 or redistributes, and the license each one comes under.
 
 ## Code bundled into `DevHub.html`

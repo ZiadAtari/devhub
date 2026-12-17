@@ -93,3 +93,7 @@ See [**docs/building-tools.md**](docs/building-tools.md), [**docs/building-theme
 ## Contributing
 
 Bug reports, tool ideas, Style Packs and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and report security problems privately as described in [SECURITY.md](SECURITY.md). Third-party code, palettes and fonts are credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## License
+
+DevHub is released under the [MIT License](LICENSE).

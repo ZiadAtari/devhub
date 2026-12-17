@@ -4,6 +4,7 @@
 
 First stable release, and the first one in the public repository.
 
+- **MIT License:** DevHub is now open source under the MIT License (`LICENSE`).
 - **New version numbers:** releases are now numbered `vMM.mm.pp`, each part two digits, starting from `v01.00.00`. DevHub shows its version the same way. `package.json` keeps plain semver (`1.0.0`) because npm rejects leading zeros; CI makes the tag from it. Builds before this were development builds numbered 0.2.0 to 2.5.1, listed below.
 - **Neutral test pack:** the branded perf/visual test pack is replaced by **Dune** (`test/fixtures/packs/dune.json`), with the same layout, colours and fonts (so perf budgets are unchanged) and no third-party brand name or logo.
 - **Third-party notices:** new `THIRD_PARTY_NOTICES.md` credits js-yaml (MIT), the Catppuccin, Nord and Solarized palettes (MIT), and the OFL fonts embedded in the sample and test packs. Built `DevHub.html` files now start with a short comment crediting js-yaml and linking the notices.
