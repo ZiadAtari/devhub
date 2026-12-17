@@ -1,0 +1,238 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch: # Actions > CI > Run workflow: releases main again if its version has no tag yet
+
+# Read-only by default, so pull requests (forks included) can't write to the repo.
+# Only the release job asks for more, and it never runs on pull requests.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older runs. Runs on main always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: 22
+
+jobs:
+  # Fast checks first: a formatting slip shows up in about a minute.
+  checks:
+    name: Lint, format & unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - name: Pack schema is up to date
+        run: node scripts/pack-schema.mjs --check
+      - run: npm run test:unit
+      - name: Single-file bundles and CSP
+        run: npm run verify
+
+  build:
+    name: Build & smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install Chromium
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium
+      - run: npm run smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DevHub
+          path: dist/DevHub.html
+
+  # Every PR bumps the version and adds a CHANGELOG section, because merging releases it.
+  version:
+    name: Version & changelog
+    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+      - run: node scripts/release-version.mjs --check --base FETCH_HEAD
+
+  # Performance budgets live in scripts/perf.mjs (normal speed) and scripts/perf-slow.mjs
+  # (CPU slowed 6x, Full and Low graphics, like a weak laptop). They fail a PR.
+  # On main they only warn, so they never hold back a release.
+  perf:
+    name: Performance budgets
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: DevHub
+          path: dist
+      - name: Install Chromium
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium
+      # GitHub's runners are about 1.5x slower than the machine the time budgets were set on.
+      - run: node scripts/perf.mjs --check --time-scale 1.6 --json perf-results/perf.json
+      - run: node scripts/perf-slow.mjs --check --json perf-results/perf-slow.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-results
+          path: perf-results/
+          if-no-files-found: ignore
+
+  # Screenshots the base branch and this PR in the same browser and lists every screen that
+  # changed. Informational: intended restyles shouldn't block a PR, so this job never fails it.
+  visual:
+    name: Visual changes
+    needs: build
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: DevHub
+          path: dist
+      - name: Build the base branch
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          git worktree add ../base FETCH_HEAD
+          cd ../base && npm ci --no-audit --no-fund && npm run build
+      - name: Install Chromium
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Compare
+        run: |
+          node scripts/visual-compare.mjs --base ../base/dist/DevHub.html --out visual-report
+          cat visual-report/report.md >> "$GITHUB_STEP_SUMMARY"
+          n="$(ls visual-report/*.diff.png 2>/dev/null | wc -l)"
+          if [ "$n" -gt 0 ]; then echo "::notice title=Visual changes::$n screens changed. See the job summary and the visual-report artifact."; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-report
+          path: visual-report/
+          if-no-files-found: ignore
+
+  # The one check to require in branch rules. It passes only when every required job passed,
+  # or was skipped because it doesn't apply (like the version check on main).
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [checks, build, version, perf]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check required jobs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+        run: |
+          node -e '
+            const needs = JSON.parse(process.env.RESULTS);
+            const pr = process.env.IS_PR === "true";
+            let ok = true;
+            for (const [job, { result }] of Object.entries(needs)) {
+              // Perf only warns outside pull requests.
+              const allowed = job === "perf" && !pr ? ["success", "failure", "skipped"] : ["success", "skipped"];
+              console.log(`${allowed.includes(result) ? "ok  " : "FAIL"} ${job}: ${result}`);
+              if (!allowed.includes(result)) ok = false;
+            }
+            process.exit(ok ? 0 : 1);
+          '
+
+  # Releases. A push to main whose package.json version has no vX.Y.Z tag yet creates the
+  # tag and the release here (a tag made with GITHUB_TOKEN starts no other workflow).
+  # A vX.Y.Z tag pushed by hand also releases, after checking it matches package.json.
+  release:
+    name: Release
+    needs: [checks, build]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Decide whether to release
+        id: rel
+        run: |
+          tag="$(node scripts/release-version.mjs --tag)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [ "$GITHUB_REF_NAME" != "$tag" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME is on a commit whose package.json version makes $tag. Delete the tag and release, and tag a commit whose version matches."
+              exit 1
+            fi
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+              echo "$tag is already tagged, nothing to release."
+            else
+              echo "release=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.rel.outputs.release == 'true'
+        with:
+          name: DevHub
+          path: dist
+      - name: Publish release
+        if: steps.rel.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          cp dist/DevHub.html "dist/DevHub-$TAG.html"
+          # Notes: the CHANGELOG section for this version, or GitHub's generated notes if there is none.
+          awk -v h="## ${TAG#v}" '$0==h{f=1;next} f&&/^## /{exit} f' CHANGELOG.md > notes.md
+          if [ -s notes.md ]; then notes=(--notes-file notes.md); else notes=(--generate-notes); fi
+          # A release made on github.com already exists: attach the files to it.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/DevHub.html "dist/DevHub-$TAG.html" --clobber
+          else
+            gh release create "$TAG" dist/DevHub.html "dist/DevHub-$TAG.html" \
+              --target "$GITHUB_SHA" --title "DevHub $TAG" "${notes[@]}"
+          fi

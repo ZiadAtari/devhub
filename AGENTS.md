@@ -7,7 +7,7 @@ description: DevHub architecture, security, UX, Windows formatting, and verifica
 ## Git & Branches
 
 - Before starting any multi-file feature or revamp, run `git fetch origin --tags` and compare local `HEAD` against `origin/main` so work never starts from a stale local checkout.
-- Bump the version in every PR (`package.json`, `package-lock.json`, and a new `CHANGELOG.md` heading in release form: `1.2.3` → `## v01.02.03`). Merging a version that has no tag yet makes `.github/workflows/build.yml` tag and publish a GitHub Release automatically.
+- Bump the version in every PR (`package.json`, `package-lock.json`, and a new `CHANGELOG.md` `## X.Y.Z` heading; see Versioning in `docs/development-and-testing.md`). Merging a version that has no tag yet makes `.github/workflows/ci.yml` tag and publish a GitHub Release automatically.
 - Don't run `git add -A` or `git add .` blindly: a checkout may hold untracked local tooling folders (for example `.agents/`, `.codex/`, `.github/skills/`) whose scripts fail CI ESLint and Prettier. Stage DevHub files explicitly and check `git diff --cached --name-only` before committing.
 
 ## Security, Privacy & CSP Invariants
