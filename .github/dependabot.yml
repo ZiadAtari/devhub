@@ -3,6 +3,7 @@ updates:
   # Dev tooling only: nothing from npm ships in DevHub.html except js-yaml.
   - package-ecosystem: npm
     directory: /
+    target-branch: dev
     schedule:
       interval: monthly
     groups:
@@ -12,6 +13,7 @@ updates:
     open-pull-requests-limit: 5
   - package-ecosystem: github-actions
     directory: /
+    target-branch: dev
     schedule:
       interval: monthly
     groups:

@@ -27,7 +27,7 @@ The guides in [`docs/`](docs/README.md) explain how DevHub is built. Start with
 
 ## Making a change
 
-1. Fork the repo and branch from `main`.
+1. Fork the repo and branch from **`dev`** (the default branch). Open your pull request into `dev`; `main` only takes releases.
 2. Keep each pull request to one change. A new tool goes in `src/tools/<id>/` (`npm run new-tool` scaffolds it).
 3. Add a line under `## Unreleased` at the top of `CHANGELOG.md` that says what changes for people using DevHub.
    **Don't change the version.** The maintainer picks it when releasing (see [docs/versioning.md](docs/versioning.md)).

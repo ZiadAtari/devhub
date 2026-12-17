@@ -18,7 +18,7 @@
     "visual": "node scripts/visual-baseline.mjs",
     "visual:compare": "node scripts/visual-compare.mjs",
     "verify": "node --test scripts/verify.mjs",
-    "version:check": "node scripts/release-version.mjs --check --base origin/main",
+    "version:check": "node scripts/release-version.mjs --check --base origin/dev",
     "release:prepare": "node scripts/release-version.mjs --cut",
     "test": "vitest run && node scripts/smoke-test.mjs",
     "lint": "eslint .",

@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
     tags: ['v*']
   workflow_dispatch: # Actions > CI > Run workflow: releases main again if its version has no tag yet
 
@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels its older runs. Runs on main always finish.
+# A new push to a pull request cancels its older runs. Runs on main and dev always finish.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -65,7 +65,7 @@ jobs:
 
   # Performance budgets live in scripts/perf.mjs (normal speed) and scripts/perf-slow.mjs
   # (CPU slowed 6x, Full and Low graphics, like a weak laptop). They fail a PR.
-  # On main they only warn, so they never hold back a release.
+  # On main and dev they only warn, so they never hold back a release.
   perf:
     name: Performance budgets
     needs: build
@@ -166,15 +166,15 @@ jobs:
             process.exit(ok ? 0 : 1);
           '
 
-  # Releases. Maintainers release by merging a release PR that raises the version (see
-  # docs/versioning.md). A push to main whose package.json version has no vX.Y.Z tag yet creates
+  # Releases. Maintainers release by merging a PR from dev into main that raises the version
+  # (see docs/versioning.md). Pushes to dev never release. A push to main whose package.json version has no vX.Y.Z tag yet creates
   # the tag and the release here (a tag made with GITHUB_TOKEN starts no other workflow).
   # Other merges keep the version, so they release nothing.
   # A vX.Y.Z tag pushed by hand also releases, after checking it matches package.json.
   release:
     name: Release
     needs: [checks, build]
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref != 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

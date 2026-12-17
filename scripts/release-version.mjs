@@ -13,7 +13,8 @@
          - keeps the version and adds notes under "## Unreleased" (a normal PR), or
          - raises the version, with a matching "## X.Y.Z" section and an empty Unreleased
            section (a release PR, maintainers only: set MAINTAINER=true).
-       SKIP_CHANGELOG=true skips the Unreleased check (the "skip-changelog" label in CI). */
+       SKIP_CHANGELOG=true skips the Unreleased check (the "skip-changelog" label in CI).
+       --release requires a release (PRs from dev into main must raise the version). */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -103,7 +104,11 @@ if (process.argv.includes('--tag')) {
     } catch {
       errors.push(`Couldn't read package.json and CHANGELOG.md on ${base}.`);
     }
-    if (basePkg && pkg.version === basePkg.version) {
+    if (basePkg && pkg.version === basePkg.version && process.argv.includes('--release')) {
+      errors.push(
+        `This PR into main doesn't raise the version (still ${pkg.version}). main only takes releases: run npm run release:prepare -- <patch|minor|major> on dev first (docs/versioning.md).`,
+      );
+    } else if (basePkg && pkg.version === basePkg.version) {
       // A normal PR: no bump, and its notes go under Unreleased.
       const now = section(log, UNRELEASED) || '';
       const before = section(baseLog, UNRELEASED) || '';

@@ -118,15 +118,26 @@ Style Packs, custom tools and the data file have their own `schemaVersion` or `f
 
 ---
 
-## 6. How changes become releases
+## 6. Branches and releases
 
-**Contributors never change the version.** Each pull request adds one or more lines under `## Unreleased` at the top of `CHANGELOG.md`, saying what changes for people using DevHub. The **Changelog** check fails a PR that changes the version or adds no notes. For a change users can't notice (tests, CI, docs), a maintainer adds the `skip-changelog` label instead. Merging a normal PR releases nothing.
+DevHub has two long-lived branches:
+
+- **`dev`** is the default branch. All work starts here: branch off `dev` and open your pull request into `dev`.
+- **`main`** holds released code only. It takes pull requests from `dev` alone, and every merge into it is a release.
+
+```
+feature/fix branch ──PR──▶ dev ──release PR──▶ main ──▶ tag vX.Y.Z + GitHub Release
+```
+
+**Contributors never change the version.** Each pull request into `dev` adds one or more lines under `## Unreleased` at the top of `CHANGELOG.md`, saying what changes for people using DevHub. The **Changelog** check fails a PR that changes the version or adds no notes. For a change users can't notice (tests, CI, docs), a maintainer adds the `skip-changelog` label instead. Merging into `dev` releases nothing.
 
 **The maintainer decides when to release and what number it gets:**
 
-1. Read the `## Unreleased` notes on `main` and run each one through the checklist in section 2. The highest result is the bump.
-2. On a new branch, run `npm run release:prepare -- <patch|minor|major>` (or an exact version such as `1.4.0`). It moves the Unreleased notes under a new `## X.Y.Z` heading and sets the version in `package.json` and `package-lock.json`.
-3. Add a one-line summary under the new heading. For a major release, add a **Breaking changes** list (section 4).
-4. Open a PR titled `Release vX.Y.Z`. When it merges, CI tags `vX.Y.Z` and publishes the GitHub Release with `DevHub.html` and the notes from that section.
+1. Read the `## Unreleased` notes on `dev` and run each one through the checklist in section 2. The highest result is the bump.
+2. On a branch off `dev`, run `npm run release:prepare -- <patch|minor|major>` (or an exact version such as `1.4.0`). It moves the Unreleased notes under a new `## X.Y.Z` heading and sets the version in `package.json` and `package-lock.json`.
+3. Add a one-line summary under the new heading. For a major release, add a **Breaking changes** list (section 4). Merge that into `dev` as `Prepare vX.Y.Z`.
+4. Open a pull request from `dev` into `main` titled `Release vX.Y.Z`, and merge it with a merge commit (not squash), so `dev` and `main` share history. CI then tags `vX.Y.Z` and publishes the GitHub Release with `DevHub.html` and the notes from that section.
 
-Release whenever the Unreleased notes are worth shipping: right away for an important fix, or batch several changes together. Don't create tags or releases by hand. If a tag is pushed by hand anyway, CI checks that it matches `package.json` before releasing.
+The **Changelog** check on `main` rejects pull requests from any branch other than `dev`, and pull requests that don't raise the version. Release whenever the Unreleased notes are worth shipping: right away for an important fix, or batch several changes together.
+
+**Urgent fixes** go through the same path: fix on a branch off `dev`, merge into `dev`, then prepare and release a patch. Don't create tags or releases by hand. If a tag is pushed by hand anyway, CI checks that it matches `package.json` before releasing.

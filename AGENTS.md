@@ -6,8 +6,8 @@ description: DevHub architecture, security, UX, Windows formatting, and verifica
 
 ## Git & Branches
 
-- Before starting any multi-file feature or revamp, run `git fetch origin --tags` and compare local `HEAD` against `origin/main` so work never starts from a stale local checkout.
-- Don't change the version in feature or fix PRs. Add a user-facing line under `## Unreleased` in `CHANGELOG.md` instead. Only the maintainer releases, through a release PR made with `npm run release:prepare -- <patch|minor|major>`, using the checklist in `docs/versioning.md`. Merging a release PR makes `.github/workflows/ci.yml` tag and publish the GitHub Release.
+- Before starting any multi-file feature or revamp, run `git fetch origin --tags` and compare local `HEAD` against `origin/dev` so work never starts from a stale local checkout.
+- Branch from `dev` and open PRs into `dev`; `main` only takes release PRs from `dev`. Don't change the version in feature or fix PRs. Add a user-facing line under `## Unreleased` in `CHANGELOG.md` instead. Only the maintainer releases, through a release PR made with `npm run release:prepare -- <patch|minor|major>`, using the checklist in `docs/versioning.md`. Merging a release PR makes `.github/workflows/ci.yml` tag and publish the GitHub Release.
 - Don't run `git add -A` or `git add .` blindly: a checkout may hold untracked local tooling folders (for example `.agents/`, `.codex/`, `.github/skills/`) whose scripts fail CI ESLint and Prettier. Stage DevHub files explicitly and check `git diff --cached --name-only` before committing.
 
 ## Security, Privacy & CSP Invariants
