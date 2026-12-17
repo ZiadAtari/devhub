@@ -26,6 +26,7 @@ function exportCSV() {
     'priority',
     'due',
     'tags',
+    'people',
     'parent',
     'links',
     'created',
@@ -48,6 +49,7 @@ function exportCSV() {
         PRI[t.priority],
         t.due,
         t.tags.join(', '),
+        t.people.join(', '),
         (DB.parentOf(t) || {}).id || '',
         t.links
           .filter(l => l.type !== 'parent')
@@ -89,6 +91,7 @@ function cardHTML(t) {
       ? `<span class="meta-i blk" title="Blocked by ${esc(blockers.map(b => b.id + ' ' + b.title).join(', '))}">${icon('lock', 12)} ${esc(blockers.map(b => b.id).join(', '))}</span>`
       : '') +
     t.tags.map(g => `<span class="badge tag">${esc(g)}</span>`).join('') +
+    t.people.map(p => `<span class="badge person" title="Person: ${esc(p)}">${esc(p)}</span>`).join('') +
     due +
     (subs.length
       ? `<span class="meta-i" title="Subtasks done">${icon('tree', 12)} ${subs.filter(s => s.status === 'done').length}/${subs.length}</span>`
@@ -130,45 +133,49 @@ const TASK_SEARCH_SUG = [
   { token: 'has:subtasks', desc: 'parent' },
   { token: 'has:links', desc: 'linked' },
   { token: 'p:1', desc: 'urgent' },
+  { token: 'people:', desc: 'person' },
   { token: '@', desc: 'mention' },
   { token: 'links:', desc: 'ticket ref' },
 ];
-function matcher(q) {
+export function matcher(q) {
   const words = [],
     tests = [];
-  q.trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .forEach(w => {
-      const lw = w.toLowerCase();
-      let m;
-      if (lw === 'is:blocked') tests.push(t => t.status === 'blocked' || DB.openBlockers(t).length > 0);
-      else if (lw === 'is:working' || lw === 'is:active')
-        tests.push(t => {
-          const a = DB.active();
-          return a && a.t === t;
-        });
-      else if (lw === 'is:open') tests.push(t => t.status !== 'done');
-      else if (lw === 'is:done') tests.push(t => t.status === 'done');
-      else if (lw === 'is:subtask') tests.push(t => !!DB.parentOf(t));
-      else if (lw === 'has:subtasks') tests.push(t => DB.subtasks(t).length > 0);
-      else if (lw === 'has:links') tests.push(t => t.links.length > 0 || t.resources.length > 0);
-      else if ((m = lw.match(/^(?:links?|ref):#?(.+)$/))) {
-        const id = m[1].toUpperCase();
-        tests.push(
-          t =>
-            t.id.toUpperCase() === id || t.links.some(l => l.id.toUpperCase() === id) || DB.mentionedIn(id).includes(t),
-        );
-      } else if ((m = lw.match(/^p:([1-4])$/))) tests.push(t => t.priority === +m[1]);
-      else if ((m = lw.match(/^@([\w.-]+)$/)))
-        tests.push(t =>
+  const tokens = q.trim().match(/(?:[^\s"]+|"[^"]*")+/g) || [];
+  tokens.forEach(w => {
+    const lw = w.toLowerCase();
+    let m;
+    if (lw === 'is:blocked') tests.push(t => t.status === 'blocked' || DB.openBlockers(t).length > 0);
+    else if (lw === 'is:working' || lw === 'is:active')
+      tests.push(t => {
+        const a = DB.active();
+        return a && a.t === t;
+      });
+    else if (lw === 'is:open') tests.push(t => t.status !== 'done');
+    else if (lw === 'is:done') tests.push(t => t.status === 'done');
+    else if (lw === 'is:subtask') tests.push(t => !!DB.parentOf(t));
+    else if (lw === 'has:subtasks') tests.push(t => DB.subtasks(t).length > 0);
+    else if (lw === 'has:links') tests.push(t => t.links.length > 0 || t.resources.length > 0);
+    else if ((m = lw.match(/^(?:links?|ref):#?(.+)$/))) {
+      const id = m[1].toUpperCase();
+      tests.push(
+        t =>
+          t.id.toUpperCase() === id || t.links.some(l => l.id.toUpperCase() === id) || DB.mentionedIn(id).includes(t),
+      );
+    } else if ((m = lw.match(/^p:([1-4])$/))) tests.push(t => t.priority === +m[1]);
+    else if ((m = lw.match(/^(?:people|person):(.+)$/))) {
+      const needle = m[1].replace(/^"|"$/g, '').trim();
+      if (needle) tests.push(t => (t.people || []).some(p => p.toLowerCase().includes(needle)));
+    } else if ((m = lw.match(/^@([\w.-]+)$/)))
+      tests.push(
+        t =>
+          (t.people || []).some(p => p.toLowerCase().includes(m[1])) ||
           new RegExp('(^|[^\\w@])@' + m[1].replace(/[.]/g, '\\.') + '(?![\\w]|\\.\\w)', 'i').test(
             t.desc + ' ' + t.log.map(l => l.text).join(' '),
           ),
-        );
-      else if ((m = lw.match(/^#([\w-]+)$/)) && !DB.get(m[1])) tests.push(t => t.tags.includes(m[1]));
-      else words.push(lw.replace(/^#/, ''));
-    });
+      );
+    else if ((m = lw.match(/^#([\w-]+)$/)) && !DB.get(m[1])) tests.push(t => t.tags.includes(m[1]));
+    else words.push(lw.replace(/^#/, '').replace(/^"|"$/g, ''));
+  });
   return t =>
     tests.every(f => f(t)) &&
     (!words.length ||
@@ -181,6 +188,8 @@ function matcher(q) {
           t.desc +
           ' ' +
           t.tags.join(' ') +
+          ' ' +
+          (t.people || []).join(' ') +
           ' ' +
           t.log
             .filter(l => l.kind === 'note')
@@ -251,7 +260,10 @@ DevHub.register({
           .sort()
           .slice(0, 3)
           .map(g => ({ token: '#' + g, desc: 'tag' }));
-        return [...TASK_SEARCH_SUG, ...topTags];
+        const topPeople = DB.people()
+          .slice(0, 3)
+          .map(p => ({ token: /\s/.test(p) ? `people:"${p}"` : `people:${p}`, desc: 'person' }));
+        return [...TASK_SEARCH_SUG, ...topPeople, ...topTags];
       },
     });
 
@@ -307,6 +319,7 @@ DevHub.register({
       status: t => STATUSES.findIndex(s => s.id === t.status),
       priority: t => t.priority,
       due: t => t.due || '9999',
+      people: t => (t.people || []).join(', ').toLowerCase(),
       tags: t => t.tags.join(','),
       updated: t => t.updated,
     };
@@ -326,6 +339,7 @@ DevHub.register({
         ['status', 'Status'],
         ['priority', 'Priority'],
         ['due', 'Due'],
+        ['people', 'People'],
         ['tags', 'Tags'],
         ['updated', 'Updated'],
       ];
@@ -337,6 +351,7 @@ DevHub.register({
         <td><span class="row" style="gap:6px"><span class="sdot s-${t.status}"></span>${esc(statusName(t.status))}</span></td>
         <td><span class="pdot"></span>${PRI[t.priority]}</td>
         <td>${t.due ? `<span class="due ${t.status !== 'done' && t.due < today ? 'over' : t.status !== 'done' && t.due === today ? 'today' : ''}">${esc(fmtDue(t.due))}</span>` : '<span class="faint">·</span>'}</td>
+        <td>${t.people.length ? t.people.map(p => `<span class="badge person">${esc(p)}</span>`).join(' ') : '<span class="faint">·</span>'}</td>
         <td>${t.tags.map(g => `<span class="badge tag">${esc(g)}</span>`).join(' ')}</td>
         <td class="muted" style="white-space:nowrap">${esc(DevHub.relTime(t.updated))}</td></tr>`,
             )
@@ -758,7 +773,7 @@ function tasksPaletteSource(q) {
         hint: statusName(t.status),
         icon: 'tasks',
         searchOnly: true,
-        kw: t.tags.join(' ') + ' ' + t.desc.slice(0, 200),
+        kw: t.tags.join(' ') + ' ' + t.people.join(' ') + ' ' + t.desc.slice(0, 200),
         run: () => go('tasks', t.id),
       })),
   );

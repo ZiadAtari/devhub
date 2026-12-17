@@ -137,7 +137,7 @@ const savedDesc = await page.evaluate(() => DevHub.tasks.all().find(t => t.id ==
   ? ok('description saved as markup')
   : fail('saved description: ' + JSON.stringify(savedDesc));
 await page.click('[data-toggle="tk-addlink"]');
-await page.selectOption('#ln-type', 'blocked-by');
+await page.selectOption('#ln-type', 'blocked-by', { force: true }); // native <select> is visually hidden behind the enhanced dropdown
 await page.fill('#ln-target', 'T-2');
 await page.press('#ln-target', 'Enter');
 await page.fill('#tk-subadd input', 'Smoke subtask');
@@ -383,7 +383,7 @@ await page.fill('#rx-text', 'a1 b22 c333');
 await page.waitForTimeout(200);
 await has('#rx-count', '3 matches', 'regex tester counts matches');
 await tool('convert', '{"name":"api","replicas":3}');
-await page.selectOption('#cv-to', 'yaml');
+await page.selectOption('#cv-to', 'yaml', { force: true });
 await page.waitForTimeout(250);
 (await page.inputValue('#cv-out')).includes('name: api')
   ? ok('convert JSON → YAML')

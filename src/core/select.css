@@ -1,0 +1,182 @@
+@layer base {
+  /* ---------- enhanced select dropdowns (.dh-select) ---------- */
+  .dh-select {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    vertical-align: middle;
+  }
+  .dh-select-native {
+    display: none !important;
+  }
+  .dh-select-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      border-color 0.14s ease,
+      background-color 0.14s ease,
+      box-shadow 0.14s ease,
+      color 0.14s ease;
+  }
+  .dh-select-trigger.input {
+    padding: 0 10px 0 12px;
+  }
+  .dh-select-trigger.input.sm {
+    padding: 0 8px 0 10px;
+  }
+  .dh-select-trigger.input:hover:not(:disabled) {
+    border-color: var(--faint);
+    background-color: var(--panel2);
+  }
+  .dh-select-trigger:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .dh-select-lbl {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dh-select-chev {
+    flex: none;
+    color: var(--faint);
+    transition:
+      transform var(--dh-menu-dur, 180ms) var(--fx-ease, var(--dh-ease)),
+      color 0.14s ease;
+  }
+  .dh-select-trigger:hover:not(:disabled) .dh-select-chev {
+    color: var(--muted);
+  }
+  .dh-select.is-open .dh-select-trigger.input {
+    border-color: var(--accent);
+    box-shadow: var(--focus-ring);
+  }
+  .dh-select.is-open .dh-select-chev {
+    transform: rotate(180deg);
+    color: var(--accent);
+  }
+  .dh-select.has-val .dh-select-trigger.input {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border2));
+  }
+  .dh-select.has-val .dh-select-chev {
+    color: var(--accent);
+  }
+  #dh-popovers {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 70;
+  }
+  .menu.dh-select-menu {
+    position: fixed;
+    right: auto;
+    top: 0;
+    left: 0;
+    min-width: 150px;
+    max-height: 290px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
+    z-index: 75;
+    padding: 5px;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+    transform-origin: top left;
+    transition:
+      opacity calc(var(--dh-menu-dur, 180ms) * 0.85) ease,
+      transform var(--dh-menu-dur, 180ms) var(--fx-ease, var(--dh-ease));
+  }
+  .menu.dh-select-menu[data-side='top'] {
+    transform: translateY(6px) scale(0.985);
+    transform-origin: bottom left;
+  }
+  .menu.dh-select-menu.is-open {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  .dh-select-grp {
+    font-size: 10.5px;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--faint);
+    padding: 6px 10px 3px;
+  }
+  .dh-select-grp:not(:first-child) {
+    margin-top: 4px;
+    border-top: 1px solid var(--border);
+    padding-top: 7px;
+  }
+  .menu.dh-select-menu .dh-select-opt {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    border: 0;
+    background: transparent;
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+    text-align: left;
+    opacity: 0;
+    transform: translateY(-3px);
+    transition:
+      background-color 0.11s ease,
+      color 0.11s ease,
+      opacity 0.14s ease calc(var(--dh-i, 0) * 14ms),
+      transform 0.18s var(--fx-ease, var(--dh-ease)) calc(var(--dh-i, 0) * 14ms);
+  }
+  .menu.dh-select-menu.is-open .dh-select-opt {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .menu.dh-select-menu .dh-select-opt:hover:not(:disabled),
+  .menu.dh-select-menu .dh-select-opt.is-active:not(:disabled) {
+    background: var(--hover);
+  }
+  .menu.dh-select-menu .dh-select-opt.is-selected {
+    background: var(--accent-weak);
+    color: var(--text);
+    font-weight: 600;
+  }
+  .menu.dh-select-menu .dh-select-opt.is-selected.is-active,
+  .menu.dh-select-menu .dh-select-opt.is-selected:hover {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  .menu.dh-select-menu .dh-select-opt:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .dh-select-opt-lbl {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dh-select-chk {
+    flex: none;
+    color: var(--accent);
+    opacity: 0;
+    transform: scale(0.75);
+    transition:
+      opacity 0.14s ease,
+      transform 0.18s var(--fx-ease, var(--dh-ease));
+  }
+  .menu.dh-select-menu .dh-select-opt.is-selected .dh-select-chk {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

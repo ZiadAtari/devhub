@@ -40,7 +40,7 @@ const CRISP_OR_BOLD_BORDERS = [
   '.panel,.hm-slot-card,.tool-card,.input,.btn,.chip,.cust-kit,.cust-bulk,.out,pre.code,.code-out,.stat,.mini,.seg{border-width:var(--border-w);border-color:var(--border2)}',
   '.cust-kit.on{border-color:var(--accent)}',
   'button.offline,#storage-status .chip{border-width:var(--border-w);border-color:color-mix(in srgb,var(--rail-status,var(--rail-text,var(--text))) 55%,var(--rail-border,var(--border)))}',
-  '.modal,.menu,.hsmart{border-width:2px;border-color:var(--border2)}',
+  '.modal,.menu,.dh-sug,.hsmart{border-width:2px;border-color:var(--border2)}',
 ].join('\n');
 
 registerMaterialPreset(
@@ -84,7 +84,7 @@ registerMaterialPreset(
     '#sidebar{background:color-mix(in srgb,var(--rail-bg,var(--bg2)) 88%,transparent);backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2)}',
     '#tabbar,.topbar,.split-head{background:color-mix(in srgb,var(--bg2) 84%,transparent);backdrop-filter:blur(16px) saturate(1.2);-webkit-backdrop-filter:blur(16px) saturate(1.2)}',
     '.panel,.hm-slot-card,.tool-card,.hsmart{background:color-mix(in srgb,var(--panel) 90%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}',
-    '.modal,.menu,.modal.palette{background:color-mix(in srgb,var(--panel) 97%,transparent);backdrop-filter:blur(20px) saturate(1.15);-webkit-backdrop-filter:blur(20px) saturate(1.15);border:1px solid var(--border2);box-shadow:var(--shadow)}',
+    '.modal,.menu,.dh-sug,.modal.palette{background:color-mix(in srgb,var(--panel) 97%,transparent);backdrop-filter:blur(20px) saturate(1.15);-webkit-backdrop-filter:blur(20px) saturate(1.15);border:1px solid var(--border2);box-shadow:var(--shadow)}',
   ].join('\n'),
 );
 registerMaterialPreset(
@@ -99,7 +99,7 @@ registerMaterialPreset(
   'enclosure',
   'hard-offset',
   [
-    '.panel,.hm-slot-card,.hsmart,.modal{border-color:var(--text);box-shadow:3px 3px 0 var(--border2)}',
+    '.panel,.hm-slot-card,.hsmart,.modal,.menu,.dh-sug{border-color:var(--text);box-shadow:3px 3px 0 var(--border2)}',
     '.tool-card:hover{box-shadow:2px 2px 0 var(--accent)}',
   ].join('\n'),
 );
@@ -140,7 +140,7 @@ registerMaterialPreset(
 registerMaterialPreset(
   'controls',
   'pill',
-  '.btn,.seg,.seg button,.hm-launch-chip,.chip,.badge,.cust-kit,.cust-pair-tag,.tb-chip,button.offline,#storage-status .chip,.nav-count{border-radius:999px}',
+  '.btn,.dh-select-trigger.input,.seg,.seg button,.hm-launch-chip,.chip,.badge,.cust-kit,.cust-pair-tag,.tb-chip,button.offline,#storage-status .chip,.nav-count{border-radius:999px}',
 );
 registerMaterialPreset(
   'controls',
@@ -237,8 +237,16 @@ registerMaterialPreset('indicator', 'none', '.hm-slot-notch{display:none}');
 
 /* ---------- 8. Motion Profiles ---------- */
 registerMaterialPreset('motion', 'instant', '*{transition-duration:0ms !important;animation-duration:0ms !important}');
-registerMaterialPreset('motion', 'tactile', '.btn,.nav-item,.tool-card,.wb-tab,.cust-kit{transition-duration:0.09s}');
-registerMaterialPreset('motion', 'smooth', '.btn,.nav-item,.tool-card{transition-duration:0.22s}');
+registerMaterialPreset(
+  'motion',
+  'tactile',
+  ':root{--dh-menu-dur:120ms}\n.btn,.nav-item,.tool-card,.wb-tab,.cust-kit,.dh-select-trigger{transition-duration:0.09s}',
+);
+registerMaterialPreset(
+  'motion',
+  'smooth',
+  ':root{--dh-menu-dur:240ms}\n.btn,.nav-item,.tool-card,.dh-select-trigger{transition-duration:0.22s}',
+);
 
 /* ---------- 9. Typography Voices ---------- */
 registerMaterialPreset(

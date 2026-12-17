@@ -428,6 +428,12 @@ export const COMPONENT_PARTS = {
   kbd: { sel: '.kbd' },
   modal: { sel: '.modal' },
   menu: { sel: '.menu' },
+  'menu.item': { sel: '.menu button, .dh-select-opt', on: '.is-selected' },
+  select: {
+    sel: 'select.input, .dh-select-trigger.input',
+    on: '.is-open',
+    inherit: { from: 'input', props: [...SHAPE_PROPS, 'background', 'shadow', 'color'] },
+  },
   toast: { sel: '.toast', tones: ['error'] }, // error toasts keep their red
   // Shared tool parts. Each one follows a broader part (`inherit.from`) until the pack styles it itself,
   // so packs written before these parts existed still reach every tool.
@@ -1185,6 +1191,9 @@ export function buildDesignPackCss(c, opts = {}) {
     const e = Array.isArray(mo.easing) ? `cubic-bezier(${mo.easing.join(',')})` : EASINGS[mo.easing];
     rules.push(`:root{--fx-ease:${e}}`);
   }
+  if (mo.duration !== undefined) {
+    rules.push(`:root{--dh-menu-dur:${Math.max(0, Math.round(mo.duration))}ms}`);
+  }
 
   // Zone backgrounds composed with effect zone layers (grain, vignette, custom effect plugins).
   const zoneLayers = {};
@@ -1252,6 +1261,9 @@ export function buildDesignPackCss(c, opts = {}) {
     '.chip',
     '.seg button',
     '.input',
+    '.dh-select-trigger',
+    '.dh-select-chev',
+    '.menu button',
     '.hm-slot-card',
   ];
   if (mo.duration !== undefined || mo.easing) {

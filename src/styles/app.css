@@ -447,7 +447,8 @@
     font-size: 12.5px;
     color: var(--muted);
   }
-  .cust-pair-pick select {
+  .cust-pair-pick select,
+  .cust-pair-pick .dh-select {
     min-width: 140px;
   }
   .cust-themes {
