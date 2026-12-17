@@ -1,7 +1,7 @@
 // Usage:
 //   npm run new-tool -- <id> ["Display name"] [--kit <kitId>] [--register]
 //   npm run new-tool -- <id> ["Display name"] --custom
-// Creates src/tools/<id>/index.js (or custom-tools/<id>/index.js with --custom) from templates/tool.
+// Creates src/tools/<id>/index.js (or custom-tools/<id>/index.js with --custom) from scripts/templates/tool.js.
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { KITS, TOOLS } from '../src/kits/catalog.js';
 
@@ -57,7 +57,7 @@ const effectiveKit = isCustom ? 'custom' : kit;
 const hubImport = isCustom ? '../../src/core/hub.js' : '../../core/hub.js';
 
 mkdirSync(dir, { recursive: true });
-const src = readFileSync('templates/tool/index.js', 'utf8')
+const src = readFileSync('scripts/templates/tool.js', 'utf8')
   .replaceAll('__ID__', id)
   .replaceAll('__NAME__', name)
   .replaceAll('__KIT__', effectiveKit)

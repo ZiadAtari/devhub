@@ -4,11 +4,18 @@ description: DevHub architecture, security, UX, Windows formatting, and verifica
 
 # DevHub Agent Guidelines
 
+## Project Context & Layout
+
+- Read [`docs/product.md`](docs/product.md) (who DevHub is for and what it promises) and [`docs/design.md`](docs/design.md) (the design system) before UI or product work. The `impeccable` design skill picks both up from `docs/`.
+- Contributor guides live in [`docs/`](docs/README.md); `CONTRIBUTING.md` has the repository layout.
+- Tests are grouped under `test/` by area: `core/`, `tools/`, `lib/`, `appearance/` (themes, Style Packs, effects) and `samples/`. Put a new suite in the folder of the code it covers.
+- Build and CLI scripts sit in `scripts/`; CI check harnesses (`verify`, `smoke-test`, `perf`, `perf-slow`, `visual-*`) sit in `scripts/checks/`; the `npm run new-tool` template is `scripts/templates/tool.js`.
+
 ## Git & Branches
 
 - Before starting any multi-file feature or revamp, run `git fetch origin --tags` and compare local `HEAD` against `origin/dev` so work never starts from a stale local checkout.
 - Branch from `dev` and open PRs into `dev`; `main` only takes release PRs from `dev`. Don't change the version in feature or fix PRs. Add a user-facing line under `## Unreleased` in `CHANGELOG.md` instead. Only the maintainer releases, through a release PR made with `npm run release:prepare -- <patch|minor|major>`, using the checklist in `docs/versioning.md`. Merging a release PR makes `.github/workflows/ci.yml` tag and publish the GitHub Release.
-- Don't run `git add -A` or `git add .` blindly: a checkout may hold untracked local tooling folders (for example `.agents/`, `.codex/`, `.github/skills/`) whose scripts fail CI ESLint and Prettier. Stage DevHub files explicitly and check `git diff --cached --name-only` before committing.
+- Keep personal agent tooling (skills, rules, caches) in the gitignored folders listed in `.gitignore` (`.agents/`, `.claude/`, `.codex/`, `.cursor/`, `.gemini/`, `.github/skills/`, ...), never in the repo. Still check `git diff --cached --name-only` before committing.
 
 ## Security, Privacy & CSP Invariants
 
@@ -32,6 +39,6 @@ description: DevHub architecture, security, UX, Windows formatting, and verifica
 
 - When refactoring or extracting modules (such as moving widgets between tools), verify exact exported method names and return shapes against the source files rather than assuming facade wrappers match.
 - On Windows (`core.autocrlf=true`), NEVER run repo-wide `npm run format` (`prettier --write .`) over untouched files. Instead, run `npx prettier --write` / `--check` only on files modified or created in the task (excluding `.prettierignore` paths).
-- Run ESLint (`npm run lint`, or `npx eslint src test scripts vite.config.js eslint.config.js` locally when untracked `.agents/` or `.github/skills/` tooling scripts exist), `npm run test:unit`, `npm run verify`, and `npm run build` before finishing code changes.
+- Run `npm run lint`, `npm run test:unit`, `npm run verify`, and `npm run build` before finishing code changes.
 - When writing DOM UI code and Vitest (`happy-dom`) tests: stub absent browser APIs (`document.execCommand`, `window.confirm`) inside `try/finally`, assign `selectEl.value` explicitly after `innerHTML` re-renders, call `Hub.reload()` after `Hub.boot()` when asserting Home re-renders (`home.onArg` short-circuits `onHash` if `current === 'home'`), register a local `file` adapter when testing inactive remote sync adapters, and reset `modalStack`, `document.documentElement.dataset`, `connection.setOffline(true, false)`, and module-level registries in `afterEach`.
-- Preserve existing smoke-test selectors (`scripts/smoke-test.mjs`) unless intentionally updating both UI and smoke test together. Note clearly in reports when Playwright `npm run smoke` cannot run locally.
+- Preserve existing smoke-test selectors (`scripts/checks/smoke-test.mjs`) unless intentionally updating both UI and smoke test together. Note clearly in reports when Playwright `npm run smoke` cannot run locally.
