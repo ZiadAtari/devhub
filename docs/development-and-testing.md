@@ -91,16 +91,50 @@ Run `npm run version:check` before opening a PR to check the changelog and versi
 
 ### Repository settings for maintainers
 
-These live in GitHub settings rather than in the repo, so set them once the repo is public:
+These live in GitHub settings rather than in the repo. **Rulesets and branch protection only take effect once the repo is public** (or on GitHub Pro): on a free private repo GitHub accepts no rules and leaves `main` and `dev` unprotected.
 
-- **Settings → General → Default branch:** `dev`, so forks, clones and new pull requests start from it.
-- **Settings → Rules → Rulesets**, one per branch:
-  - **`main`:** require a pull request (1 approval, code owner review, dismiss stale approvals), require the **CI passed** and **Changelog** status checks, block force pushes and deletions, and allow only the merge-commit method. The Changelog check already rejects PRs that don't come from `dev`.
-  - **`dev`:** require a pull request (1 approval, code owner review), require **CI passed** and **Changelog**, block force pushes and deletions. Allow squash merges here to keep history tidy.
-  - Add yourself to a ruleset's bypass list only if you want to push urgent fixes directly.
-- **Settings → Actions → General → Fork pull request workflows:** "Require approval for all outside collaborators", so a first-time contributor's workflow runs only after you look at it.
-- **Settings → Actions → General → Workflow permissions:** "Read repository contents and packages permissions". The release job asks for write access itself.
-- **Settings → Code security:** turn on private vulnerability reporting (`SECURITY.md` points to it), Dependabot alerts and secret scanning.
+#### Rulesets (Settings → Rules → Rulesets)
+
+The rulesets are kept as JSON in [`.github/rulesets/`](../.github/rulesets/). To apply one, open **New ruleset ▾ → Import a ruleset**, pick the file, check the summary and select **Create**. Import `main.json`, `dev.json` and `release-tags.json`. If you change a ruleset in GitHub, export it (**⋯ → Export ruleset**) back into that folder so the two stay in step.
+
+| Setting                           | `main`                         | `dev`                          | Why                                                                                                         |
+| --------------------------------- | ------------------------------ | ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Enforcement                       | Active                         | Active                         |                                                                                                             |
+| Target                            | `main`                         | `dev`                          |                                                                                                             |
+| Bypass list                       | Repository admin, **PRs only** | Repository admin, **PRs only** | Lets you merge your own PRs (see below). Direct pushes stay blocked, even for you                           |
+| Restrict deletions                | ✓                              | ✓                              |                                                                                                             |
+| Block force pushes                | ✓                              | ✓                              |                                                                                                             |
+| Require a pull request            | ✓                              | ✓                              |                                                                                                             |
+| ↳ Required approvals              | 1                              | 1                              |                                                                                                             |
+| ↳ Dismiss stale approvals         | ✓                              | ✓                              | A push after approval needs a new review                                                                    |
+| ↳ Require code owner review       | ✓                              | ✓                              | `.github/CODEOWNERS` makes you the reviewer of every PR                                                     |
+| ↳ Require conversation resolution | ✓                              | ✓                              |                                                                                                             |
+| ↳ Allowed merge methods           | Merge                          | Squash                         | `dev` stays one commit per PR. `main` gets a merge commit per release, which keeps `dev` and `main` aligned |
+| Require status checks             | **CI passed**, **Changelog**   | **CI passed**, **Changelog**   | Both come from GitHub Actions. "CI passed" waits for every other blocking job                               |
+| ↳ Require branches up to date     | ✗                              | ✗                              | Would force a rebase of every open PR after each merge                                                      |
+
+`release-tags.json` targets tags `v*`. It blocks deleting or moving a release tag, but still lets the release job create new ones. Only a repository admin can bypass it.
+
+**Your own PRs.** GitHub never lets a PR author approve their own PR, and you are the only code owner. With the "PRs only" bypass, the merge box on your own PR shows **Merge without waiting for requirements to be met**. Tick it only once CI and Changelog are green. Contributors' PRs still need your approval as usual. If a second maintainer joins, add them to `CODEOWNERS` and you can drop the bypass.
+
+#### Actions (Settings → Actions → General)
+
+- **Actions permissions:** "Allow ZiadAtari, and select non-ZiadAtari, actions and reusable workflows", with **Allow actions created by GitHub** ticked. The workflows only use `actions/*`.
+- **Approval for running fork pull request workflows:** **Require approval for all external contributors**, so no outside workflow runs until you have looked at it.
+- **Workflow permissions:** **Read repository contents and packages permissions**. The release job asks for `contents: write` itself.
+- **Allow GitHub Actions to create and approve pull requests:** off.
+
+#### General (Settings → General)
+
+- **Default branch:** `dev`, so forks, clones and new pull requests start from it.
+- **Pull requests:** allow merge commits and squash merging, and turn off rebase merging. The rulesets then pick one method per branch. Turn on **Always suggest updating pull request branches** and **Automatically delete head branches**.
+
+#### Security (Settings → Advanced Security, called "Code security" on some accounts)
+
+- **Private vulnerability reporting:** on. `SECURITY.md` points to it.
+- **Dependabot alerts** and **Dependabot security updates:** on. Version updates already come from `.github/dependabot.yml`.
+- **Secret Protection → Secret scanning** and **Push protection:** on (free for public repos).
+- **Code scanning → CodeQL analysis:** Set up → **Default**. Optional, but free for public repos.
 
 ---
 
