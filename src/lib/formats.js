@@ -1,6 +1,17 @@
 /* Parsers and serialisers for the Convert tool. Each parse() returns plain JS data,
    each write() turns data into text. Errors carry .line/.col where we can tell. */
-import yaml from 'js-yaml';
+import {
+  load as yamlLoad,
+  loadAll as yamlLoadAll,
+  dump as yamlDump,
+  CORE_SCHEMA,
+  DUMP_SCHEMA,
+  mergeTag,
+  binaryTag,
+  omapTag,
+  pairsTag,
+  setTag,
+} from 'js-yaml';
 import { inexactNumbers } from '../tools/json/lossless.js';
 
 /* ---------- numbers JSON.parse would round ---------- */
@@ -430,28 +441,38 @@ export function writeSQL(d, table = 'my_table') {
   );
 }
 
-// Default js-yaml schema minus timestamps: `2026-01-01` stays a string instead of a Date (UTC midnight).
-const YAML_SCHEMA = yaml.CORE_SCHEMA.extend({
-  implicit: [yaml.types.merge],
-  explicit: [yaml.types.binary, yaml.types.omap, yaml.types.pairs, yaml.types.set],
-});
-// Dumping: a BigNum is written as a plain number with its original digits (never matched when loading).
-const YAML_DUMP = yaml.DEFAULT_SCHEMA.extend({
-  implicit: [
-    new yaml.Type('tag:devhub.local,2026:bignum', {
-      kind: 'scalar',
-      resolve: () => false,
-      instanceOf: BigNum,
-      represent: n => n.raw,
-    }),
-  ],
-});
+// YAML 1.2 core schema plus merge keys (<<) and the !!binary, !!omap, !!pairs and !!set tags.
+// No timestamps: `2026-01-01` stays a string instead of a Date (UTC midnight).
+const YAML_SCHEMA = CORE_SCHEMA.withTags(mergeTag, binaryTag, omapTag, pairsTag, setTag);
+
+/** Parse one YAML document. Empty or comment-only text gives undefined (js-yaml 5 throws on it). */
+export function loadYaml(text, opts = { schema: YAML_SCHEMA }) {
+  const docs = yamlLoadAll(text, opts);
+  return docs.length > 1 ? yamlLoad(text, opts) : docs[0]; // load() throws the "more than one document" error
+}
+
+// Dumping: a BigNum is written as a plain number with its original digits. js-yaml can't print a
+// custom value as a plain number, so each BigNum goes out as a unique token that is swapped back.
+function dumpYaml(data, opts) {
+  const raws = [];
+  const tag = 'devhub_bignum_' + Math.random().toString(36).slice(2) + '_';
+  const swap = v =>
+    v instanceof BigNum
+      ? tag + (raws.push(v.raw) - 1)
+      : Array.isArray(v)
+        ? v.map(swap)
+        : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)]))
+          : v;
+  const text = yamlDump(swap(data), { ...opts, schema: DUMP_SCHEMA });
+  return raws.length ? text.replace(new RegExp(tag + '(\\d+)', 'g'), (_, n) => raws[n]) : text;
+}
 export const FORMATS = {
   json: { name: 'JSON', parse: parseJSON, write: (d, o) => JSON.stringify(d, null, o.indent) },
   yaml: {
     name: 'YAML',
-    parse: t => yaml.load(t, { schema: YAML_SCHEMA }),
-    write: (d, o) => yaml.dump(d, { indent: o.indent || 2, lineWidth: 120, noRefs: true, schema: YAML_DUMP }),
+    parse: t => loadYaml(t),
+    write: (d, o) => dumpYaml(d, { indent: o.indent || 2, lineWidth: 120, noRefs: true }),
   },
   loose: {
     name: 'JS object / JSON5',

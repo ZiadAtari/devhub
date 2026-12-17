@@ -8,6 +8,9 @@ import { readFileSync, existsSync, statSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
+// A built-in tool is registered as id:"x" (or with the minifier's preferred quote, ' or `).
+const hasTool = (html, id) => new RegExp('id:\\s*["\'`]' + id + '["\'`]').test(html);
+
 const ROOT = process.cwd();
 
 function runCliBuild(args) {
@@ -32,9 +35,9 @@ test('Real single-file builds: minimal, connected-gist, and full', () => {
     assert.ok(!minHtml.includes('dh-lg-defs'), 'Minimal tree-shakes Liquid Glass SVG runtime');
     assert.ok(minHtml.includes("connect-src 'none'"), 'Minimal build has offline CSP');
     assert.ok(minHtml.includes('worker-src blob:'), 'Minimal build preserves worker-src blob: CSP');
-    assert.ok(minHtml.includes('id:"regex"') || minHtml.includes('id:"json"'), 'Minimal includes selected tools');
-    assert.ok(!minHtml.includes('id:"lockfile"'), 'Minimal excludes lockfile');
-    assert.ok(!minHtml.includes('id:"tasks"'), 'Minimal excludes tasks');
+    assert.ok(hasTool(minHtml, 'regex') || hasTool(minHtml, 'json'), 'Minimal includes selected tools');
+    assert.ok(!hasTool(minHtml, 'lockfile'), 'Minimal excludes lockfile');
+    assert.ok(!hasTool(minHtml, 'tasks'), 'Minimal excludes tasks');
     assert.ok(
       !minHtml.includes('YAMLReferenceError') && !minHtml.includes('YAMLException'),
       'Minimal tree-shakes js-yaml',
@@ -48,7 +51,7 @@ test('Real single-file builds: minimal, connected-gist, and full', () => {
     const gistHtml = readFileSync(gistPath, 'utf8');
     assert.ok(gistHtml.includes('connect-src https://api.github.com;'), 'Gist build has allowlisted CSP');
     assert.ok(gistHtml.includes('api.github.com'), 'Gist build bundles GitHub Gist adapter');
-    assert.ok(!gistHtml.includes('id:"node-cheats"'), 'Gist build excludes node kit');
+    assert.ok(!hasTool(gistHtml, 'node-cheats'), 'Gist build excludes node kit');
   } finally {
     rmSync(resolve(ROOT, 'dist/DevHub-Minimal.html'), { force: true });
     rmSync(resolve(ROOT, 'dist/DevHub-Gist.html'), { force: true });
@@ -66,7 +69,7 @@ test('Real single-file builds: minimal, connected-gist, and full', () => {
   assert.ok(fullHtml.includes('worker-src blob:'), 'Full build preserves worker-src blob: CSP');
   assert.ok(fullHtml.includes('api.github.com'), 'Full build includes GitHub Gist sync adapter');
   assert.ok(
-    fullHtml.includes('id:"tasks"') && fullHtml.includes('id:"node-cheats"') && fullHtml.includes('id:"clock"'),
+    hasTool(fullHtml, 'tasks') && hasTool(fullHtml, 'node-cheats') && hasTool(fullHtml, 'clock'),
     'Full build includes all tools',
   );
 });
