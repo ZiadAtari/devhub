@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { fitDock } from '../src/core/dock-fit.js';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { fitDock, initDockFit } from '../src/core/dock-fit.js';
 
 // happy-dom has no layout, so the row's widths are stubbed from the dock's current step.
 function makeDock(widths) {
@@ -32,5 +32,43 @@ describe('sidebar dock fit', () => {
     widths[''] = 150;
     expect(fitDock(dock)).toBe('');
     expect(dock.dataset.fit).toBeUndefined();
+  });
+});
+
+describe('sidebar dock fit scheduling', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+    for (const a of ['data-active-tool', 'data-switching', 'data-theme']) document.documentElement.removeAttribute(a);
+  });
+
+  it('re-measures on theme changes but not on per-switch <html> attributes', async () => {
+    document.body.innerHTML = '<div class="sidebar-dock"><div class="sidebar-foot"></div></div>';
+    let frames = 0;
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(cb => {
+      frames++;
+      setTimeout(() => cb(0), 0);
+      return frames;
+    });
+    const stop = initDockFit(document);
+    const tick = () => new Promise(r => setTimeout(r, 5));
+    await tick();
+    frames = 0;
+
+    const root = document.documentElement;
+    root.dataset.activeTool = 'json';
+    root.dataset.switching = '';
+    await tick();
+    expect(frames).toBe(0);
+
+    root.dataset.theme = 'light';
+    await tick();
+    expect(frames).toBe(1);
+
+    frames = 0;
+    root.dataset.theme = 'light'; // same value again: nothing to re-measure
+    await tick();
+    expect(frames).toBe(0);
+    stop();
   });
 });

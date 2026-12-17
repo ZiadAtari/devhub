@@ -154,6 +154,23 @@ describe('Enhanced select dropdowns (src/core/select.js)', () => {
   });
 });
 
+describe('select observer (src/core/select.js)', () => {
+  it('enhances selects added later, nested anywhere, and skips nodes without one', async () => {
+    initSelects();
+    const plain = document.createElement('div');
+    plain.innerHTML = '<p><span>no select here</span></p>';
+    document.body.appendChild(plain);
+    const host = document.createElement('div');
+    host.innerHTML = '<section><label><select class="input" id="late"><option>A</option></select></label></section>';
+    document.body.appendChild(host);
+    await Promise.resolve();
+    await new Promise(r => setTimeout(r, 0));
+    expect(document.getElementById('late').closest('.dh-select')).toBeTruthy();
+    expect(document.querySelectorAll('.dh-select-trigger').length).toBe(1);
+    expect(plain.querySelector('.dh-select')).toBeNull();
+  });
+});
+
 describe('Style Pack v3 dropdown integration (src/core/pack-v3.js)', () => {
   it('exposes select and menu.item parts with :on states and input inheritance', () => {
     expect(partSelector('select', 'on')).toContain('.dh-select-trigger.input.is-open');

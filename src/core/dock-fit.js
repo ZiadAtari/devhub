@@ -12,6 +12,8 @@
    ============================================================================= */
 
 const STEPS = ['', 'conn', 'conn storage'];
+// <html> attributes that never change the footer's type or width (its own size changes reach the ResizeObserver).
+const IGNORE_ROOT_ATTRS = new Set(['data-active-tool', 'data-switching', 'data-page-hidden', 'data-studio-open']);
 
 function overflows(row) {
   return row.scrollWidth > row.clientWidth + 0.5;
@@ -59,8 +61,20 @@ export function initDockFit(doc = document) {
     for (const el of dock.querySelectorAll('#conn-badge, #storage-status')) {
       labels.observe(el, { childList: true, subtree: true, characterData: true });
     }
-    const theme = new MutationObserver(schedule);
-    theme.observe(doc.documentElement, { attributes: true });
+    // <html> also carries per-switch state (data-active-tool, data-switching...). Re-measuring on
+    // those forced two extra layouts on every tool switch, so only real changes of other attributes count.
+    const root = doc.documentElement;
+    const theme = new MutationObserver(recs => {
+      if (
+        recs.some(
+          r =>
+            r.target !== root ||
+            (!IGNORE_ROOT_ATTRS.has(r.attributeName) && root.getAttribute(r.attributeName) !== r.oldValue),
+        )
+      )
+        schedule();
+    });
+    theme.observe(root, { attributes: true, attributeOldValue: true });
     theme.observe(doc.head, { childList: true, subtree: true, characterData: true });
     cleanups.push(
       () => labels.disconnect(),

@@ -93,6 +93,29 @@ function cleanupSplit() {
   mountedPrimaryId = null;
 }
 
+let tabBarFrame = 0;
+function scheduleTabBarLayout(bar) {
+  const run = () => {
+    tabBarFrame = 0;
+    if (!bar.isConnected) return;
+    const activeTab = bar.querySelector('.wb-tab.on');
+    const tabsWrap = bar.querySelector('.wb-tabs-wrap');
+    const tabsEl = bar.querySelector('.wb-tabs');
+    if (activeTab && tabsEl && typeof activeTab.scrollIntoView === 'function') {
+      // Only scroll when the tab is cut off: scrollIntoView on a visible tab still costs a layout pass.
+      const a = activeTab.getBoundingClientRect();
+      const w = tabsEl.getBoundingClientRect();
+      if (a.left < w.left || a.right > w.right) activeTab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    }
+    if (tabsWrap && tabsEl) {
+      tabsWrap.classList.toggle('has-left', tabsEl.scrollLeft > 2);
+      tabsWrap.classList.toggle('has-right', tabsEl.scrollLeft + tabsEl.clientWidth < tabsEl.scrollWidth - 2);
+    }
+  };
+  if (typeof requestAnimationFrame !== 'function') return run();
+  if (!tabBarFrame) tabBarFrame = requestAnimationFrame(run);
+}
+
 export const workbench = {
   tabs(Hub) {
     return readTabs(Hub);
@@ -483,11 +506,11 @@ export const workbench = {
       tabsEl.dataset.edgeBound = '1';
       tabsEl.addEventListener('scroll', syncEdges, { passive: true });
     }
-    const activeTab = bar.querySelector('.wb-tab.on');
-    if (activeTab && typeof activeTab.scrollIntoView === 'function') {
-      activeTab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
-    }
-    syncEdges();
+    // Reading layout here (scrollIntoView, scrollWidth) forced a full style + layout of the tool that
+    // openTool had just rendered, before select enhancement and the tool's own late DOM writes, so
+    // the frame then laid it out again (~20 ms per switch at 6x CPU). In the next frame's rAF the
+    // layout is computed once and reused for painting.
+    scheduleTabBarLayout(bar);
 
     const setMoreOpen = open => {
       const btn = $('#wb-more-btn', bar);
