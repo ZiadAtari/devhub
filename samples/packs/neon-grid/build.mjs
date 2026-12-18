@@ -5,7 +5,7 @@
    - palette + colour expressions (alpha/mix) reused across both schemes
    - dynamic.kitAccents: every tool group gets its own neon tube colour
    - an SVG asset (the striped sun) layered into the Home stage with `backgrounds`
-   - effects: glow, bloom, grain, vignette and the pointer light
+   - effects: glow, bloom, grain and vignette
    - built-in motion (glow-pulse) plus customCss keyframes for the scrolling grid floor,
      the neon-sign flicker, the CRT refresh roll and the staggered "boot" of the tool grid
    Everything that moves lives in customCss or motion, so Low graphics and
@@ -117,22 +117,12 @@ function customCss(s, dark) {
 .hm-launch-chip,.hm-launch-split{background:${a(dark ? '#07040f' : '#fff', 92)};border-radius:4px}
 .hm-launch-lbl{background:${a(dark ? '#07040f' : '#fff', 92)};padding:2px 6px;border-radius:3px}
 
-/* --- Tool grid: neon tubes that light up under the pointer (--lx/--ly from effects.pointer) --- */
+/* --- Tool grid --- */
 .tool-card{position:relative}
-.tool-card::before{content:"";position:absolute;inset:-1px;padding:1px;border-radius:inherit;pointer-events:none;
- background:radial-gradient(140px circle at var(--lx) var(--ly),${a(p.cyan, 55)},${a(p.mag, 30)} 45%,transparent 75%);
- -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
- mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 .tool-card:hover .tool-ic{background:linear-gradient(135deg,${p.mag},${p.violet});color:#fff;border-color:transparent;box-shadow:0 0 14px ${a(p.mag, 70)}}
 .tool-card b{transition:color .2s,text-shadow .2s}
 .tool-card:hover b{color:${p.cyan};text-shadow:0 0 8px ${a(p.cyan, 60)}}
 .hm-slot-card,.hsmart{position:relative}
-.hm-slot-card::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
- background:radial-gradient(260px circle at var(--lx) var(--ly),${a(p.violet, dark ? 5 : 3)},transparent 70%)}
-
-/* --- Faint pointer glow over the whole cabinet (kept barely visible) --- */
-:scope#app::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:40;mix-blend-mode:${dark ? 'screen' : 'multiply'};
- background:radial-gradient(420px circle at var(--mx) var(--my),${a(dark ? p.cyan : p.mag, dark ? 3 : 2)},transparent 70%)}
 
 /* --- Sidebar neon tubes --- */
 #sidebar .nav-item{transition:color .2s,background .2s,box-shadow .25s,padding-left .25s ${EASE}}
@@ -396,7 +386,7 @@ const pack = {
     version: '1.1.1',
     description:
       'Synthwave arcade cabinet: a scrolling perspective grid under a striped sun, neon tubes per tool group, flickering sign type and a CRT refresh roll.',
-    tags: ['sample', 'dual', 'v3', 'animated', 'neon', 'kit-accents', 'pointer-light'],
+    tags: ['sample', 'dual', 'v3', 'animated', 'neon', 'kit-accents'],
   },
   appearance: {
     density: 'comfortable',
@@ -450,7 +440,6 @@ const pack = {
     bloom: { targets: ['stage.title', 'brand.name'], radius: 12, color: '{mag}', strength: 0.5 },
     grain: { zones: ['canvas', 'sidebar'], opacity: 0.07, size: 160, frequency: 0.9, blend: 'overlay' },
     vignette: { zones: ['canvas'], opacity: 0.35, color: '#000000' },
-    pointer: { targets: ['card', 'slot', 'smart-input'] },
   },
   motion: {
     duration: 160,
