@@ -76,17 +76,17 @@ function customCss(s, dark) {
   radial-gradient(24% 22% at 34% 70%,${a(p.mint, dark ? 35 : 45)},transparent 70%)}
 #view,#workbench,#tabbar,.topbar{background:transparent}
 
-/* Pointer: a prism of light that follows the cursor */
+/* Pointer: a faint prism of light that follows the cursor (kept barely visible) */
 :scope#app::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:40;mix-blend-mode:${dark ? 'screen' : 'soft-light'};
  background:conic-gradient(from 0deg at var(--mx) var(--my),${rainbow}) ;
- -webkit-mask:radial-gradient(240px circle at var(--mx) var(--my),#000,transparent 70%);mask:radial-gradient(240px circle at var(--mx) var(--my),#000,transparent 70%);opacity:${dark ? 0.16 : 0.5}}
+ -webkit-mask:radial-gradient(240px circle at var(--mx) var(--my),#000,transparent 70%);mask:radial-gradient(240px circle at var(--mx) var(--my),#000,transparent 70%);opacity:${dark ? 0.05 : 0.12}}
 
-/* Holographic foil on tool cards and Home slots, strongest where the pointer is */
+/* Holographic foil on tool cards and Home slots: a subtle sheen where the pointer is */
 .tool-card,.hm-slot-card{position:relative;isolation:isolate}
 .tool-card::after,.hm-slot-card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
  background:repeating-linear-gradient(115deg,${rainbow} 220px);background-size:200% 100%;background-position:calc(var(--lx) * -1) 0;
- mix-blend-mode:${dark ? 'color-dodge' : 'multiply'};opacity:${dark ? 0.8 : 0.65};
- -webkit-mask:radial-gradient(180px circle at var(--lx) var(--ly),#000,transparent 75%);mask:radial-gradient(180px circle at var(--lx) var(--ly),#000,transparent 75%)}
+ mix-blend-mode:${dark ? 'color-dodge' : 'multiply'};opacity:${dark ? 0.18 : 0.14};
+ -webkit-mask:radial-gradient(140px circle at var(--lx) var(--ly),#000,transparent 75%);mask:radial-gradient(140px circle at var(--lx) var(--ly),#000,transparent 75%)}
 .tool-card .tool-ic{transition:transform .5s ${EASE},background .3s,color .3s,box-shadow .3s}
 .tool-card:hover .tool-ic{background:linear-gradient(135deg,${p.cyan},${p.lilac},${p.pink});color:#fff;border-color:transparent;transform:rotate(-8deg) scale(1.1);
  box-shadow:0 6px 18px -6px ${a(p.lilac, 80)}}
@@ -259,7 +259,7 @@ const pack = {
   colorScheme: 'dual',
   meta: {
     author: 'DevHub samples',
-    version: '1.1.0',
+    version: '1.1.1',
     description:
       'Holographic foil on pearl (or black opal): cards turn iridescent under the pointer, a rainbow ring spins round the search box and glass dialogs split light at the edges.',
     tags: ['sample', 'dual', 'v3', 'animated', 'holographic', 'glass', 'pointer-light'],

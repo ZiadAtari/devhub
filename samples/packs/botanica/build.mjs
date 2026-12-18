@@ -197,16 +197,16 @@ function customCss(s, dark) {
 .hm-slot-card{border-radius:3px 22px 3px 22px}
 .hm-slot-card,.tool-card,.hsmart{position:relative}
 .hm-slot-card::after,.tool-card::after,.hsmart::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
- background:radial-gradient(220px circle at var(--lx) var(--ly),${a(dark ? p.glow : p.saffron, dark ? 10 : 12)},transparent 70%)}
+ background:radial-gradient(180px circle at var(--lx) var(--ly),${a(dark ? p.glow : p.saffron, dark ? 4 : 5)},transparent 70%)}
 
-/* Dappled sunlight (day) or a lantern (night) following the pointer */
+/* Faint dappled sunlight (day) or lantern (night) following the pointer: kept barely visible */
 :scope#app::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:40;mix-blend-mode:${dark ? 'screen' : 'multiply'};
- background:radial-gradient(${dark ? 380 : 300}px circle at var(--mx) var(--my),${a(dark ? p.glow : '#f2d58a', dark ? 7 : 22)},transparent 70%)${
+ background:radial-gradient(${dark ? 380 : 300}px circle at var(--mx) var(--my),${a(dark ? p.glow : '#f2d58a', dark ? 3 : 8)},transparent 70%)${
    dark
      ? ''
      : `,
-  radial-gradient(90px circle at calc(var(--mx) + 120px) calc(var(--my) - 70px),${a('#f2d58a', 18)},transparent 70%),
-  radial-gradient(70px circle at calc(var(--mx) - 110px) calc(var(--my) + 90px),${a('#f2d58a', 16)},transparent 70%)`
+  radial-gradient(90px circle at calc(var(--mx) + 120px) calc(var(--my) - 70px),${a('#f2d58a', 6)},transparent 70%),
+  radial-gradient(70px circle at calc(var(--mx) - 110px) calc(var(--my) + 90px),${a('#f2d58a', 5)},transparent 70%)`
  }}
 
 /* Pollen (day) and fireflies (night): two layers that drift at different speeds */
@@ -426,7 +426,7 @@ const pack = {
   colorScheme: 'dual',
   meta: {
     author: 'DevHub samples',
-    version: '1.1.0',
+    version: '1.1.1',
     description:
       'A herbarium by day and a greenhouse at night: hand-drawn ferns and sprigs that sway, leaf-cut cards, pollen in the light and fireflies in the dark.',
     tags: ['sample', 'dual', 'v3', 'animated', 'illustrated', 'serif', 'organic'],

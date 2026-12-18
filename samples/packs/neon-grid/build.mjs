@@ -120,7 +120,7 @@ function customCss(s, dark) {
 /* --- Tool grid: neon tubes that light up under the pointer (--lx/--ly from effects.pointer) --- */
 .tool-card{position:relative}
 .tool-card::before{content:"";position:absolute;inset:-1px;padding:1px;border-radius:inherit;pointer-events:none;
- background:radial-gradient(160px circle at var(--lx) var(--ly),${p.cyan},${a(p.mag, 80)} 45%,transparent 75%);
+ background:radial-gradient(140px circle at var(--lx) var(--ly),${a(p.cyan, 55)},${a(p.mag, 30)} 45%,transparent 75%);
  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 .tool-card:hover .tool-ic{background:linear-gradient(135deg,${p.mag},${p.violet});color:#fff;border-color:transparent;box-shadow:0 0 14px ${a(p.mag, 70)}}
@@ -128,11 +128,11 @@ function customCss(s, dark) {
 .tool-card:hover b{color:${p.cyan};text-shadow:0 0 8px ${a(p.cyan, 60)}}
 .hm-slot-card,.hsmart{position:relative}
 .hm-slot-card::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
- background:radial-gradient(260px circle at var(--lx) var(--ly),${a(p.violet, dark ? 16 : 8)},transparent 70%)}
+ background:radial-gradient(260px circle at var(--lx) var(--ly),${a(p.violet, dark ? 5 : 3)},transparent 70%)}
 
-/* --- Pointer glow over the whole cabinet --- */
+/* --- Faint pointer glow over the whole cabinet (kept barely visible) --- */
 :scope#app::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:40;mix-blend-mode:${dark ? 'screen' : 'multiply'};
- background:radial-gradient(420px circle at var(--mx) var(--my),${a(dark ? p.cyan : p.mag, dark ? 9 : 6)},transparent 70%)}
+ background:radial-gradient(420px circle at var(--mx) var(--my),${a(dark ? p.cyan : p.mag, dark ? 3 : 2)},transparent 70%)}
 
 /* --- Sidebar neon tubes --- */
 #sidebar .nav-item{transition:color .2s,background .2s,box-shadow .25s,padding-left .25s ${EASE}}
@@ -393,7 +393,7 @@ const pack = {
   colorScheme: 'dual',
   meta: {
     author: 'DevHub samples',
-    version: '1.1.0',
+    version: '1.1.1',
     description:
       'Synthwave arcade cabinet: a scrolling perspective grid under a striped sun, neon tubes per tool group, flickering sign type and a CRT refresh roll.',
     tags: ['sample', 'dual', 'v3', 'animated', 'neon', 'kit-accents', 'pointer-light'],
