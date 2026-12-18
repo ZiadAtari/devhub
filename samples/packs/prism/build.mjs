@@ -120,12 +120,12 @@ function customCss(s, dark) {
  @keyframes pr-shine{from{background-position:100% 0}to{background-position:0 0}}
  #sidebar::after{animation:pr-edge 8s linear infinite}
  @keyframes pr-edge{to{background-position:0 300%}}
- .tool-card{animation:pr-in .6s ${EASE} both}
+ .tool-card{animation:pr-in .6s ${EASE} backwards}
  ${stagger('.tool-card', 42, 15, 160)}
- .hm-slot-card{animation:pr-in .7s ${EASE} both}
+ .hm-slot-card{animation:pr-in .7s ${EASE} backwards}
  ${stagger('.hm-slot-card', 4, 90, 40)}
  @keyframes pr-in{from{opacity:0;transform:translateY(12px) scale(.97);filter:saturate(2.4) hue-rotate(90deg)}}
- #view *:not(#view * *){animation:pr-fade .4s ease-out both}
+ #view *:not(#view * *){animation:pr-fade .4s ease-out backwards}
  @keyframes pr-fade{from{opacity:0;transform:translateY(6px)}}
 }
 `);
@@ -259,7 +259,7 @@ const pack = {
   colorScheme: 'dual',
   meta: {
     author: 'DevHub samples',
-    version: '1.0.0',
+    version: '1.1.0',
     description:
       'Holographic foil on pearl (or black opal): cards turn iridescent under the pointer, a rainbow ring spins round the search box and glass dialogs split light at the edges.',
     tags: ['sample', 'dual', 'v3', 'animated', 'holographic', 'glass', 'pointer-light'],

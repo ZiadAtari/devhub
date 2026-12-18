@@ -55,7 +55,7 @@ Paste an error, log, JWT, curl command, TLS certificate, or data blob anywhere a
 ### Custom Tools & Style Packs
 
 - **Zero-CLI Custom Tools:** Build and share `Template Form`, `Cheat Sheet / Lookup`, `Text Pipeline`, and `Sandboxed JS Script` tools directly inside `DevHub.html`. Script tools support static outputs, `OffscreenCanvas` graphics, and **Live `2d`/`webgl`/`webgl2` animations** with pointer/pressure/keyboard/image-drop input, synced theme & font snapshots, and SHA-256 consent pinning.
-- **Themes & Style Packs (`v1` / `v2` / `v3`):** Ships **12 built-in packs** (6 Dark, 6 Light) plus runtime JSON import/export backed by [`schema/devhub-pack.schema.json`](schema/devhub-pack.schema.json), **Live Style Studio** (OKLCH ramps, WCAG AA contrast auto-fix, Layer Mixer, photo palette extraction, WOFF2 font bundling), layered textures/backgrounds, 32+ component targets, motion keyframes, and Chromium **Liquid Glass** SVG displacement refraction.
+- **Themes & Style Packs (`v1` / `v2` / `v3`):** Ships **14 built-in packs** (7 Dark, 7 Light) plus runtime JSON import/export backed by [`schema/devhub-pack.schema.json`](schema/devhub-pack.schema.json), **Live Style Studio** (OKLCH ramps, WCAG AA contrast auto-fix, Layer Mixer, photo palette extraction, WOFF2 font bundling), layered textures/backgrounds, 32+ component targets, motion keyframes, and Chromium **Liquid Glass** SVG displacement refraction.
 - **Privacy, Offline Guard & Sync:** Build-time CSP (`offline`, `allowlist`, `online`) paired with an active runtime **Offline** guard on boot, `DevHub.data` separation (secrets & prefs never leave `localStorage`), and three-way merging (`mergeDocs`) across local files, GitHub Gist, or WebDAV/REST.
 
 ---

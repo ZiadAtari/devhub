@@ -19,6 +19,6 @@ Welcome to the DevHub documentation. DevHub is a modular engineering workbench t
 
 ## Quick Numbers
 
-- **Built-in Catalog (`CATALOG_VERSION = 1`):** 8 Kits, **42 built-in tools** (+ `home`), **12 built-in themes** (6 Dark, 6 Light), **3 sync adapters**, **85 SVG icons**, and **5 official build presets** (`full`, `minimal`, `web`, `node`, `connected-gist`).
+- **Built-in Catalog (`CATALOG_VERSION = 1`):** 8 Kits, **42 built-in tools** (+ `home`), **14 built-in themes** (7 Dark, 7 Light), **3 sync adapters**, **85 SVG icons**, and **5 official build presets** (`full`, `minimal`, `web`, `node`, `connected-gist`).
 - **Two Tool Authoring Models:** Zero-CLI in-app custom tools (`Tool Pack v1` synced in `DevHub.data`, sandboxed via `blob:` Web Worker for scripts) and full-DOM build-time tools (`src/tools/` or gitignored `custom-tools/` via `Platform API v1`).
 - **Three Style Pack Generations:** Schema `v1` (token map), `v2` (orthogonal parametric materials, textures, typography, chrome & dynamic behaviors), and `v3` (palette math, 32+ components & `"tool:<id>"` selectors, 10 layered zones, bundled WOFF2 fonts & assets, Liquid Glass refraction, and keyframes).

@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 3,
+  "id": "solarized-dark",
+  "name": "Solarized Dark",
+  "colorScheme": "dark",
+  "pairWith": "solarized-light",
+  "meta": {
+    "author": "DevHub",
+    "version": "3.0.0",
+    "description": "Solarized on base03: precise, low-glare teal surfaces with a blue accent.",
+    "tags": ["built-in", "dark", "solarized", "low-glare"]
+  },
+  "schemes": {
+    "dark": {
+      "palette": {
+        "bg": "#002b36",
+        "panel": "#073642",
+        "border2": "#608086",
+        "text": "#eee8d5",
+        "accent": "#268bd2",
+        "on-accent": "#001f27"
+      },
+      "tokens": {
+        "--bg": "#002b36",
+        "--bg2": "#00222b",
+        "--rail-bg": "#00222b",
+        "--rail-border": "#0b3945",
+        "--rail-text": "#eee8d5",
+        "--rail-muted": "#93a1a1",
+        "--panel": "#073642",
+        "--panel2": "#0b3e4b",
+        "--slot-bg": "#073642",
+        "--hover": "#104856",
+        "--border": "#0f4351",
+        "--border2": "#608086",
+        "--track-tick": "#4b6b73",
+        "--text": "#eee8d5",
+        "--muted": "#a7b4b3",
+        "--faint": "#97a4a3",
+        "--accent": "#268bd2",
+        "--accent2": "#2aa198",
+        "--accent-weak": "rgba(38,139,210,.18)",
+        "--on-accent": "#001f27",
+        "--ok": "#90a115",
+        "--ok-weak": "rgba(144,161,21,.16)",
+        "--warn": "#bb9315",
+        "--warn-weak": "rgba(187,147,21,.16)",
+        "--err": "#e37b71",
+        "--err-weak": "rgba(227,123,113,.18)",
+        "--p1": "#e37b71",
+        "--p2": "#cb4b16",
+        "--p3": "#268bd2",
+        "--p4": "#839496",
+        "--j-k": "#54a0d3",
+        "--j-s": "#3ea89e",
+        "--j-n": "#d8845b",
+        "--j-l": "#9294c9",
+        "--shadow": "0 18px 50px rgba(0,0,0,.5)",
+        "--syn-keyword": "#90a115",
+        "--syn-string": "#3ea89e",
+        "--syn-number": "#dd78a1",
+        "--syn-function": "#54a0d3",
+        "--syn-comment": "#97a4a3",
+        "--selection-bg": "rgba(38,139,210,0.3)",
+        "--scrollbar-thumb": "#456a72"
+      }
+    }
+  }
+}

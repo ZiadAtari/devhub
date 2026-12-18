@@ -178,7 +178,7 @@ function customCss(s, dark) {
 .hm-stage{position:relative;isolation:isolate;overflow:clip;padding:30px 34px 26px;border-radius:4px 28px 4px 28px;
  background-color:${dark ? '#112019' : '#fbf8f0'};background-size:0 0;
  border:1px solid ${a(p.line, dark ? 35 : 28)};box-shadow:0 1px 0 ${a('#fff', dark ? 4 : 60)} inset,0 18px 40px -26px ${a(dark ? '#000' : p.fern, dark ? 90 : 45)}}
-.hm-stage::before{content:"";position:absolute;right:-4px;bottom:-8px;width:190px;height:190px;z-index:-1;pointer-events:none;
+.hm-stage::before{content:"";position:absolute;right:-6px;bottom:-10px;width:128px;height:128px;z-index:-1;pointer-events:none;
  background-image:inherit;background-size:contain;background-repeat:no-repeat;background-position:100% 100%;
  transform-origin:96% 96%;opacity:${dark ? 0.75 : 0.9}}
 .hm-stage-date h2{letter-spacing:-.02em}
@@ -224,13 +224,13 @@ function customCss(s, dark) {
 @media (prefers-reduced-motion:no-preference){
  .hm-stage::before{animation:bt-sway 7s ease-in-out infinite}
  @keyframes bt-sway{0%,100%{transform:rotate(0)}30%{transform:rotate(-3.5deg)}62%{transform:rotate(2deg)}}
- .hm-stage-date h2{animation:bt-ink 1.2s ${EASE} both}
+ .hm-stage-date h2{animation:bt-ink 1.2s ${EASE} backwards}
  @keyframes bt-ink{from{opacity:0;filter:blur(6px);letter-spacing:.06em}to{opacity:1;filter:none}}
- .hm-stage-date h2::after{animation:bt-grow 2.2s .4s ${EASE} both}
+ .hm-stage-date h2::after{animation:bt-grow 2.2s .4s ${EASE} backwards}
  @keyframes bt-grow{from{clip-path:inset(0 100% 0 0)}}
- .tool-card{animation:bt-sprout .7s ${EASE} both}
+ .tool-card{animation:bt-sprout .7s ${EASE} backwards}
  ${stagger('.tool-card', 42, 16, 220)}
- .hm-slot-card{animation:bt-sprout .8s ${EASE} both}
+ .hm-slot-card{animation:bt-sprout .8s ${EASE} backwards}
  ${stagger('.hm-slot-card', 4, 100, 60)}
  @keyframes bt-sprout{from{opacity:0;transform:translateY(10px) scale(.96) rotate(-.6deg)}}
  :scope#app::before{animation:bt-drift 26s ease-in-out infinite alternate,bt-blink ${dark ? '3.4s' : '6s'} ease-in-out infinite}
@@ -238,9 +238,9 @@ function customCss(s, dark) {
  @keyframes bt-drift{0%{transform:translate(0,0)}50%{transform:translate(28px,-36px)}100%{transform:translate(-22px,-70px)}}
  @keyframes bt-drift2{0%{transform:translate(0,0)}100%{transform:translate(14px,-60px)}}
  @keyframes bt-blink{0%,100%{opacity:${dark ? 0.25 : 0.5}}50%{opacity:1}}
- #sidebar .nav-item.active::after{animation:bt-bud .6s ${EASE} both}
+ #sidebar .nav-item.active::after{animation:bt-bud .6s ${EASE} backwards}
  @keyframes bt-bud{from{transform:scale(0) rotate(-90deg)}}
- #view *:not(#view * *){animation:bt-fade .45s ease-out both}
+ #view *:not(#view * *){animation:bt-fade .45s ease-out backwards}
  @keyframes bt-fade{from{opacity:0;transform:translateY(5px)}}
 }
 `);
@@ -405,10 +405,10 @@ const scheme = (s, dark) => {
       sidebar: [
         {
           image: dark ? 'fern-night' : 'fern',
-          size: 170,
-          position: '135% 112%',
+          size: 120,
+          position: '116% 90%',
           repeat: 'no-repeat',
-          opacity: dark ? 0.45 : 0.5,
+          opacity: dark ? 0.32 : 0.38,
         },
         p.rail,
       ],
@@ -426,7 +426,7 @@ const pack = {
   colorScheme: 'dual',
   meta: {
     author: 'DevHub samples',
-    version: '1.0.0',
+    version: '1.1.0',
     description:
       'A herbarium by day and a greenhouse at night: hand-drawn ferns and sprigs that sway, leaf-cut cards, pollen in the light and fireflies in the dark.',
     tags: ['sample', 'dual', 'v3', 'animated', 'illustrated', 'serif', 'organic'],
