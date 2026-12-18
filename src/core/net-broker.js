@@ -261,7 +261,7 @@ async function fillSecrets(tool, req, prompt = true) {
     if (!tool.builtin && !trustStore.isSecretGranted(tool.id, decl.id)) {
       throw new NetError(`${tool.name || tool.id} is not allowed to use "${decl.label}"`, 'secret-not-granted');
     }
-    if (!decl.hosts.length || !matchesAnyHost(decl.hosts, req.url)) {
+    if (!decl.savedHosts && (!decl.hosts.length || !matchesAnyHost(decl.hosts, req.url))) {
       throw new NetError(`"${decl.label}" can't be sent to ${originOf(req.url)}`, 'secret-host');
     }
     const meta = await vault.get(id);
@@ -272,6 +272,13 @@ async function fillSecrets(tool, req, prompt = true) {
       );
       err.secret = decl;
       throw err;
+    }
+    // hosts: "saved" declarations go only where the saved secret itself says, so it must say somewhere.
+    if (decl.savedHosts && !meta.hosts.length) {
+      throw new NetError(
+        `Set where "${meta.label}" may be sent ("Sent only to") in Customize > Secrets before using it here`,
+        'secret-host',
+      );
     }
     if (meta.hosts.length && !matchesAnyHost(meta.hosts, req.url)) {
       throw new NetError(`"${meta.label}" is set to be sent only to ${meta.hosts.join(', ')}`, 'secret-host');

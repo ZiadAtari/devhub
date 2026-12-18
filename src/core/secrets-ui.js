@@ -8,7 +8,7 @@ import { $, esc, relTime } from './util.js';
 import { icon } from './icons.js';
 import { toast, modal, copy, confirmDialog } from './ui.js';
 import { vault } from './vault.js';
-import { SECRET_KINDS } from './permissions.js';
+import { SECRET_KINDS } from './permission-secrets.js';
 import './secrets.css';
 
 export const KIND_LABELS = {

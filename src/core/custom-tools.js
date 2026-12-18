@@ -339,7 +339,7 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
     const secretRows = (spec.permissions?.secrets || [])
       .map(
         s =>
-          `<label class="ct-perm-opt"><input type="checkbox" class="ct-grant-secret" value="${esc(s.id)}" checked> ${esc(s.label)} <span class="faint">(${esc(s.kind)}${s.hosts.length ? ', sent to ' + esc(s.hosts.join(', ')) : ', offline only'})</span></label>`,
+          `<label class="ct-perm-opt"><input type="checkbox" class="ct-grant-secret" value="${esc(s.id)}" checked> ${esc(s.label)} <span class="faint">(${esc(s.kind)}${s.savedHosts ? ', sent only where each secret allows' : s.hosts.length ? ', sent to ' + esc(s.hosts.join(', ')) : ', offline only'})</span></label>`,
       )
       .join('');
     const sch = scheduleRequest(spec.permissions);

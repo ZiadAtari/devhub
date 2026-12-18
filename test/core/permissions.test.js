@@ -11,6 +11,8 @@ import {
 import { inspectToolCapabilities, trustStore } from '../../src/core/capabilities.js';
 import { permissionSummaryHtml } from '../../src/core/permissions-ui.js';
 import { sha256Hex, validateCustomTool } from '../../src/core/tool-schema.js';
+// secret declarations are a permission extension, loaded with the secret store
+import '../../src/core/permission-secrets.js';
 
 const scriptTool = (permissions, code = 'return input;') => ({
   schemaVersion: 1,
