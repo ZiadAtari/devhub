@@ -32,8 +32,12 @@ const ORIGIN_RE =
   /^(https?):\/\/(\*\.)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*)(?::(\d{1,5}))?$/;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 
-/** Parses a host pattern into its parts, or returns null when it isn't an allowed origin. */
-export function parseHostPattern(raw) {
+/**
+ * Parses a host pattern into its parts, or returns null when it isn't an allowed origin.
+ * Plain http is only for this machine, unless `anyHttp` is set (a build's own allowedHosts list,
+ * which the build config already checked).
+ */
+export function parseHostPattern(raw, { anyHttp = false } = {}) {
   const s = String(raw ?? '')
     .trim()
     .toLowerCase()
@@ -43,7 +47,7 @@ export function parseHostPattern(raw) {
   const [, scheme, wild, host, port] = m;
   if (port && (+port < 1 || +port > 65535)) return null;
   // Plain http only for this machine, matching the online CSP (http://localhost:* http://127.0.0.1:*).
-  if (scheme === 'http' && (wild || !LOCAL_HOSTS.has(host))) return null;
+  if (scheme === 'http' && !anyHttp && (wild || !LOCAL_HOSTS.has(host))) return null;
   // A wildcard needs at least a registrable-looking base ("*.example.com", not "*.com").
   if (wild && !host.includes('.')) return null;
   const defPort = scheme === 'https' ? '443' : '80';
@@ -71,13 +75,17 @@ export function originOf(rawUrl) {
   }
 }
 
-/** True when a URL (or origin) falls under a host pattern. "*.example.com" matches subdomains, not example.com. */
-export function hostMatches(pattern, rawUrl) {
-  const p = typeof pattern === 'string' ? parseHostPattern(pattern) : pattern;
+/**
+ * True when a URL (or origin) falls under a host pattern. "*.example.com" matches subdomains, not
+ * example.com, the same as a CSP source. Used for tool permissions, secrets, relays and the build's
+ * allowedHosts (connection.js), so every network check reads a pattern the same way.
+ */
+export function hostMatches(pattern, rawUrl, opts) {
+  const p = typeof pattern === 'string' ? parseHostPattern(pattern, opts) : pattern;
   if (!p) return false;
   const origin = originOf(rawUrl);
   if (!origin) return false;
-  const o = parseHostPattern(origin);
+  const o = parseHostPattern(origin, opts);
   if (!o || o.scheme !== p.scheme || o.port !== p.port) return false;
   if (!p.wildcard) return o.host === p.host;
   return o.host.endsWith('.' + p.host);
@@ -202,5 +210,13 @@ export function secretPatternMatches(pattern, id) {
 }
 
 /** The secret declaration in a tool's permissions that covers this saved secret name, or null. */
+/** Where a declared secret may be sent, in words: "sent to https://api.example.com". */
+export const secretUseNote = s =>
+  s.savedHosts
+    ? 'sent only where each secret allows'
+    : s.hosts?.length
+      ? 'sent to ' + s.hosts.join(', ')
+      : 'used offline only';
+
 export const findDeclaredSecret = (perms, id) =>
   (perms?.secrets || []).find(s => secretPatternMatches(s.id, id)) || null;

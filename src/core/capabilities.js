@@ -15,6 +15,7 @@ import {
   originOf,
   parseHostPattern,
   extraPermissions,
+  secretUseNote,
 } from './permissions.js';
 
 export const CAPABILITY_TRUST_KEY = 'capability-trust';
@@ -141,12 +142,7 @@ export function inspectToolCapabilities(tool) {
           'Saved Secrets',
           'elevated',
           'Can use these saved secrets without seeing their values',
-          perms.secrets
-            .map(
-              s =>
-                `${s.label} (${s.kind})${s.savedHosts ? ', sent only where each secret allows' : s.hosts.length ? ', sent to ' + s.hosts.join(', ') : ', used offline only'}`,
-            )
-            .join('\n'),
+          perms.secrets.map(s => `${s.label} (${s.kind}), ${secretUseNote(s)}`).join('\n'),
         ),
       );
     }

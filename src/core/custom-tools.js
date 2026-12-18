@@ -3,7 +3,7 @@
    3-way sync reconciliation, local-only script trust, and 4-mode renderer.
    ============================================================================= */
 import Hub from './hub.js';
-import { $, $$, esc, hlJSON, debounce } from './util.js';
+import { $, $$, esc, debounce } from './util.js';
 import { icon, ICONS } from './icons.js';
 import { toast, download, confirmDialog } from './ui.js';
 import { data, idb } from './storage.js';
@@ -20,12 +20,12 @@ import {
   validateToolPack,
 } from './tool-schema.js';
 import { createScriptRunner } from './tool-worker.js';
-import { setupPrefill, toolSecretHost } from './secret-ops.js';
-import { networkRequest } from './permissions.js';
+import { setupPrefill } from './secret-ops.js';
+import { networkRequest, secretUseNote } from './permissions.js';
 import { scheduleRequest, describeEvery } from './schedule.js';
-import { toolRuns, scheduleBlocker } from './tool-runs.js';
-import { render as renderMarkup } from '../lib/markup.js';
-import '../lib/editor.css';
+import { toolRuns, scriptToolHost } from './tool-runs.js';
+import { renderScriptResult } from './script-output.js';
+import { renderToolWidget } from './tool-widget.js';
 
 export const CUSTOM_TOOLS_DATA_KEY = 'custom-tools';
 export const BUILTIN_TOOL_KIND = 'devhub-builtin-tool';
@@ -276,56 +276,6 @@ function renderPipelineMode(spec, el, ctx) {
   paint();
 }
 
-function renderScriptResult(outBox, res) {
-  if (!res) {
-    outBox.innerHTML = '<div class="muted">Run the script to see output.</div>';
-    return '';
-  }
-  if (res.kind === 'error') {
-    outBox.innerHTML = `<div class="msg err">${esc(res.error || 'Script error')}</div>`;
-    return '';
-  }
-  if (res.kind === 'kv') {
-    outBox.innerHTML = res.kv.length
-      ? `<div class="kv">${res.kv.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v">${esc(v)}</div>`).join('')}</div>`
-      : '<div class="muted">Empty key-value result.</div>';
-    return res.kv.map(([k, v]) => `${k}: ${v}`).join('\n');
-  }
-  if (res.kind === 'table') {
-    outBox.innerHTML = `${res.caption ? `<div class="ct-table-cap muted">${esc(res.caption)}</div>` : ''}<table class="tbl"><thead><tr>${res.table.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${res.table.rows.map(r => `<tr>${r.map(c => `<td class="mono">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-    return [res.table.cols.join('\t'), ...res.table.rows.map(r => r.join('\t'))].join('\n');
-  }
-  if (res.kind === 'findings') {
-    const cls = lvl => (lvl === 'err' ? 'err' : lvl === 'warn' ? 'warn' : lvl === 'ok' ? 'ok' : '');
-    outBox.innerHTML = res.findings.length
-      ? res.findings.map(f => `<div class="msg ${cls(f.level)}" style="margin-bottom:6px">${esc(f.msg)}</div>`).join('')
-      : '<div class="muted">No findings.</div>';
-    return res.findings.map(f => `[${f.level}] ${f.msg}`).join('\n');
-  }
-  if (res.kind === 'image') {
-    const bmp = res.image;
-    const w = bmp && bmp.width ? bmp.width : 0;
-    const h = bmp && bmp.height ? bmp.height : 0;
-    outBox.innerHTML = `<div class="ct-canvas-wrap"><canvas class="ct-canvas${res.pixelated ? ' pixelated' : ''}" width="${w}" height="${h}"></canvas></div>${res.caption ? `<div class="ct-canvas-cap">${esc(res.caption)}</div>` : ''}`;
-    try {
-      $('canvas', outBox).getContext('2d').drawImage(bmp, 0, 0);
-      bmp.close?.();
-    } catch (e) {}
-    return res.caption || '';
-  }
-  if (res.kind === 'markdown') {
-    // The safe Markup renderer escapes everything first; links stay http(s) and mailto only.
-    outBox.innerHTML = `<div class="md ct-md">${renderMarkup(res.output)}</div>`;
-    return res.output;
-  }
-  if (res.kind === 'json') {
-    outBox.innerHTML = `<pre class="code">${hlJSON(res.output)}</pre>`;
-    return res.output;
-  }
-  outBox.innerHTML = `<pre class="code">${esc(res.output)}</pre>`;
-  return res.output;
-}
-
 function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   const trusted = preview || customTools.isTrusted(spec);
   if (!trusted) {
@@ -339,7 +289,7 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
     const secretRows = (spec.permissions?.secrets || [])
       .map(
         s =>
-          `<label class="ct-perm-opt"><input type="checkbox" class="ct-grant-secret" value="${esc(s.id)}" checked> ${esc(s.label)} <span class="faint">(${esc(s.kind)}${s.savedHosts ? ', sent only where each secret allows' : s.hosts.length ? ', sent to ' + esc(s.hosts.join(', ')) : ', offline only'})</span></label>`,
+          `<label class="ct-perm-opt"><input type="checkbox" class="ct-grant-secret" value="${esc(s.id)}" checked> ${esc(s.label)} <span class="faint">(${esc(s.kind)}, ${esc(secretUseNote(s))})</span></label>`,
       )
       .join('');
     const sch = scheduleRequest(spec.permissions);
@@ -377,11 +327,14 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   const params = defaultValuesForFields(spec.params || [], null);
   const remember = Boolean(spec.widget || scheduleRequest(spec.permissions));
   const initialInput = ctx.input != null ? String(ctx.input) : spec.sampleInput || '';
-  const secretHost = toolSecretHost(spec, { openSetup: prefill => Hub.openSecrets?.({ prefill }) });
   // Network calls (helpers.net.*) go to the broker, which only builds that let tools use the network include.
   let netCtrl = new AbortController();
   let netPending = 0;
-  const netHost = Hub.net?.toolHost ? Hub.net.toolHost(spec, { signal: () => netCtrl.signal }) : null;
+  const host = scriptToolHost(spec, {
+    signal: () => netCtrl.signal,
+    openSetup: prefill => Hub.openSecrets?.({ prefill }),
+  });
+  const netHost = host.net;
   const offerSetup = err => {
     if (err && err.secret) {
       const prefill = err.name === 'MissingSecretError' ? err.secret : setupPrefill(err.secret);
@@ -395,12 +348,11 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   };
   const runner = createScriptRunner({
     hostCall: (method, args) => {
-      if (!String(method).startsWith('net.')) return secretHost.call(method, args).catch(offerSetup);
-      if (!netHost) return Promise.reject(new Error("This DevHub build doesn't let tools use the network"));
+      if (!netHost || !String(method).startsWith('net.')) return host.call(method, args).catch(offerSetup);
       netPending++;
       showCancel();
-      return Promise.resolve()
-        .then(() => netHost.call(method, args))
+      return host
+        .call(method, args)
         .catch(offerSetup)
         .finally(() => {
           netPending = Math.max(0, netPending - 1);
@@ -966,69 +918,6 @@ export function renderCustomToolView(spec, el, ctx = {}, { preview = false } = {
     return undefined;
   }
   el.innerHTML = `<div class="msg err">Unsupported custom tool mode: ${esc(spec.mode)}</div>`;
-}
-
-const ago = ms => {
-  const s = Math.round(ms / 1000);
-  if (s < 45) return 'just now';
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60);
-  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
-};
-const inMins = ms => (ms < 60000 ? 'under a minute' : `${Math.round(ms / 60000)} min`);
-
-/** The Home slot of a script tool that declares `widget`: its latest result, with Refresh and Open. */
-function renderToolWidget(spec, slot, ctx) {
-  slot.innerHTML = `<div class="ct-widget">
-    <div class="hm-slot-head">
-      <i class="hm-slot-notch" aria-hidden="true"></i>
-      <span class="hm-slot-title ct-w-title">${esc(spec.name)}</span>
-      <div class="spacer"></div>
-      <button type="button" class="btn sm icon ghost ct-w-refresh" title="Run now" aria-label="Run ${esc(spec.name)} now">${icon('refresh', 14)}</button>
-      <button type="button" class="btn sm ghost ct-w-open">Open</button>
-    </div>
-    <div class="hm-slot-body"><div class="ct-w-out"></div><div class="row ct-w-foot"><span class="hm-slot-meta ct-w-meta"></span><span class="faint ct-w-note"></span></div></div>
-  </div>`;
-  const out = $('.ct-w-out', slot);
-  const meta = $('.ct-w-meta', slot);
-  const note = $('.ct-w-note', slot);
-  const refresh = $('.ct-w-refresh', slot);
-  const paint = () => {
-    const entry = toolRuns.peek(spec.id);
-    const busy = toolRuns.isRunning(spec.id);
-    refresh.disabled = busy;
-    refresh.classList.toggle('spin', busy);
-    if (entry) renderScriptResult(out, entry.result);
-    else
-      out.innerHTML = `<div class="muted">${customTools.isTrusted(spec) ? 'No result yet. Run the tool once to fill this slot.' : 'Open the tool to review its script first.'}</div>`;
-    const parts = [];
-    if (busy) parts.push('Running…');
-    else if (entry) parts.push(`Updated ${ago(Date.now() - entry.at)}`);
-    const sch = scheduleRequest(spec.permissions);
-    const blocker = scheduleBlocker(spec);
-    if (sch && !blocker && entry && !busy) parts.push(`next in ${inMins(toolRuns.dueIn(spec))}`);
-    meta.textContent = parts.join(' · ');
-    note.textContent = blocker;
-    note.hidden = !blocker;
-  };
-  refresh.addEventListener('click', () => {
-    if (!customTools.isTrusted(spec)) return ctx.go(spec.id);
-    toolRuns.run(spec, 'manual');
-  });
-  $('.ct-w-open', slot).addEventListener('click', () => ctx.go(spec.id));
-  const off = toolRuns.onChange(id => {
-    if (id === spec.id) paint();
-  });
-  const offConn = Hub.connection?.onChange ? Hub.connection.onChange(paint) : () => {};
-  const clock = setInterval(paint, 30000);
-  paint();
-  toolRuns.latest(spec.id).then(paint);
-  return () => {
-    off();
-    offConn();
-    clearInterval(clock);
-  };
 }
 
 function buildHubTool(spec, index) {

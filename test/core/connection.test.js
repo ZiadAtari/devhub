@@ -66,4 +66,28 @@ describe('runtime offline/online guard and badge', () => {
     expect(connection.isOffline()).toBe(true);
     expect(connection.getBadgeInfo().label).toBe('Offline · locked');
   });
+
+  it('reads allowlist hosts the same way as tool permissions and the CSP', () => {
+    const prevHosts = BUILD.connection.allowedHosts;
+    try {
+      BUILD.connection.mode = 'allowlist';
+      BUILD.connection.allowedHosts = ['https://api.github.com', 'https://*.example.com', 'http://intranet.lan:8080'];
+      connection.setOffline(false, false);
+      const ok = url => connection.isHostAllowed(url).ok;
+      expect(ok('https://api.github.com/user')).toBe(true);
+      expect(ok('https://API.GitHub.com:443/user')).toBe(true);
+      expect(ok('https://api.github.com:8443/user')).toBe(false);
+      expect(ok('http://api.github.com/user')).toBe(false);
+      expect(ok('https://a.example.com/x')).toBe(true);
+      expect(ok('https://a.b.example.com/x')).toBe(true);
+      // Like a CSP source, "*.example.com" covers subdomains only.
+      expect(ok('https://example.com/x')).toBe(false);
+      expect(ok('https://evilexample.com/x')).toBe(false);
+      // A build may list a plain-http host of its own.
+      expect(ok('http://intranet.lan:8080/api')).toBe(true);
+      expect(ok('http://intranet.lan/api')).toBe(false);
+    } finally {
+      BUILD.connection.allowedHosts = prevHosts;
+    }
+  });
 });
