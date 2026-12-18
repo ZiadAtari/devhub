@@ -182,7 +182,7 @@ function logCall(entry) {
 /* ---------- checks ---------- */
 const askKey = (toolId, origin) => `${toolId} ${origin}`;
 
-async function ensureHost(tool, url) {
+async function ensureHost(tool, url, prompt = true) {
   const toolId = tool.id;
   const perms = tool.permissions || null;
   if (trustStore.isHostGranted(toolId, url)) return;
@@ -201,7 +201,12 @@ async function ensureHost(tool, url) {
   const key = askKey(toolId, origin);
   if (deniedThisSession.has(key))
     throw new NetError(`You didn't allow ${tool.name || toolId} to reach ${origin}`, 'denied');
-  if (!approvalPrompt) throw new NetError(`${tool.name || toolId} needs your OK to reach ${origin}`, 'denied');
+  if (!approvalPrompt || !prompt) {
+    throw new NetError(
+      `${tool.name || toolId} needs your OK to reach ${origin}. Open the tool and run it once.`,
+      'denied',
+    );
+  }
   let p = pendingAsks.get(key);
   if (!p) {
     p = Promise.resolve(approvalPrompt({ tool, origin, url })).finally(() => pendingAsks.delete(key));
@@ -229,7 +234,7 @@ function underLimits(toolId) {
 }
 
 /** Replaces {{secret:id}} references after checking each one. Returns { req, used }. */
-async function fillSecrets(tool, req) {
+async function fillSecrets(tool, req, prompt = true) {
   // new URL() percent-encodes the braces, so turn {{secret:...}} in the URL back into plain text first.
   const url = req.url.replace(/%7B%7B.*?%7D%7D/gi, m => {
     try {
@@ -271,7 +276,7 @@ async function fillSecrets(tool, req) {
     if (meta.hosts.length && !matchesAnyHost(meta.hosts, req.url)) {
       throw new NetError(`"${meta.label}" is set to be sent only to ${meta.hosts.join(', ')}`, 'secret-host');
     }
-    values[id] = await vault.reveal(id);
+    values[id] = await vault.reveal(id, { prompt });
   }
   const put = (s, wrap = v => v) =>
     typeof s === 'string'
@@ -348,10 +353,11 @@ function decodeBody(bytes, type, contentType) {
 }
 
 /**
- * Sends one request for a tool. tool: { id, name, permissions, builtin? }.
+ * Sends one request for a tool. tool: { id, name, permissions, builtin? }. prompt: false never asks the
+ * user about a new host (scheduled runs in the background); such a request is refused instead.
  * Resolves { ok, status, statusText, url, redirected, headers, body, ms }; rejects with a NetError.
  */
-export async function request(tool, opts, { signal } = {}) {
+export async function request(tool, opts, { signal, prompt = true } = {}) {
   if (!tool || !tool.id) throw new NetError('Unknown tool', 'bad-request');
   if (isOfflineOnly(tool.permissions)) {
     throw new NetError(`${tool.name || tool.id} is an offline-only tool and can't use the network`, 'offline-only');
@@ -374,10 +380,10 @@ export async function request(tool, opts, { signal } = {}) {
       'blocked',
     );
   }
-  await ensureHost(tool, req.url);
+  await ensureHost(tool, req.url, prompt);
   // Logged as written by the tool, so a secret placed in the path shows as {{secret:id}}, never its value.
   const target = new URL(req.url);
-  const filled = await fillSecrets(tool, req);
+  const filled = await fillSecrets(tool, req, prompt);
   req = filled.req;
   const sendTo = relay || req.url;
   underLimits(tool.id);
@@ -589,7 +595,7 @@ function openStream(reader, { ctrl, idleMs, host, onEnd }) {
  * A streamed response can't cross into the worker, so it stays here under a number: the worker pulls
  * it with 'net.read' and stops it with 'net.cancel'.
  */
-export function toolNetHost(spec, { signal } = {}) {
+export function toolNetHost(spec, { signal, prompt = true } = {}) {
   const tool = { id: spec?.id, name: spec?.name, permissions: spec?.permissions || null };
   const streams = new Map();
   let seq = 0;
@@ -600,7 +606,7 @@ export function toolNetHost(spec, { signal } = {}) {
   };
   const methods = {
     async 'net.request'(opts) {
-      const res = await request(tool, opts, { signal: typeof signal === 'function' ? signal() : signal });
+      const res = await request(tool, opts, { signal: typeof signal === 'function' ? signal() : signal, prompt });
       if (!res.stream) return res;
       const id = ++seq;
       streams.set(id, res.stream);

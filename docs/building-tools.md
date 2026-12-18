@@ -358,6 +358,27 @@ The [Ask an LLM](../samples/tools/ask-llm/) sample streams answers from Anthropi
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | ![Ask an LLM while the answer streams](../samples/tools/ask-llm/screenshots/1-streaming.png) | ![Ask an LLM with the full answer](../samples/tools/ask-llm/screenshots/2-answer.png) |
 
+### 1.9 Schedules and Home slots
+
+A script tool can keep a slot on Home up to date by itself, for things you'd otherwise keep a tab open for: build status, an on-call rota, a queue length, a price, a certificate's expiry.
+
+```json
+"permissions": { "network": { "hosts": ["https://api.github.com"] }, "schedule": { "every": "5m" } },
+"widget": { "span": "third" }
+```
+
+- **`widget`** (`true` or `{ "span": "third" | "half" | "full" }`) gives the tool a Home slot that shows its latest result, with **Refresh** (run now) and **Open**. It can be moved, resized or hidden in Customize > Layout like any other slot. Text, JSON, Markdown, `kv`, tables and findings are shown; images and live canvases aren't kept.
+- **`permissions.schedule`** (`{ "every": "5m" }`, or just `"5m"`; from `1m` to `1d`, in `s`, `m`, `h` or `d`) runs the tool by itself at that interval. It is an elevated capability: the review screen lists it with a checkbox, it is part of the grant digest, and Customize > Permissions can turn it off and on again.
+- **What a run uses:** a tool with a widget or a schedule remembers the input and fields of its last run in the tool view (in this browser only, never synced) and opens with them again. Scheduled runs and Refresh reuse them, or the tool's `sampleInput` and default fields before the first run.
+- **When it runs:** only while DevHub is open and its tab is visible, and, for a tool that uses the network, only while DevHub is Online (it catches up when you go Online or come back to the tab). A scheduled run never asks the user anything: a host that hasn't been approved yet, locked secrets or a missing secret end the run with an error in the slot, and `helpers.secrets.setup()` returns `false`.
+- The latest result is kept per tool in IndexedDB, in this file's scope, and never syncs or exports. Deleting the tool deletes it.
+
+The [CI Status](../samples/tools/ci-status/) sample checks GitHub Actions every 5 minutes, with an optional `github-token` secret:
+
+| Home slot                                             | Review screen                                                          | Customize > Permissions                                                    |
+| ----------------------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| ![CI Status Home slot](images/tool-schedule/slot.png) | ![Import review listing the schedule](images/tool-schedule/review.png) | ![Permissions with the schedule row](images/tool-schedule/permissions.png) |
+
 ---
 
 ## Part 2 — Build-Time & Built-In Tools (Platform API v1)

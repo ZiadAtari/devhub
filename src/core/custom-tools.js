@@ -22,6 +22,8 @@ import {
 import { createScriptRunner } from './tool-worker.js';
 import { setupPrefill, toolSecretHost } from './secret-ops.js';
 import { networkRequest } from './permissions.js';
+import { scheduleRequest, describeEvery } from './schedule.js';
+import { toolRuns, scheduleBlocker } from './tool-runs.js';
 import { render as renderMarkup } from '../lib/markup.js';
 import '../lib/editor.css';
 
@@ -340,13 +342,18 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
           `<label class="ct-perm-opt"><input type="checkbox" class="ct-grant-secret" value="${esc(s.id)}" checked> ${esc(s.label)} <span class="faint">(${esc(s.kind)}${s.hosts.length ? ', sent to ' + esc(s.hosts.join(', ')) : ', offline only'})</span></label>`,
       )
       .join('');
-    const asksMore = Boolean(hostRows || secretRows);
+    const sch = scheduleRequest(spec.permissions);
+    const scheduleRow = sch
+      ? `<div class="ct-perm-group"><div class="ct-perm-title">May run by itself</div><label class="ct-perm-opt"><input type="checkbox" class="ct-grant-schedule" checked> ${esc(describeEvery(sch.everyMs))} while DevHub is open${networkRequest(spec.permissions) ? ' and Online' : ''}</label></div>`
+      : '';
+    const asksMore = Boolean(hostRows || secretRows || scheduleRow);
     el.innerHTML = `<div class="narrow"><div class="panel">
       <div class="panel-head"><h3>Review Sandboxed Script Before Running</h3><span class="chip warn">Untrusted</span></div>
       <p class="muted" style="margin:0 0 10px">This script tool arrived via import or sync. Scripts run inside an isolated Web Worker with no direct DOM, storage, or network access${asksMore ? ". It also asks for the access below: untick anything you don't want to allow" : ''}. Review the code before enabling it.</p>
       ${renderCapabilityBadgesHtml(manifest)}
       ${hostRows ? `<div class="ct-perm-group"><div class="ct-perm-title">May send requests to (only while DevHub is Online)</div>${hostRows}${spec.permissions?.network?.userHosts ? '<div class="faint ct-perm-note">Addresses you type in the tool are approved one by one when first used.</div>' : ''}</div>` : ''}
       ${secretRows ? `<div class="ct-perm-group"><div class="ct-perm-title">May use these saved secrets (never sees their values)</div>${secretRows}</div>` : ''}
+      ${scheduleRow}
       <pre class="code" style="max-height:240px;margin-bottom:12px">${esc(spec.code)}</pre>
       <div class="row" style="gap:8px">
         <button type="button" class="btn sm primary ct-trust-run">${icon('shield', 14)} Trust &amp; enable script</button>
@@ -355,7 +362,11 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
     </div></div>`;
     $('.ct-trust-run', el).addEventListener('click', () => {
       const checked = cls => [...el.querySelectorAll(cls)].filter(x => x.checked).map(x => x.value);
-      customTools.trustScript(spec, { hosts: checked('.ct-grant-host'), secrets: checked('.ct-grant-secret') });
+      customTools.trustScript(spec, {
+        hosts: checked('.ct-grant-host'),
+        secrets: checked('.ct-grant-secret'),
+        schedule: Boolean($('.ct-grant-schedule', el)?.checked),
+      });
       toast(`Enabled script for ${spec.name}`);
       renderScriptMode(spec, el, ctx, { preview });
     });
@@ -364,6 +375,7 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   }
 
   const params = defaultValuesForFields(spec.params || [], null);
+  const remember = Boolean(spec.widget || scheduleRequest(spec.permissions));
   const initialInput = ctx.input != null ? String(ctx.input) : spec.sampleInput || '';
   const secretHost = toolSecretHost(spec, { openSetup: prefill => Hub.openSecrets?.({ prefill }) });
   // Network calls (helpers.net.*) go to the broker, which only builds that let tools use the network include.
@@ -454,8 +466,9 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
         lastCopyText = renderScriptResult(outBox, partial);
       });
     };
+    const ranWith = { input: inp.value, params: { ...params } };
     runner.run(
-      { code: spec.code, input: inp.value, params },
+      { code: spec.code, input: ranWith.input, params },
       res => {
         partial = null;
         cancelAnimationFrame(partialFrame);
@@ -481,6 +494,11 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
         // The worker is gone, so close any stream it left open.
         abortRequests();
         showCancel();
+        // Tools with a Home slot or a schedule remember this run: scheduled runs reuse its settings.
+        if (remember && !preview) {
+          toolRuns.saveSettings(spec.id, { input: ranWith.input, params: ranWith.params });
+          toolRuns.record(spec.id, res, 'manual');
+        }
       },
       showPartial,
     );
@@ -493,9 +511,12 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
     if (autoChk.checked) exec();
   }, 180);
 
-  if (spec.params && spec.params.length) {
-    renderFieldInputs($('.ct-fields', el), spec.params, params, debouncedExec);
-  }
+  const start = () => {
+    if (spec.params && spec.params.length) {
+      renderFieldInputs($('.ct-fields', el), spec.params, params, debouncedExec);
+    }
+    exec();
+  };
   inp.addEventListener('input', debouncedExec);
   $('.ct-run-btn', el).addEventListener('click', exec);
   $('.ct-cancel', el).addEventListener('click', abortRequests);
@@ -512,7 +533,17 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   };
   el.addEventListener('keydown', onKeyDown);
 
-  exec();
+  if (remember && !preview) {
+    // Open with what the tool last ran with, unless another tool handed it input.
+    toolRuns.settings(spec.id).then(saved => {
+      if (!el.isConnected) return;
+      if (saved) {
+        if (ctx.input == null && typeof saved.input === 'string') inp.value = saved.input;
+        for (const f of spec.params || []) if (f.key in (saved.params || {})) params[f.key] = saved.params[f.key];
+      }
+      start();
+    });
+  } else start();
   return () => {
     el.removeEventListener('keydown', onKeyDown);
     stopLive();
@@ -937,6 +968,69 @@ export function renderCustomToolView(spec, el, ctx = {}, { preview = false } = {
   el.innerHTML = `<div class="msg err">Unsupported custom tool mode: ${esc(spec.mode)}</div>`;
 }
 
+const ago = ms => {
+  const s = Math.round(ms / 1000);
+  if (s < 45) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
+};
+const inMins = ms => (ms < 60000 ? 'under a minute' : `${Math.round(ms / 60000)} min`);
+
+/** The Home slot of a script tool that declares `widget`: its latest result, with Refresh and Open. */
+function renderToolWidget(spec, slot, ctx) {
+  slot.innerHTML = `<div class="ct-widget">
+    <div class="hm-slot-head">
+      <i class="hm-slot-notch" aria-hidden="true"></i>
+      <span class="hm-slot-title ct-w-title">${esc(spec.name)}</span>
+      <div class="spacer"></div>
+      <button type="button" class="btn sm icon ghost ct-w-refresh" title="Run now" aria-label="Run ${esc(spec.name)} now">${icon('refresh', 14)}</button>
+      <button type="button" class="btn sm ghost ct-w-open">Open</button>
+    </div>
+    <div class="hm-slot-body"><div class="ct-w-out"></div><div class="row ct-w-foot"><span class="hm-slot-meta ct-w-meta"></span><span class="faint ct-w-note"></span></div></div>
+  </div>`;
+  const out = $('.ct-w-out', slot);
+  const meta = $('.ct-w-meta', slot);
+  const note = $('.ct-w-note', slot);
+  const refresh = $('.ct-w-refresh', slot);
+  const paint = () => {
+    const entry = toolRuns.peek(spec.id);
+    const busy = toolRuns.isRunning(spec.id);
+    refresh.disabled = busy;
+    refresh.classList.toggle('spin', busy);
+    if (entry) renderScriptResult(out, entry.result);
+    else
+      out.innerHTML = `<div class="muted">${customTools.isTrusted(spec) ? 'No result yet. Run the tool once to fill this slot.' : 'Open the tool to review its script first.'}</div>`;
+    const parts = [];
+    if (busy) parts.push('Running…');
+    else if (entry) parts.push(`Updated ${ago(Date.now() - entry.at)}`);
+    const sch = scheduleRequest(spec.permissions);
+    const blocker = scheduleBlocker(spec);
+    if (sch && !blocker && entry && !busy) parts.push(`next in ${inMins(toolRuns.dueIn(spec))}`);
+    meta.textContent = parts.join(' · ');
+    note.textContent = blocker;
+    note.hidden = !blocker;
+  };
+  refresh.addEventListener('click', () => {
+    if (!customTools.isTrusted(spec)) return ctx.go(spec.id);
+    toolRuns.run(spec, 'manual');
+  });
+  $('.ct-w-open', slot).addEventListener('click', () => ctx.go(spec.id));
+  const off = toolRuns.onChange(id => {
+    if (id === spec.id) paint();
+  });
+  const offConn = Hub.connection?.onChange ? Hub.connection.onChange(paint) : () => {};
+  const clock = setInterval(paint, 30000);
+  paint();
+  toolRuns.latest(spec.id).then(paint);
+  return () => {
+    off();
+    offConn();
+    clearInterval(clock);
+  };
+}
+
 function buildHubTool(spec, index) {
   const sheets = spec.mode === 'reference' ? toSheets(spec) : null;
   let detectCfg;
@@ -962,6 +1056,17 @@ function buildHubTool(spec, index) {
     ...(spec.permissions ? { permissions: spec.permissions } : {}),
     ...(detectCfg ? { detect: detectCfg } : {}),
     ...(sheets ? { palette: cheatPaletteSource(sheets, spec.icon || 'book') } : {}),
+    ...(spec.mode === 'script' && spec.widget
+      ? {
+          homeWidget: {
+            title: spec.name,
+            desc: spec.desc || 'Latest result',
+            defaultSpan: spec.widget.span,
+            order: 20,
+            render: (slot, ctx) => renderToolWidget(spec, slot, ctx),
+          },
+        }
+      : {}),
     render(el, ctx) {
       return renderCustomToolView(spec, el, ctx);
     },
@@ -973,6 +1078,7 @@ export const customTools = {
     if (!initialized) {
       initialized = true;
       offDataSub = data.on(CUSTOM_TOOLS_DATA_KEY, () => this.reconcile());
+      toolRuns.start({ list: () => this.list(), defaults: spec => defaultValuesForFields(spec.params || [], null) });
     }
     this.reconcile();
   },
@@ -982,6 +1088,7 @@ export const customTools = {
       offDataSub();
       offDataSub = null;
     }
+    toolRuns.stop();
     initialized = false;
   },
 
@@ -1067,6 +1174,7 @@ export const customTools = {
     const items = readRawItems().filter(x => x && x.id !== id);
     this.revokeTrust(id);
     deleteKeptToolImage(id);
+    toolRuns.forget(id);
     const pins = Hub.store.get('pins', []);
     if (pins.includes(id)) {
       Hub.store.set(

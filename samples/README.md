@@ -49,6 +49,7 @@ Shared helpers (fonts, SVG data URIs, staggered delays, prettier output) are in 
 | [Authenticator](tools/totp/) | 2FA codes from seeds saved in **Customize → Secrets**. Shows how a tool uses a secret without ever seeing it. |
 | [npm Latest](tools/npm-latest/) | Paste a `package.json` and see which dependencies are behind their latest npm release. Shows how a tool uses the network through DevHub, limited to the one host it declares. |
 | [Ask an LLM](tools/ask-llm/) | Send text to Claude, OpenAI, OpenRouter or a local model and watch the answer stream in. Shows streamed responses, `helpers.show` and API keys the tool never sees. |
+| [CI Status](tools/ci-status/) | GitHub Actions status for your repositories, in a Home slot that refreshes every 5 minutes. Shows `permissions.schedule`, `widget` and an optional token. |
 
 The tools take their colours and fonts from the active pack, so each sample pack restyles them too.
 

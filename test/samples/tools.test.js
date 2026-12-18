@@ -4,6 +4,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { validateToolPack } from '../../src/core/tool-schema.js';
+// lets the samples' permissions.schedule be checked too
+import '../../src/core/schedule.js';
 
 const root = resolve(process.cwd(), 'samples/tools');
 const ids = existsSync(root) ? readdirSync(root).filter(d => existsSync(join(root, d, `devhub-tool-${d}.json`))) : [];
@@ -11,7 +13,15 @@ const ids = existsSync(root) ? readdirSync(root).filter(d => existsSync(join(roo
 describe('samples/tools', () => {
   it('has the showcase tools', () => {
     expect(ids).toEqual(
-      expect.arrayContaining(['easing-lab', 'flame-graph', 'pixel-inspector', 'totp', 'npm-latest', 'ask-llm']),
+      expect.arrayContaining([
+        'easing-lab',
+        'flame-graph',
+        'pixel-inspector',
+        'totp',
+        'npm-latest',
+        'ask-llm',
+        'ci-status',
+      ]),
     );
   });
 
