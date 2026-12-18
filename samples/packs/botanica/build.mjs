@@ -6,7 +6,7 @@
      with a day and a night version, placed through `backgrounds`, `components` and `brand`
    - three bundled fonts: Fraunces (display), Figtree (sans), DM Mono (mono)
    - per-scheme palettes, `tool:<id>` components (Tasks gets ruled specimen paper), pattern layers
-   - effects: grain (paper fibre), vignette, pointer light (dappled sunlight / a lantern at night)
+   - effects: grain (paper fibre), vignette
    - customCss motion: the sprig sways in the breeze, the vine under the date grows in, cards sprout
      and morph their leaf corners on hover, pollen drifts by day and fireflies blink at night.
      A pseudo-element can't load an image itself (url() is not allowed in customCss), so the swaying
@@ -196,18 +196,6 @@ function customCss(s, dark) {
 .tool-card:hover .tool-ic{transform:rotate(-12deg) scale(1.08);background:${p.moss};color:${dark ? '#0c1510' : '#fbf8f0'}}
 .hm-slot-card{border-radius:3px 22px 3px 22px}
 .hm-slot-card,.tool-card,.hsmart{position:relative}
-.hm-slot-card::after,.tool-card::after,.hsmart::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
- background:radial-gradient(220px circle at var(--lx) var(--ly),${a(dark ? p.glow : p.saffron, dark ? 10 : 12)},transparent 70%)}
-
-/* Dappled sunlight (day) or a lantern (night) following the pointer */
-:scope#app::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:40;mix-blend-mode:${dark ? 'screen' : 'multiply'};
- background:radial-gradient(${dark ? 380 : 300}px circle at var(--mx) var(--my),${a(dark ? p.glow : '#f2d58a', dark ? 7 : 22)},transparent 70%)${
-   dark
-     ? ''
-     : `,
-  radial-gradient(90px circle at calc(var(--mx) + 120px) calc(var(--my) - 70px),${a('#f2d58a', 18)},transparent 70%),
-  radial-gradient(70px circle at calc(var(--mx) - 110px) calc(var(--my) + 90px),${a('#f2d58a', 16)},transparent 70%)`
- }}
 
 /* Pollen (day) and fireflies (night): two layers that drift at different speeds */
 :scope#app::before{content:"";position:fixed;inset:-40px;pointer-events:none;z-index:39;background:${dots(motes, core, halo)}}
@@ -426,7 +414,7 @@ const pack = {
   colorScheme: 'dual',
   meta: {
     author: 'DevHub samples',
-    version: '1.1.0',
+    version: '1.1.1',
     description:
       'A herbarium by day and a greenhouse at night: hand-drawn ferns and sprigs that sway, leaf-cut cards, pollen in the light and fireflies in the dark.',
     tags: ['sample', 'dual', 'v3', 'animated', 'illustrated', 'serif', 'organic'],
@@ -484,7 +472,6 @@ const pack = {
   effects: {
     grain: { zones: ['canvas', 'sidebar', 'slot'], opacity: 0.1, size: 200, frequency: 0.75, blend: 'multiply' },
     vignette: { zones: ['canvas'], opacity: 0.16, color: '#5a4a2a' },
-    pointer: { targets: ['card', 'slot', 'smart-input'] },
   },
   motion: {
     duration: 260,
