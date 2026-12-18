@@ -22,6 +22,7 @@
    address in an X-DevHub-Target header. DevHub ships no relay.
    ============================================================================= */
 import { connection } from './connection.js';
+import { bytesToB64, utf8enc } from './util.js';
 import { store } from './storage.js';
 import { trustStore } from './capabilities.js';
 import { vault } from './vault.js';
@@ -287,7 +288,7 @@ async function fillSecrets(tool, req, prompt = true) {
   }
   const put = (s, wrap = v => v) =>
     typeof s === 'string'
-      ? s.replace(SECRET_REF, (_, id, b64) => wrap(b64 ? utf8ToBase64(values[id]) : values[id]))
+      ? s.replace(SECRET_REF, (_, id, b64) => wrap(b64 ? bytesToB64(utf8enc.encode(String(values[id]))) : values[id]))
       : s;
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) headers[k] = put(v);
@@ -300,13 +301,6 @@ function safeDecode(s) {
   } catch (e) {
     return s;
   }
-}
-
-function utf8ToBase64(s) {
-  const b = new TextEncoder().encode(String(s));
-  let o = '';
-  for (let i = 0; i < b.length; i += 0x8000) o += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
-  return btoa(o);
 }
 
 async function readCapped(res, signal) {

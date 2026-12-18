@@ -84,19 +84,31 @@ export function scheduleBlocker(spec) {
   return '';
 }
 
+/**
+ * What a script tool's worker may call on DevHub (createScriptRunner's hostCall): `secrets.*` go to the
+ * secret store, `net.*` to the network broker when the build has one. Shared by the tool view and
+ * background runs. prompt: false never asks the user anything (secrets.setup answers false, and a host
+ * that still needs approval fails the request). Returns { call, net } (net: the broker's tool host or null).
+ */
+export function scriptToolHost(spec, { signal, prompt = true, openSetup } = {}) {
+  const secrets = toolSecretHost(spec, prompt ? { openSetup } : {});
+  const net = Hub.net?.toolHost ? Hub.net.toolHost(spec, { signal, prompt }) : null;
+  const call = (method, args) => {
+    const m = String(method);
+    if (!prompt && m === 'secrets.setup') return Promise.resolve(false);
+    if (!m.startsWith('net.')) return secrets.call(m, args);
+    if (!net) return Promise.reject(new Error("This DevHub build doesn't let tools use the network"));
+    // Every broker call is treated as async, even one that fails before it starts.
+    return Promise.resolve().then(() => net.call(m, args));
+  };
+  return { call, net };
+}
+
 /** Runs a script tool once in a fresh worker, with no prompts. Resolves the normalized result. */
 function runInBackground(spec, { input, params }) {
-  const secretHost = toolSecretHost(spec);
   const ctrl = new AbortController();
-  const netHost = Hub.net?.toolHost ? Hub.net.toolHost(spec, { signal: ctrl.signal, prompt: false }) : null;
-  const runner = createScriptRunner({
-    hostCall: (method, args) => {
-      if (String(method) === 'secrets.setup') return Promise.resolve(false);
-      if (!String(method).startsWith('net.')) return secretHost.call(method, args);
-      if (!netHost) return Promise.reject(new Error("This DevHub build doesn't let tools use the network"));
-      return Promise.resolve().then(() => netHost.call(method, args));
-    },
-  });
+  const host = scriptToolHost(spec, { signal: ctrl.signal, prompt: false });
+  const runner = createScriptRunner({ hostCall: host.call });
   return new Promise(resolve => {
     runner.run({ code: spec.code, input, params }, res => {
       ctrl.abort();
