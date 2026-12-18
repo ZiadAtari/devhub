@@ -298,3 +298,109 @@ describe('responses, log and relays', () => {
     expect((await host.call('net.request', [{ url: 'https://api.example.com/' }])).status).toBe(200);
   });
 });
+
+// A fetch whose body arrives in pieces the test pushes (push(text), end(), fail()).
+function streamingFetch() {
+  let ctl;
+  const body = new ReadableStream({ start: c => void (ctl = c) });
+  const enc = new TextEncoder();
+  const fn = async (url, init) => {
+    init.signal?.addEventListener('abort', () => {
+      try {
+        ctl.error(new DOMException('aborted', 'AbortError'));
+      } catch (e) {}
+    });
+    const res = new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    Object.defineProperty(res, 'url', { value: url });
+    return res;
+  };
+  fn.push = s => ctl.enqueue(enc.encode(s));
+  fn.end = () => ctl.close();
+  return fn;
+}
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+describe('streamed responses', () => {
+  const t = tool({ network: { hosts: ['https://api.example.com'], stream: true } });
+  beforeEach(() => trustStore.grant('tool', t));
+
+  it('needs permissions.network.stream', async () => {
+    const plain = tool({ network: { hosts: ['https://api.example.com'] } }, { id: 'plain' });
+    trustStore.grant('tool', plain);
+    netBroker._reset({ fetch: streamingFetch() });
+    await expect(request(plain, { url: 'https://api.example.com/', stream: true })).rejects.toMatchObject({
+      code: 'bad-request',
+    });
+  });
+
+  it('hands over what arrived since the last read, then the end', async () => {
+    const f = streamingFetch();
+    netBroker._reset({ fetch: f });
+    const res = await request(t, { url: 'https://api.example.com/s', stream: true });
+    expect(res.body).toBe(null);
+    f.push('data: a\n\n');
+    f.push('data: b\n\n');
+    await tick();
+    expect(await res.stream.read()).toEqual({ text: 'data: a\n\ndata: b\n\n', done: false });
+    const next = res.stream.read();
+    f.push('tail');
+    f.end();
+    expect(await next).toMatchObject({ text: 'tail' });
+    expect(await res.stream.read()).toEqual({ text: '', done: true });
+    const entry = netBroker.log()[0];
+    expect(entry).toMatchObject({ status: 200, bytes: 22, path: '/s' });
+  });
+
+  it('holds its slot until the stream ends', async () => {
+    const fetches = [];
+    netBroker._reset({
+      fetch: async (url, init) => {
+        const f = streamingFetch();
+        fetches.push(f);
+        return f(url, init);
+      },
+    });
+    const open = [];
+    for (let i = 0; i < 4; i++) open.push(await request(t, { url: 'https://api.example.com/', stream: true }));
+    await expect(request(t, { url: 'https://api.example.com/', stream: true })).rejects.toMatchObject({
+      code: 'rate-limited',
+    });
+    fetches[0].end();
+    await open[0].stream.read();
+    await tick();
+    await expect(request(t, { url: 'https://api.example.com/', stream: true })).resolves.toBeTruthy();
+  });
+
+  it('stops on cancel, and on the tool abort signal', async () => {
+    netBroker._reset({ fetch: streamingFetch() });
+    const res = await request(t, { url: 'https://api.example.com/', stream: true });
+    const pending = res.stream.read();
+    res.stream.cancel();
+    expect(await pending).toEqual({ text: '', done: true });
+    expect(netBroker.log()[0].error).toBe('cancelled');
+
+    netBroker._reset({ fetch: streamingFetch() });
+    const ctrl = new AbortController();
+    const res2 = await request(t, { url: 'https://api.example.com/', stream: true }, { signal: ctrl.signal });
+    const p2 = res2.stream.read();
+    ctrl.abort();
+    await expect(p2).rejects.toMatchObject({ code: 'cancelled' });
+  });
+
+  it('serves net.read and net.cancel to a script tool', async () => {
+    const f = streamingFetch();
+    netBroker._reset({ fetch: f });
+    const host = toolNetHost(t);
+    const res = await host.call('net.request', [{ url: 'https://api.example.com/', stream: true }]);
+    expect(typeof res.stream).toBe('number');
+    expect(host.openStreams()).toBe(1);
+    f.push('hello');
+    f.end();
+    await tick();
+    expect(await host.call('net.read', [res.stream])).toEqual({ text: 'hello', done: true });
+    expect(host.openStreams()).toBe(0);
+    await expect(host.call('net.read', [res.stream])).rejects.toThrow(/already been read/);
+    // Every call answers with a promise, cancel included.
+    await expect(host.call('net.cancel', [res.stream])).resolves.toBe(true);
+  });
+});

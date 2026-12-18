@@ -303,6 +303,15 @@
     margin-bottom: 8px;
     font-size: 12.5px;
   }
+  .ct-md {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .ct-md pre,
+  .ct-md pre code {
+    overflow-wrap: anywhere;
+    overflow-x: auto;
+  }
   .ct-canvas-cap {
     margin-top: 6px;
     font-size: 12.5px;

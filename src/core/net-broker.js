@@ -43,6 +43,8 @@ export const NET_LIMITS = Object.freeze({
   maxResponseBytes: 10 * 1024 * 1024,
   maxRequestBytes: 10 * 1024 * 1024,
   maxHeaders: 50,
+  // A streamed response (stream: true) may run this long in total; timeoutMs is then the longest wait for data.
+  maxStreamMs: 10 * 60 * 1000,
 });
 export const LOG_KEY = 'tool-net-log';
 export const RELAY_KEY = 'tool-net-relays';
@@ -121,7 +123,7 @@ function normalizeRequest(opts) {
   }
   const responseType = RESPONSE_TYPES.has(opts.responseType) ? opts.responseType : 'auto';
   const timeoutMs = Math.max(1000, Math.min(NET_LIMITS.maxTimeoutMs, Number(opts.timeoutMs) || NET_LIMITS.timeoutMs));
-  return { url: url.href, method, headers, body, responseType, timeoutMs };
+  return { url: url.href, method, headers, body, responseType, timeoutMs, stream: opts.stream === true };
 }
 
 /* ---------- relays ---------- */
@@ -358,6 +360,12 @@ export async function request(tool, opts, { signal } = {}) {
     throw new NetError(`${tool.name || tool.id} did not ask for network access`, 'host-not-granted');
   }
   let req = normalizeRequest(opts);
+  if (req.stream && !networkRequest(tool.permissions)?.stream) {
+    throw new NetError(
+      `${tool.name || tool.id} did not ask for streamed responses (permissions.network.stream)`,
+      'bad-request',
+    );
+  }
   const relay = relays.for(req.url);
   const check = connection.isHostAllowed(relay || req.url);
   if (!check.ok) {
@@ -393,6 +401,13 @@ export async function request(tool, opts, { signal } = {}) {
   }, req.timeoutMs);
   inFlight.set(tool.id, (inFlight.get(tool.id) || 0) + 1);
   const started = performance.now();
+  let release = () => {
+    release = () => {};
+    clearTimeout(timer);
+    signal?.removeEventListener?.('abort', onAbort);
+    inFlight.set(tool.id, Math.max(0, (inFlight.get(tool.id) || 1) - 1));
+  };
+  let handedOff = false;
   try {
     const headers = { ...req.headers };
     if (relay) headers[RELAY_TARGET_HEADER] = req.url;
@@ -431,45 +446,189 @@ export async function request(tool, opts, { signal } = {}) {
         'redirect',
       );
     }
-    const bytes = await readCapped(res, ctrl.signal);
-    const contentType = res.headers.get('content-type') || '';
-    const body = req.method === 'HEAD' ? '' : decodeBody(bytes, req.responseType, contentType);
     const outHeaders = {};
     res.headers.forEach((v, k) => {
       if (k !== 'set-cookie') outHeaders[k] = v;
     });
-    const ms = Math.round(performance.now() - started);
-    logCall({ ...entry, status: res.status, bytes: bytes.byteLength, ms });
-    return {
+    const meta = {
       ok: res.ok,
       status: res.status,
       statusText: res.statusText,
       url: relay ? req.url : res.url || req.url,
       redirected: Boolean(res.redirected),
       headers: outHeaders,
-      body,
-      ms,
     };
+    if (req.stream && req.method !== 'HEAD' && res.body?.getReader) {
+      // The request stays in flight (and counts against the limits) until the stream ends.
+      clearTimeout(timer);
+      handedOff = true;
+      const stream = openStream(res.body.getReader(), {
+        ctrl,
+        idleMs: req.timeoutMs,
+        host: target.host,
+        onEnd(err, bytes) {
+          const ms = Math.round(performance.now() - started);
+          logCall(err ? { ...entry, error: err.code || 'error', ms } : { ...entry, status: res.status, bytes, ms });
+          release();
+        },
+      });
+      return { ...meta, body: null, stream, ms: Math.round(performance.now() - started) };
+    }
+    const bytes = await readCapped(res, ctrl.signal);
+    const contentType = res.headers.get('content-type') || '';
+    const body = req.method === 'HEAD' ? '' : decodeBody(bytes, req.responseType, contentType);
+    const ms = Math.round(performance.now() - started);
+    logCall({ ...entry, status: res.status, bytes: bytes.byteLength, ms });
+    return { ...meta, body, ms };
   } catch (e) {
     const err = e instanceof NetError ? e : new NetError(e?.message || String(e), 'network');
     logCall({ ...entry, error: err.code || 'error', ms: Math.round(performance.now() - started) });
     throw err;
   } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener?.('abort', onAbort);
-    inFlight.set(tool.id, Math.max(0, (inFlight.get(tool.id) || 1) - 1));
+    if (!handedOff) release();
   }
 }
 
-/** The network calls of one script tool (helpers.net.*), answered over the worker's host-call channel. */
+/**
+ * A streamed response body. read() resolves { text, done } with everything that arrived since the last
+ * read (waiting for more when nothing has), and rejects once with the error that ended the stream.
+ * The stream ends on its own, on cancel(), on the tool's abort signal, after idleMs without data,
+ * after NET_LIMITS.maxStreamMs in total, or past NET_LIMITS.maxResponseBytes.
+ */
+function openStream(reader, { ctrl, idleMs, host, onEnd }) {
+  const dec = new TextDecoder();
+  let buf = '';
+  let bytes = 0;
+  let ended = false;
+  let error = null;
+  let waiter = null;
+  let idle = null;
+  let closedByTool = false;
+  const wake = () => {
+    const w = waiter;
+    waiter = null;
+    w?.();
+  };
+  const end = err => {
+    if (ended) return;
+    ended = true;
+    error = err || null;
+    clearTimeout(idle);
+    clearTimeout(cap);
+    if (!err) buf += dec.decode();
+    else reader.cancel().catch(() => {});
+    onEnd(error, bytes);
+    wake();
+  };
+  const stop = err => {
+    if (ended) return;
+    end(err);
+    ctrl.abort();
+  };
+  const arm = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => stop(new NetError(`No data from ${host} for ${idleMs / 1000} s`, 'timeout')), idleMs);
+  };
+  const cap = setTimeout(
+    () =>
+      stop(
+        new NetError(`The stream from ${host} ran longer than ${NET_LIMITS.maxStreamMs / 60000} minutes`, 'timeout'),
+      ),
+    NET_LIMITS.maxStreamMs,
+  );
+  const onAbort = () => end(new NetError('Cancelled', 'cancelled'));
+  ctrl.signal.addEventListener('abort', onAbort);
+  arm();
+  (async () => {
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > NET_LIMITS.maxResponseBytes) {
+          stop(new NetError('The response is larger than 10 MB', 'too-large'));
+          return;
+        }
+        buf += dec.decode(value, { stream: true });
+        arm();
+        wake();
+      }
+      end();
+    } catch (e) {
+      end(
+        ctrl.signal.aborted
+          ? new NetError('Cancelled', 'cancelled')
+          : new NetError(`The stream from ${host} broke off`, 'network'),
+      );
+    } finally {
+      ctrl.signal.removeEventListener('abort', onAbort);
+    }
+  })();
+  return {
+    async read() {
+      while (!buf && !ended) await new Promise(r => (waiter = r));
+      const text = buf;
+      buf = '';
+      if (!text && error && !closedByTool) throw error;
+      return { text, done: ended && (!error || closedByTool) };
+    },
+    /** The tool is done reading: stop the download. Later reads report the end instead of an error. */
+    cancel() {
+      if (ended) return;
+      closedByTool = true;
+      stop(new NetError('Cancelled', 'cancelled'));
+    },
+    get ended() {
+      return ended;
+    },
+  };
+}
+
+/**
+ * The network calls of one script tool (helpers.net.*), answered over the worker's host-call channel.
+ * A streamed response can't cross into the worker, so it stays here under a number: the worker pulls
+ * it with 'net.read' and stops it with 'net.cancel'.
+ */
 export function toolNetHost(spec, { signal } = {}) {
   const tool = { id: spec?.id, name: spec?.name, permissions: spec?.permissions || null };
+  const streams = new Map();
+  let seq = 0;
+  const streamFor = id => {
+    const s = streams.get(Number(id));
+    if (!s) throw new NetError('That response has already been read or cancelled', 'bad-request');
+    return s;
+  };
   const methods = {
-    'net.request': opts => request(tool, opts, { signal: typeof signal === 'function' ? signal() : signal }),
+    async 'net.request'(opts) {
+      const res = await request(tool, opts, { signal: typeof signal === 'function' ? signal() : signal });
+      if (!res.stream) return res;
+      const id = ++seq;
+      streams.set(id, res.stream);
+      return { ...res, stream: id };
+    },
+    async 'net.read'(id) {
+      const s = streamFor(id);
+      try {
+        const r = await s.read();
+        if (r.done) streams.delete(Number(id));
+        return r;
+      } catch (e) {
+        streams.delete(Number(id));
+        throw e;
+      }
+    },
+    async 'net.cancel'(id) {
+      const s = streams.get(Number(id));
+      streams.delete(Number(id));
+      s?.cancel();
+      return true;
+    },
   };
   return {
     handles: method => Object.prototype.hasOwnProperty.call(methods, method),
     call: (method, args = []) => methods[method](...(Array.isArray(args) ? args : [])),
+    /** Streams still open (for the Cancel button). */
+    openStreams: () => [...streams.values()].filter(s => !s.ended).length,
   };
 }
 

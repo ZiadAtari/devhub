@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { modal, toast, confirmDialog } from './ui.js';
 import { netBroker, toolNetHost } from './net-broker.js';
 import { isOfflineOnly } from './permissions.js';
+import { makeStreamReader } from './net-stream.js';
 import './net.css';
 
 /** "Allow <tool> to connect to <host>?" Resolves true when the user allows it. */
@@ -139,8 +140,23 @@ export function initToolNetwork() {
   Hub.net = { request: netBroker.request, toolHost: toolNetHost };
   Hub.toolNet = t => ({
     available: () => !isOfflineOnly(t.permissions),
-    request: (opts, o) =>
-      netBroker.request({ id: t.id, name: t.name, permissions: t.permissions || null, builtin: true }, opts, o),
+    // A streamed response comes back with chunks(), lines(), events(), text() and cancel() on it.
+    request: async (opts, o) => {
+      const res = await netBroker.request(
+        { id: t.id, name: t.name, permissions: t.permissions || null, builtin: true },
+        opts,
+        o,
+      );
+      if (!res.stream) return res;
+      const { stream, ...meta } = res;
+      return {
+        ...meta,
+        ...makeStreamReader(
+          () => stream.read(),
+          () => stream.cancel(),
+        ),
+      };
+    },
   });
   netBroker.setApprovalPrompt(askHostApproval);
   Hub.registerSettingsSection({

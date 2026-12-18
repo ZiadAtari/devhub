@@ -2,7 +2,8 @@
    SANDBOX: shared Web Worker runner with blob URLs, generation guard, timeout,
    keep-alive handoff (for live canvas tools), and unavailable/error callbacks.
    Workers may ask DevHub for things through 'host-call' messages (secrets,
-   later the network); the time budget pauses while such a call is pending.
+   the network); the time budget pauses while such a call is pending. A
+   'partial' message is a result to show before the final one.
    ============================================================================= */
 
 /**
@@ -94,6 +95,7 @@ export function createSandbox({ source = '', timeoutMs = 1500, reuseUrl = false,
         onUnavailable,
         keepAlive,
         onHostCall,
+        onPartial,
       } = opts;
       const my = ++gen;
       cleanup();
@@ -158,6 +160,11 @@ export function createSandbox({ source = '', timeoutMs = 1500, reuseUrl = false,
         const data = ev && ev.data !== undefined ? ev.data : {};
         if (data && data.type === 'host-call') {
           answerHostCall(w, data, onHostCall, { onStart: pause, onEnd: resume, isCurrent: () => my === gen });
+          return;
+        }
+        // A result to show while the script keeps running (helpers.show).
+        if (data && data.type === 'partial') {
+          onPartial?.(data.res);
           return;
         }
         if (keepAlive && keepAlive(data, { worker: w, isCurrent: () => my === gen, stop: cleanup })) {

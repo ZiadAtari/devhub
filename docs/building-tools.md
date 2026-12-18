@@ -160,22 +160,24 @@ sequenceDiagram
 
 #### `helpers` API & Return Shapes
 
-| Helper                                          | Signature & Behavior                                                                 |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `helpers.lines(s)`                              | Split string into lines (`/\r?\n/`).                                                 |
-| `helpers.parseJson(s)`                          | Strict `JSON.parse`.                                                                 |
-| `helpers.prettyJson(v)`                         | `JSON.stringify(v, null, 2)`.                                                        |
-| `helpers.urlEncode(s)` / `helpers.urlDecode(s)` | Safe URI component helpers.                                                          |
-| `helpers.b64Encode(s)` / `helpers.b64Decode(s)` | UTF-8 safe Base64 helpers.                                                           |
-| `helpers.canvas(w = 320, h = 200)`              | Creates an `OffscreenCanvas` (dimensions clamped `1..2048`) for one-shot drawing.    |
-| `helpers.secrets.*`                             | Use saved secrets without seeing them (async). See [1.7 Secrets](#17-secrets).       |
-| `helpers.net.*`                                 | Requests to granted hosts (async). See [1.8 Network requests](#18-network-requests). |
+| Helper                                          | Signature & Behavior                                                                                                                                                              |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `helpers.lines(s)`                              | Split string into lines (`/\r?\n/`).                                                                                                                                              |
+| `helpers.parseJson(s)`                          | Strict `JSON.parse`.                                                                                                                                                              |
+| `helpers.prettyJson(v)`                         | `JSON.stringify(v, null, 2)`.                                                                                                                                                     |
+| `helpers.urlEncode(s)` / `helpers.urlDecode(s)` | Safe URI component helpers.                                                                                                                                                       |
+| `helpers.b64Encode(s)` / `helpers.b64Decode(s)` | UTF-8 safe Base64 helpers.                                                                                                                                                        |
+| `helpers.canvas(w = 320, h = 200)`              | Creates an `OffscreenCanvas` (dimensions clamped `1..2048`) for one-shot drawing.                                                                                                 |
+| `helpers.secrets.*`                             | Use saved secrets without seeing them (async). See [1.7 Secrets](#17-secrets).                                                                                                    |
+| `helpers.net.*`                                 | Requests to granted hosts (async). See [1.8 Network requests](#18-network-requests).                                                                                              |
+| `helpers.show(result)`                          | Shows `result` now while the script keeps running (progress, streamed text). Any one-shot shape below except a canvas. Sent at most every 50 ms; the returned result replaces it. |
 
 **One-Shot Return Shapes:**
 
 - `string | number | boolean | null | undefined` → Monospace text `<pre>`
 - `{ error: string }` → Error banner
 - `{ output, lang? }` → Highlighted JSON if `lang === 'json'`, else plain `<pre>`
+- `{ markdown: string }` → Rendered Markdown (DevHub's safe renderer: input is escaped, links are http(s) and mailto only)
 - `{ kv: [[key, value], ...] }` → Two-column key-value grid
 - `{ table: { cols: string[], rows: any[][] }, caption?: string }` → HTML table (copies as TSV), with an optional one-line caption above it (max 300 chars)
 - `{ findings: [{ level: 'err'|'warn'|'ok'|'info', msg }] }` → Diagnostic severity list
@@ -237,7 +239,7 @@ A tool can declare what it needs beyond its sandbox in an optional `permissions`
 
 **Consent.** Hosts and secrets are elevated capabilities. The review screen (on import, sync or first run) lists each one with a checkbox, and only what the user leaves ticked is granted. The grant is pinned to a SHA-256 digest of the script code plus its permissions, so changing either asks again. Grants live in `capability-trust` in this browser and never sync or export. Customize > Permissions lists every grant, with a button to remove a single host or secret and a **Revoke all** button.
 
-> Secrets are used through `helpers.secrets` (see 1.7) and hosts through `helpers.net` (see 1.8). Streaming responses (`stream: true`) arrive in a later release.
+> Secrets are used through `helpers.secrets` (see 1.7) and hosts through `helpers.net` (see 1.8). `stream: true` lets the tool read responses as they arrive (see 1.8, Streamed responses).
 
 | Script review                                                                               | Customize > Permissions                                                                                          | Offline-only badge                                                                                    |
 | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -307,6 +309,37 @@ The result is `{ ok, status, statusText, url, redirected, headers, body, ms }`. 
 
 **How it's sent:** no cookies or browser credentials (`credentials: 'omit'`), no referrer. A request that carries a secret never follows a redirect; any other request may only be redirected to the same origin or to a host the tool can reach. Responses over 10 MB and request bodies over 10 MB are refused. `Cookie`, `Host`, `Origin`, `Referer` and `Sec-*` headers can't be set. While a request is pending, the script's time budget is paused and the tool shows **Cancel request**. Tools that declare network access don't run as you type: press **Run**.
 
+#### Streamed responses
+
+For answers that arrive over time (LLM output, server-sent events, NDJSON, long downloads), declare `"stream": true` in `permissions.network` and pass `stream: true` to the request. The result then has no `body`; instead it has:
+
+| Method         | Gives you                                                                                                       |
+| -------------- | --------------------------------------------------------------------------------------------------------------- |
+| `res.chunks()` | An async iterator of text pieces, as they arrive.                                                               |
+| `res.lines()`  | An async iterator of lines (`\n`, `\r\n` or `\r`), for NDJSON and similar.                                      |
+| `res.events()` | An async iterator of server-sent events `{ event, data, id }` (`text/event-stream`, parsed like `EventSource`). |
+| `res.text()`   | The whole body as one string, once the stream ends.                                                             |
+| `res.cancel()` | Stops the download. Leaving a `for await` loop early (`break`, `return`) does the same.                         |
+
+A response can be read once, with one of these. Combine it with `helpers.show()` to show the text while it streams:
+
+```js
+// permissions: { network: { hosts: ['https://api.example.com'], stream: true } }
+async function run() {
+  const res = await helpers.net.post('https://api.example.com/chat', { prompt: input }, { stream: true });
+  let text = '';
+  for await (const ev of res.events()) {
+    if (ev.data === '[DONE]') break;
+    text += JSON.parse(ev.data).delta;
+    helpers.show({ markdown: text });
+  }
+  return { markdown: text };
+}
+return run();
+```
+
+A stream holds one of the tool's 4 request slots until it ends. `timeoutMs` becomes the longest wait between pieces of data, and a stream ends after 10 minutes or 10 MB in all. The log records it once it ends, with its total size. The script's time budget is paused while it waits for data, and **Cancel request** stops the stream. When the script returns, DevHub closes any stream it left open. Built-in tools get the same methods on `ctx.net.request(...)` results.
+
 **Request log:** Customize > Network lists the last 200 requests (tool, method, host, path, status or error, size, time). Query strings, headers and bodies are never recorded, and a secret in the path shows as `{{secret:id}}`.
 
 **Relays:** some services don't send the CORS headers a browser page needs, so no page can read their answers. If you run your own forwarder, add it under Customize > Network > Relays for that host. DevHub then sends the same method, headers and body to the relay URL, with the real address in an `X-DevHub-Target` header, and the relay is expected to forward the request and return the answer with CORS headers. The relay must be `https` (or `http` on localhost) and the build must allow it. DevHub doesn't ship or recommend a relay: it sees every request, secrets included.
@@ -318,6 +351,12 @@ The result is `{ ok, status, statusText, url, redirected, headers, body, ms }`. 
 | Network log and relays                                                       | First-use approval                                                     | npm Latest sample                                                                               |
 | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | ![Customize > Network with recent requests](images/tool-network/network.png) | ![JWT asking to connect to an issuer](images/tool-network/approve.png) | ![npm Latest showing outdated dependencies](../samples/tools/npm-latest/screenshots/result.png) |
+
+The [Ask an LLM](../samples/tools/ask-llm/) sample streams answers from Anthropic, OpenAI, OpenRouter, Ollama or any OpenAI-compatible server, with the API key kept in Secrets:
+
+| Streaming                                                                                    | Finished answer                                                                       |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| ![Ask an LLM while the answer streams](../samples/tools/ask-llm/screenshots/1-streaming.png) | ![Ask an LLM with the full answer](../samples/tools/ask-llm/screenshots/2-answer.png) |
 
 ---
 

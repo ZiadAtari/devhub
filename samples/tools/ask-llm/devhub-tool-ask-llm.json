@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "kind": "devhub-tool",
+  "id": "ask-llm",
+  "name": "Ask an LLM",
+  "group": "Showcase",
+  "icon": "sparkles",
+  "desc": "Send text to Claude, OpenAI, OpenRouter or a local model and watch the answer stream in",
+  "keywords": "llm ai chat claude anthropic openai gpt openrouter ollama lm studio explain summarize commit review",
+  "mode": "script",
+  "permissions": {
+    "network": {
+      "hosts": [
+        "https://api.anthropic.com",
+        "https://api.openai.com",
+        "https://openrouter.ai",
+        "http://localhost:11434"
+      ],
+      "userHosts": true,
+      "stream": true
+    },
+    "secrets": [
+      {
+        "id": "anthropic-key",
+        "label": "Anthropic API key",
+        "kind": "api-key",
+        "hosts": ["https://api.anthropic.com"]
+      },
+      { "id": "openai-key", "label": "OpenAI API key", "kind": "api-key", "hosts": ["https://api.openai.com"] },
+      { "id": "openrouter-key", "label": "OpenRouter API key", "kind": "api-key", "hosts": ["https://openrouter.ai"] }
+    ]
+  },
+  "params": [
+    {
+      "key": "provider",
+      "label": "Provider",
+      "type": "select",
+      "options": ["Anthropic", "OpenAI", "OpenRouter", "Ollama", "Other"],
+      "default": "Anthropic"
+    },
+    {
+      "key": "task",
+      "label": "Task",
+      "type": "select",
+      "options": ["Ask", "Explain an error", "Summarize", "Commit message", "Review code"],
+      "default": "Ask"
+    },
+    { "key": "model", "label": "Model", "type": "text", "placeholder": "Leave empty for the provider's default" },
+    {
+      "key": "instructions",
+      "label": "Extra instructions",
+      "type": "textarea",
+      "placeholder": "Optional: tone, length, language…"
+    },
+    { "key": "server", "label": "Server URL (Other)", "type": "text", "placeholder": "http://localhost:1234/v1" }
+  ],
+  "code": "// ╔══════════════════════════════════════════════════════════════════════╗\n// ║  ASK AN LLM: send the input to a language model, stream the answer.  ║\n// ║  A DevHub script tool that uses a saved API key it never sees.       ║\n// ║                                                                      ║\n// ║  Pick a provider and a task, paste text, press Run. The answer       ║\n// ║  streams in as Markdown (helpers.show) while the request is open.    ║\n// ╚══════════════════════════════════════════════════════════════════════╝\n\n// What each provider needs. The key is written as {{secret:id}}: DevHub puts the saved value in when it\n// sends the request, so it never enters this script. Ollama and \"Other\" run on your machine with no key.\nconst PROVIDERS = {\n  Anthropic: {\n    kind: 'anthropic',\n    url: 'https://api.anthropic.com/v1/messages',\n    key: 'anthropic-key',\n    model: 'claude-opus-5-5',\n  },\n  OpenAI: { kind: 'openai', url: 'https://api.openai.com/v1/chat/completions', key: 'openai-key', model: 'gpt-5' },\n  OpenRouter: {\n    kind: 'openai',\n    url: 'https://openrouter.ai/api/v1/chat/completions',\n    key: 'openrouter-key',\n    model: 'openrouter/auto',\n  },\n  Ollama: { kind: 'openai', url: 'http://localhost:11434/v1/chat/completions', model: '' },\n  Other: { kind: 'openai', url: '', model: '' },\n};\n\nconst TASKS = {\n  Ask: 'Answer the question or request in the input.',\n  'Explain an error': 'Explain the error or stack trace in the input: the likely cause first, then how to fix it.',\n  Summarize: 'Summarize the input (text, a log, a thread) in a few bullet points, most important first.',\n  'Commit message':\n    'Write a git commit message for the diff in the input: a subject line under 72 characters, a blank line, then a short body that says why. Reply with the message only, in a code block.',\n  'Review code': 'Review the code in the input. List real bugs first, then risks, then small improvements. Be brief.',\n};\n\nconst text = String(input || '').trim();\nif (!text) {\n  return {\n    markdown: [\n      '### Ask an LLM',\n      'Paste a question, an error, a log or a diff, pick a **task**, and press **Run**.',\n      '',\n      '- **Anthropic**, **OpenAI** and **OpenRouter** need an API key: the first run offers to save one in **Customize → Secrets**.',\n      '- **Ollama** runs on this machine (`http://localhost:11434`), no key.',\n      '- **Other** is any OpenAI-compatible server you run, such as LM Studio or llama.cpp: set its **Server URL**.',\n    ].join('\\n'),\n  };\n}\n\nconst p = PROVIDERS[params.provider] || PROVIDERS.Anthropic;\nconst system = [\n  'You are a concise assistant inside DevHub, a developer toolbox. Reply in Markdown.',\n  TASKS[params.task] || TASKS.Ask,\n  String(params.instructions || '').trim(),\n]\n  .filter(Boolean)\n  .join('\\n\\n');\n\n// The script body isn't async, so the awaiting part lives in a function whose Promise is the result.\nasync function run() {\n  let url = p.url;\n  if (params.provider === 'Other') {\n    const base = String(params.server || '')\n      .trim()\n      .replace(/\\/+$/, '');\n    if (!/^https?:\\/\\//.test(base)) return { error: 'Set the Server URL, like http://localhost:1234/v1' };\n    url = base + '/chat/completions';\n  }\n  let model = String(params.model || '').trim() || p.model;\n  if (!model && params.provider === 'Ollama') {\n    // Use the first model Ollama has installed.\n    const tags = await helpers.net.get('http://localhost:11434/api/tags', { responseType: 'json' });\n    model = tags.body?.models?.[0]?.name || '';\n    if (!model) return { error: 'Ollama has no models yet. Run `ollama pull llama3.2` first.' };\n  }\n  if (!model) return { error: 'Set a model name' };\n\n  const res = await helpers.net.post(url, body(p.kind, model), {\n    headers: headers(p),\n    stream: true,\n    timeoutMs: 120000,\n  });\n  if (!res.ok) {\n    const detail = await res.text();\n    let msg = detail;\n    try {\n      const j = JSON.parse(detail);\n      msg = j.error?.message || j.message || detail;\n    } catch (e) {}\n    return { error: `${params.provider} answered ${res.status}: ${String(msg).slice(0, 400)}` };\n  }\n\n  let answer = '';\n  let note = '';\n  for await (const ev of res.events()) {\n    if (ev.data === '[DONE]') break;\n    let d;\n    try {\n      d = JSON.parse(ev.data);\n    } catch (e) {\n      continue;\n    }\n    if (p.kind === 'anthropic') {\n      // Messages API events: text arrives in content_block_delta / text_delta.\n      if (d.type === 'content_block_delta' && d.delta?.type === 'text_delta') answer += d.delta.text;\n      else if (d.type === 'message_delta' && d.delta?.stop_reason === 'max_tokens')\n        note = 'The answer hit the length limit.';\n      else if (d.type === 'message_delta' && d.delta?.stop_reason === 'refusal') note = 'The model declined to answer.';\n      else if (d.type === 'error') return { error: d.error?.message || 'The stream failed' };\n    } else {\n      // OpenAI-compatible chat completions: text arrives in choices[0].delta.content.\n      if (d.error) return { error: d.error.message || 'The stream failed' };\n      answer += d.choices?.[0]?.delta?.content || '';\n      if (d.choices?.[0]?.finish_reason === 'length') note = 'The answer hit the length limit.';\n    }\n    helpers.show({ markdown: answer || '…' });\n  }\n  const footer = `\\n\\n---\\n_${params.provider} · ${model}${note ? ' · ' + note : ''}_`;\n  return { markdown: (answer || '_No answer._') + footer };\n}\n\nfunction headers(p) {\n  if (p.kind === 'anthropic') {\n    return {\n      'x-api-key': `{{secret:${p.key}}}`,\n      'anthropic-version': '2026-10-21',\n      // Anthropic only answers a browser page that asks for it.\n      'anthropic-dangerous-direct-browser-access': 'true',\n      'anthropic-beta': 'server-side-fallback-2026-07-01',\n    };\n  }\n  return p.key ? { Authorization: `Bearer {{secret:${p.key}}}` } : {};\n}\n\nfunction body(kind, model) {\n  if (kind === 'anthropic') {\n    return {\n      model,\n      max_tokens: 64000,\n      stream: true,\n      system,\n      messages: [{ role: 'user', content: text }],\n      // On a refusal, the API retries on a fallback model it picks.\n      ...(/^claude-(opus-5-5|sonnet-5-5|fable-5-2|opus-5$)/.test(model) ? { fallbacks: 'default' } : {}),\n    };\n  }\n  return {\n    model,\n    stream: true,\n    messages: [\n      { role: 'system', content: system },\n      { role: 'user', content: text },\n    ],\n  };\n}\n\nreturn run();\n",
+  "sampleInput": "TypeError: Cannot read properties of undefined (reading 'map')\n    at TodoList (src/components/TodoList.jsx:12:22)\n    at renderWithHooks (react-dom.development.js:16305:18)\n    at mountIndeterminateComponent (react-dom.development.js:20074:13)"
+}

@@ -5,6 +5,7 @@
    ============================================================================= */
 
 import { answerHostCall, createSandbox } from './sandbox.js';
+import { makeStreamReader } from './net-stream.js';
 
 export const SCRIPT_TIMEOUT_MS = 2000;
 export const MAX_SCRIPT_INPUT_CHARS = 2000000;
@@ -32,7 +33,36 @@ const __hostCall = (method, args) =>
     __calls.set(id, { resolve, reject });
     self.postMessage({ type: 'host-call', id, method, args: args || [] });
   });
+// A streamed response stays in DevHub; the worker pulls it piece by piece ('net.read').
+const __makeStreamReader = (${makeStreamReader.toString()});
+const __netRequest = async opts => {
+  const res = await __hostCall('net.request', [opts]);
+  if (!res || typeof res.stream !== 'number') return res;
+  const id = res.stream;
+  delete res.stream;
+  return Object.assign(
+    res,
+    __makeStreamReader(() => __hostCall('net.read', [id]), () => __hostCall('net.cancel', [id])),
+  );
+};
+// helpers.show(result): show a result now and keep running (progress, streamed text). Sent at most
+// once per animation frame or so; the last one before the script returns is replaced by its result.
+let __showTimer = null;
+let __showNext = undefined;
+const __show = res => {
+  __showNext = res;
+  if (__showTimer) return;
+  __showTimer = setTimeout(() => {
+    __showTimer = null;
+    const r = __showNext;
+    __showNext = undefined;
+    try {
+      self.postMessage({ type: 'partial', res: r });
+    } catch (e) {}
+  }, 50);
+};
 const __helpers = {
+  show: __show,
   secrets: Object.freeze({
     has: id => __hostCall('secrets.has', [id]),
     list: () => __hostCall('secrets.list', []),
@@ -42,10 +72,9 @@ const __helpers = {
     setup: id => __hostCall('secrets.setup', [id]),
   }),
   net: Object.freeze({
-    request: opts => __hostCall('net.request', [opts]),
-    get: (url, opts) => __hostCall('net.request', [Object.assign({}, opts || {}, { url, method: 'GET' })]),
-    post: (url, body, opts) =>
-      __hostCall('net.request', [Object.assign({}, opts || {}, { url, method: 'POST', body })]),
+    request: opts => __netRequest(opts),
+    get: (url, opts) => __netRequest(Object.assign({}, opts || {}, { url, method: 'GET' })),
+    post: (url, body, opts) => __netRequest(Object.assign({}, opts || {}, { url, method: 'POST', body })),
   }),
   lines: s => String(s ?? '').split(/\\r?\\n/),
   parseJson: s => JSON.parse(String(s ?? '')),
@@ -156,6 +185,8 @@ self.onmessage = async function(ev) {
   const { input, params } = msg;
   try {
     let res = await __runUser(input, params || {}, __helpers);
+    clearTimeout(__showTimer);
+    __showTimer = null;
     if (__isCanvas(res)) res = { canvas: res };
     if (res && typeof res === 'object' && __isCanvas(res.canvas)) {
       const bitmap = res.canvas.transferToImageBitmap();
@@ -184,6 +215,8 @@ self.onmessage = async function(ev) {
     }
     self.postMessage({ ok: true, res });
   } catch (err) {
+    clearTimeout(__showTimer);
+    __showTimer = null;
     self.postMessage({ ok: false, error: __errMsg(err) });
   }
 };
@@ -232,6 +265,9 @@ export function normalizeScriptResult(res) {
         },
         ...(typeof res.caption === 'string' && res.caption ? { caption: res.caption.slice(0, 300) } : {}),
       };
+    }
+    if (typeof res.markdown === 'string') {
+      return { kind: 'markdown', output: res.markdown };
     }
     if (Array.isArray(res.findings)) {
       return {
@@ -368,13 +404,14 @@ export function createScriptRunner({
   timeoutMs = SCRIPT_TIMEOUT_MS,
   frameTimeoutMs = LIVE_FRAME_TIMEOUT_MS,
   workerFactory,
-  hostCall = null, // (method, args) => Promise: answers the script's helpers.secrets calls
+  hostCall = null, // (method, args) => Promise: answers the script's helpers.secrets and helpers.net calls
 } = {}) {
   const box = createSandbox({ timeoutMs, workerFactory });
 
   return {
     cancel: () => box.cancel(),
-    run({ code, input, params }, done) {
+    // onPartial(result) gets what the script shows with helpers.show() before it finishes.
+    run({ code, input, params }, done, onPartial) {
       const text = String(input ?? '');
       if (text.length > MAX_SCRIPT_INPUT_CHARS) {
         done({
@@ -395,6 +432,10 @@ export function createScriptRunner({
           source: buildWorkerSource(code),
           timeoutMs,
           onHostCall: hostCall,
+          onPartial: res => {
+            const r = onPartial ? normalizeScriptResult(res) : null;
+            if (r && r.kind !== 'live' && r.kind !== 'image') onPartial({ ...r, partial: true });
+          },
           onUnavailable: () => done({ kind: 'error', error: 'Web Workers are unavailable in this environment', ms: 0 }),
           keepAlive: (data, { worker, isCurrent, stop }) => {
             if (!(data && data.ok && data.res && data.res.live)) return false;
