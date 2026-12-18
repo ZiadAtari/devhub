@@ -106,11 +106,16 @@ function customCss(s, dark) {
 .hm-stage::before{content:"";position:absolute;left:0;right:0;top:58%;height:2px;z-index:-1;pointer-events:none;
  background:linear-gradient(90deg,transparent,${p.mag} 20%,${p.cyan} 50%,${p.mag} 80%,transparent);
  box-shadow:0 0 16px 3px ${a(p.mag, dark ? 70 : 40)}}
-.hm-stage-date h2{background:linear-gradient(180deg,${dark ? '#fff' : p.violet} 0 28%,${p.sun} 42%,${p.orange} 62%,${p.mag} 88%);
+.hm-stage-date h2{background:${
+    dark
+      ? `linear-gradient(180deg,#fff 0 28%,${p.sun} 42%,${p.orange} 62%,${p.mag} 88%)`
+      : `linear-gradient(180deg,${p.violet} 0 34%,${p.mag} 62%,#b4235a 90%)`
+  };
  -webkit-background-clip:text;background-clip:text;color:transparent;
  filter:drop-shadow(0 0 ${dark ? 10 : 4}px ${a(p.mag, dark ? 65 : 35)})}
 .hm-stage-meta .hm-meta-pill,.hm-stage-meta .btn{background:${a(dark ? '#07040f' : '#fff', 70)}}
-.hm-launch-chip{background:${a(dark ? '#07040f' : '#fff', 72)};border-radius:4px}
+.hm-launch-chip,.hm-launch-split{background:${a(dark ? '#07040f' : '#fff', 92)};border-radius:4px}
+.hm-launch-lbl{background:${a(dark ? '#07040f' : '#fff', 92)};padding:2px 6px;border-radius:3px}
 
 /* --- Tool grid: neon tubes that light up under the pointer (--lx/--ly from effects.pointer) --- */
 .tool-card{position:relative}
@@ -145,18 +150,18 @@ function customCss(s, dark) {
  @keyframes ng-floor{from{transform:rotateX(76deg) translateY(-40px)}to{transform:rotateX(76deg) translateY(0)}}
  .hm-stage::before{animation:ng-hum 3.2s ease-in-out infinite}
  @keyframes ng-hum{0%,100%{opacity:1}50%{opacity:.55}}
- .hm-stage-date h2{animation:ng-flicker 2.4s linear both}
+ .hm-stage-date h2{animation:ng-flicker 2.4s linear backwards}
  @keyframes ng-flicker{0%{opacity:0}6%{opacity:1}9%{opacity:.15}12%{opacity:1}26%{opacity:1}28%{opacity:.3}31%{opacity:1}100%{opacity:1}}
- .tool-card{animation:ng-boot .55s ${EASE} both}
+ .tool-card{animation:ng-boot .55s ${EASE} backwards}
  ${stagger('.tool-card', 42, 18, 200)}
  @keyframes ng-boot{0%{opacity:0;transform:scale(.94) translateY(8px)}60%{opacity:1}100%{opacity:1;transform:none}}
- .hm-slot-card{animation:ng-boot .6s ${EASE} both}
+ .hm-slot-card{animation:ng-boot .6s ${EASE} backwards}
  ${stagger('.hm-slot-card', 4, 90, 40)}
  :scope#app::before{content:"";position:fixed;left:0;right:0;top:0;height:140px;pointer-events:none;z-index:41;
   background:linear-gradient(transparent,${a(dark ? p.cyan : p.violet, dark ? 5 : 4)} 70%,transparent);
   animation:ng-roll 7s linear infinite}
  @keyframes ng-roll{from{transform:translateY(-160px)}to{transform:translateY(100vh)}}
- #view *:not(#view * *){animation:ng-in .35s ease-out both}
+ #view *:not(#view * *){animation:ng-in .35s ease-out backwards}
  @keyframes ng-in{from{opacity:0;transform:translateY(6px)}}
 }
 `);
@@ -347,7 +352,7 @@ const scheme = (s, dark) => {
         p.bg,
       ],
       stage: [
-        { image: dark ? 'sun' : 'sun-dawn', size: 210, position: '72% 0px', repeat: 'no-repeat' },
+        { image: dark ? 'sun' : 'sun-dawn', size: 170, position: '71% 12px', repeat: 'no-repeat' },
         {
           gradient: `linear(180deg, ${p.sky1} 0%, ${p.sky2} 58%, ${dark ? p.bg : '#fff6fb'} 58%, ${dark ? '#12062a' : '#f7e6ff'} 100%)`,
         },
@@ -388,7 +393,7 @@ const pack = {
   colorScheme: 'dual',
   meta: {
     author: 'DevHub samples',
-    version: '1.0.0',
+    version: '1.1.0',
     description:
       'Synthwave arcade cabinet: a scrolling perspective grid under a striped sun, neon tubes per tool group, flickering sign type and a CRT refresh roll.',
     tags: ['sample', 'dual', 'v3', 'animated', 'neon', 'kit-accents', 'pointer-light'],

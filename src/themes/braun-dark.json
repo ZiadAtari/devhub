@@ -1,17 +1,45 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "braun-dark",
   "name": "Wild Braun Dark",
   "colorScheme": "dark",
   "pairWith": "braun-light",
   "meta": {
     "author": "DevHub",
-    "version": "2.0.0",
-    "description": "Braun Atelier black anodized aluminum hardware console with ET 66 keycaps.",
-    "tags": ["retro", "hardware", "braun", "dark"]
+    "version": "3.0.0",
+    "description": "Black anodised hardware console: keycap controls, tri-LED indicators and a digital clock.",
+    "tags": ["built-in", "dark", "hardware", "retro", "braun"]
   },
+  "materials": {
+    "enclosure": "beveled",
+    "controls": "keycap",
+    "iconButtons": "circle",
+    "wells": "recessed",
+    "tabs": "rocker",
+    "borders": "crisp",
+    "indicator": "tri-led",
+    "motion": "tactile",
+    "radius": { "sm": 2, "md": 3, "lg": 4 },
+    "depth": 0.85
+  },
+  "textures": [{ "zone": "rail-top", "pattern": "speaker-grille", "pitch": 6, "opacity": 0.22, "height": 12 }],
+  "typography": {
+    "labelStyle": "mono-stencil",
+    "labelTracking": 0.12,
+    "brandStyle": "uppercase",
+    "clockStyle": "digital-readout"
+  },
+  "chrome": { "brandMark": "bar-bottom", "sidebarPosition": "left", "toolCards": "tile", "showToolDescriptions": true },
   "schemes": {
     "dark": {
+      "palette": {
+        "bg": "#151513",
+        "panel": "#1d1c19",
+        "border2": "#6b675e",
+        "text": "#f2ede2",
+        "accent": "#ff5c26",
+        "on-accent": "#12110f"
+      },
       "seed": {
         "canvas": "#151513",
         "rail": "#0a0a09",
@@ -33,11 +61,11 @@
         "--slot-bg": "#1d1c19",
         "--hover": "#2f2d27",
         "--border": "#302e28",
-        "--border2": "#49463d",
+        "--border2": "#6b675e",
         "--track-tick": "#5c584c",
         "--text": "#f2ede2",
         "--muted": "#a9a395",
-        "--faint": "#8c8678",
+        "--faint": "#918b7d",
         "--accent": "#ff5c26",
         "--accent2": "#6ea8d6",
         "--accent-weak": "rgba(255,92,38,.16)",
@@ -61,32 +89,11 @@
         "--accent-3": "#3ac475",
         "--accent-4": "#6ea8d6",
         "--shadow": "0 18px 46px rgba(0,0,0,.62)"
+      },
+      "components": {
+        "menu.item:on": { "color": "{accent}", "weight": 700 },
+        "table.head": { "font": "mono", "case": "upper", "tracking": 0.1 }
       }
     }
-  },
-  "materials": {
-    "enclosure": "beveled",
-    "controls": "keycap",
-    "iconButtons": "circle",
-    "wells": "recessed",
-    "tabs": "rocker",
-    "borders": "crisp",
-    "indicator": "tri-led",
-    "motion": "tactile",
-    "radius": { "sm": 2, "md": 3, "lg": 4 },
-    "depth": 0.85
-  },
-  "textures": [{ "zone": "rail-top", "pattern": "speaker-grille", "pitch": 6, "opacity": 0.22, "height": 12 }],
-  "typography": {
-    "labelStyle": "mono-stencil",
-    "labelTracking": 0.12,
-    "brandStyle": "uppercase",
-    "clockStyle": "digital-readout"
-  },
-  "chrome": {
-    "brandMark": "bar-bottom",
-    "sidebarPosition": "left",
-    "toolCards": "tile",
-    "showToolDescriptions": true
   }
 }

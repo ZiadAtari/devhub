@@ -685,6 +685,13 @@
       transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) 0.09s,
       visibility 0s linear 0s;
   }
+  /* A Style Pack can turn each top-level block of a tool into its own stacking context (an entrance
+     animation that fills forwards, a filter, a transform), which paints the next block over an open
+     popover. Lift the block that holds the open popover above its siblings. */
+  :is(#view, #view-split) > :has(.dh-search.sug-open, .menu-wrap > .menu:not([hidden])) {
+    position: relative;
+    z-index: 30;
+  }
   .dh-sug-head {
     font-size: 10.5px;
     font-weight: 650;

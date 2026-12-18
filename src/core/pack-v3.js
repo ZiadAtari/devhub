@@ -427,7 +427,7 @@ export const COMPONENT_PARTS = {
   segment: { sel: '.seg button', on: '.on' },
   kbd: { sel: '.kbd' },
   modal: { sel: '.modal' },
-  menu: { sel: '.menu' },
+  menu: { sel: '.menu, .dh-sug' },
   'menu.item': { sel: '.menu button, .dh-select-opt', on: '.is-selected' },
   select: {
     sel: 'select.input, .dh-select-trigger.input',

@@ -83,7 +83,7 @@ components:
 
 DevHub is an anodized, track-mounted engineering workbench built for daily use in a pinned browser tab. Every navigation item, machined folder tab, Home slot, and tool panel snaps onto a calibrated structural grid with 1px hairline seams, zero prose bloat, and zero decorative chrome.
 
-The visual system rejects generic SaaS card walls, gradient brand badges, and translucent dialog mud. `DevHub Light` pairs a high-contrast anodized graphite rail (`#1b1d21`) with a warm aluminum-chalk canvas (`#f2f0ea`), while `DevHub Dark` pairs an obsidian spine (`#0a0b0d`) with machined carbon (`#131518`). All 12 built-in Style Packs (6 Dark, 6 Light) share the Schema v1/v2 rail/slot token contract and parametric material engine.
+The visual system rejects generic SaaS card walls, gradient brand badges, and translucent dialog mud. `DevHub Light` pairs a high-contrast anodized graphite rail (`#1b1d21`) with a warm aluminum-chalk canvas (`#f2f0ea`), while `DevHub Dark` pairs an obsidian spine (`#0a0b0d`) with machined carbon (`#131518`). All 14 built-in Style Packs (7 Dark, 7 Light) are Schema v3 packs that share the rail/slot token contract and parametric material engine.
 
 **Key Characteristics:**
 

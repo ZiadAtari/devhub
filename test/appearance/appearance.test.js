@@ -299,15 +299,15 @@ describe('appearance engine, theme packs & unified settings', () => {
     expect(archBad.ok).toBe(false);
   });
 
-  it('ships an equal 6 dark and 6 light built-in theme split in catalog and full preset', () => {
+  it('ships an equal 7 dark and 7 light built-in theme split in catalog and full preset', () => {
     const entries = Object.values(THEMES);
     const dark = entries.filter(t => t.colorScheme === 'dark');
     const light = entries.filter(t => t.colorScheme === 'light');
-    expect(dark.length).toBe(6);
-    expect(light.length).toBe(6);
+    expect(dark.length).toBe(7);
+    expect(light.length).toBe(7);
 
     const fullPreset = JSON.parse(readFileSync(resolve(process.cwd(), 'presets/full.json'), 'utf8'));
-    expect(fullPreset.themes.length).toBe(12);
+    expect(fullPreset.themes.length).toBe(14);
     for (const id of fullPreset.themes) {
       const th = loadThemeJson(id);
       expect(validateTheme(th).ok).toBe(true);
