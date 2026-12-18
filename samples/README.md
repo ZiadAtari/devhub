@@ -12,9 +12,9 @@ Both are plain JSON. Packs with custom CSS and tools with scripts ask for your c
 
 | Pack | Taste | Shows off |
 | --- | --- | --- |
-| [Neon Grid](packs/neon-grid/) | Synthwave arcade cabinet: a perspective grid scrolls under a striped sun, neon tubes, flickering sign type | `dynamic.kitAccents` (a neon colour per tool group), SVG asset in `backgrounds`, glow / bloom / grain / vignette, pointer light, keyframes in `customCss` |
+| [Neon Grid](packs/neon-grid/) | Synthwave arcade cabinet: a perspective grid scrolls under a striped sun, neon tubes, flickering sign type | `dynamic.kitAccents` (a neon colour per tool group), SVG asset in `backgrounds`, glow / bloom / grain / vignette, keyframes in `customCss` |
 | [Botanica](packs/botanica/) | A herbarium by day, a greenhouse at night: hand-drawn ferns that sway, leaf-cut cards, pollen and fireflies | Seven generated SVG `assets` (day + night), `brand` logo asset, 3 bundled fonts, `tool:<id>` components, patterns, the `background-image: inherit` trick for animating an asset |
-| [Prism](packs/prism/) | Holographic foil on pearl, or black opal: cards turn iridescent under the pointer, a rainbow ring spins round the search box | `effects.glass` with strong chromatic aberration and per-part overrides, foil driven by `effects.pointer`, gradient paint in components, opal aurora |
+| [Prism](packs/prism/) | Holographic foil on pearl, or black opal: iridescent buttons and icons, a rainbow ring spins round the search box | `effects.glass` with strong chromatic aberration and per-part overrides, gradient paint in components, opal aurora |
 
 [Neon Grid](packs/neon-grid/) · [Botanica](packs/botanica/) · [Prism](packs/prism/)
 

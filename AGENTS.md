@@ -37,6 +37,7 @@ description: DevHub architecture, security, UX, Windows formatting, and verifica
 
 ## Code & Test Verification
 
+- Built-in tools use the `DevHub` facade (`core/hub.js`) for shared helpers and UI primitives; import other `src/core` modules directly only for optional features that aren't on the facade (see `docs/building-tools.md` §2.3).
 - When refactoring or extracting modules (such as moving widgets between tools), verify exact exported method names and return shapes against the source files rather than assuming facade wrappers match.
 - On Windows (`core.autocrlf=true`), NEVER run repo-wide `npm run format` (`prettier --write .`) over untouched files. Instead, run `npx prettier --write` / `--check` only on files modified or created in the task (excluding `.prettierignore` paths).
 - Run `npm run lint`, `npm run test:unit`, `npm run verify`, and `npm run build` before finishing code changes.

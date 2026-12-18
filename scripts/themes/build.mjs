@@ -18,39 +18,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import prettier from 'prettier';
-import { validatePack } from '../../src/core/theme-schema.js';
+import { formatPack } from '../lib/pack-file.mjs';
+import { contrastRatio, parseHex, rgbToHex } from '../../src/core/color-engine.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const OUT = path.join(ROOT, 'src/themes');
 const CHECK = process.argv.includes('--check');
 
-/* ---------- colour helpers ---------- */
-const hex2rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-const rgb2hex = c =>
-  '#' +
-  c
-    .map(v =>
-      Math.round(Math.max(0, Math.min(255, v)))
-        .toString(16)
-        .padStart(2, '0'),
-    )
-    .join('');
-/** p% of a, the rest b. */
+/* ---------- colour helpers (shared maths from the app's colour engine) ---------- */
 const mix = (a, b, p) => {
-  const B = hex2rgb(b);
-  return rgb2hex(hex2rgb(a).map((v, i) => (v * p + B[i] * (100 - p)) / 100));
+  const B = parseHex(b);
+  return rgbToHex(...parseHex(a).map((v, i) => (v * p + B[i] * (100 - p)) / 100));
 };
-const rgba = (h, a) => `rgba(${hex2rgb(h).join(',')},${a})`;
-const lum = h =>
-  hex2rgb(h)
-    .map(v => v / 255)
-    .map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-    .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
-export const contrast = (a, b) => {
-  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
-  return (x + 0.05) / (y + 0.05);
-};
+const rgba = (h, a) => `rgba(${parseHex(h).join(',')},${a})`;
+const contrast = contrastRatio;
 /** Move fg toward `ink` in 1% steps until it reaches `min` contrast on every background. */
 function ensure(fg, bgs, min, ink) {
   for (let p = 100; p >= 0; p--) {
@@ -916,14 +897,10 @@ export function buildAll() {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const verbose = process.argv.includes('--verbose');
   let stale = 0;
-  const config = (await prettier.resolveConfig(path.join(OUT, 'dark.json'))) || {};
   for (const { theme, pack, changes } of buildAll()) {
-    const r = validatePack(JSON.stringify(pack), { lenient: true });
-    if (!r.ok) throw new Error(`${theme.id}: ${r.error}`);
-    if (r.warnings?.length) throw new Error(`${theme.id} has warnings:\n  ${r.warnings.join('\n  ')}`);
     if (verbose && changes.length) console.log(`${theme.id}:\n  ${changes.join('\n  ')}`);
     const file = path.join(OUT, `${theme.id}.json`);
-    const text = await prettier.format(JSON.stringify(pack), { ...config, parser: 'json' });
+    const text = await formatPack(pack, file);
     if (CHECK) {
       if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) {
         stale++;
