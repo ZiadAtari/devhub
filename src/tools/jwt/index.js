@@ -39,6 +39,16 @@ const ASYM = Object.assign(Object.create(null), {
 });
 const TIME_CLAIMS = { exp: 'Expires', iat: 'Issued at', nbf: 'Not before', auth_time: 'Authenticated' };
 const encPart = o => b64url(bytesToB64(utf8enc.encode(JSON.stringify(o))));
+// The token's issuer as an https origin + path, for key discovery ('' when it isn't one).
+const issuerUrl = p => {
+  const iss = p && typeof p.iss === 'string' ? p.iss.trim() : '';
+  try {
+    const u = new URL(iss);
+    return u.protocol === 'https:' ? u.href.replace(/\/+$/, '') : '';
+  } catch (e) {
+    return '';
+  }
+};
 const secretBytes = (s, isB64) => (isB64 ? b64ToBytes(s.trim()) : utf8enc.encode(s));
 async function hmac(hash, key, data) {
   if (!key.length) throw new Error('Enter a secret');
@@ -76,6 +86,8 @@ DevHub.register({
   group: 'Inspect',
   icon: 'badge',
   kit: 'inspect',
+  // Only used by "Fetch keys from issuer": each issuer host is approved by the user on first use.
+  permissions: { network: { userHosts: true } },
   desc: 'Decode, verify and create JSON Web Tokens',
   keywords: 'jwt token bearer jws oauth claims decode verify sign',
   detect: {
@@ -196,13 +208,40 @@ DevHub.register({
           `<div class="row"><input class="input mono" id="jv-s" placeholder="Shared secret" style="flex:1" spellcheck="false"><label class="check"><input type="checkbox" id="jv-b64"> Base64</label><button class="btn" id="jv-go">Verify</button></div>`;
       else if (ASYM[alg])
         $('#jw-vbox', el).innerHTML =
-          `<textarea class="input mono" id="jv-k" rows="5" style="width:100%" placeholder="Public key: PEM (-----BEGIN PUBLIC KEY-----), JWK or JWKS JSON" spellcheck="false"></textarea><div class="row" style="margin-top:8px"><button class="btn" id="jv-go">Verify</button>${cur.header.kid ? `<span class="faint mono" style="font-size:12px">kid: ${esc(cur.header.kid)}</span>` : ''}</div>`;
+          `<textarea class="input mono" id="jv-k" rows="5" style="width:100%" placeholder="Public key: PEM (-----BEGIN PUBLIC KEY-----), JWK or JWKS JSON" spellcheck="false"></textarea><div class="row" style="margin-top:8px"><button class="btn" id="jv-go">Verify</button>${issuerUrl(cur.payload) && ctx.net?.available() ? `<button class="btn ghost" id="jv-fetch" title="Download the issuer's public keys (JWKS)">${icon('download', 14)} Fetch keys from issuer</button>` : ''}${cur.header.kid ? `<span class="faint mono" style="font-size:12px">kid: ${esc(cur.header.kid)}</span>` : ''}</div>`;
       else
         $('#jw-vbox', el).innerHTML =
           `<div class="muted">${alg === 'none' ? 'Unsigned token (alg: none). There is nothing to verify.' : 'Verification is not supported for ' + esc(alg) + '.'}</div>`;
       verifyKey = $('#jv-s', el) ? savedKeyField($('#jv-s', el)) : null;
       const go = $('#jv-go', el);
       if (go) go.addEventListener('click', verify);
+      $('#jv-fetch', el)?.addEventListener('click', fetchKeys);
+    }
+    // Finds the issuer's JWKS (OpenID discovery, then /.well-known/jwks.json) and verifies with it.
+    async function fetchKeys() {
+      const res = $('#jw-vres', el);
+      const btn = $('#jv-fetch', el);
+      const iss = issuerUrl(cur.payload);
+      res.innerHTML = `<div class="muted">Fetching keys from ${esc(iss)}…</div>`;
+      btn.disabled = true;
+      try {
+        let jwksUri = '';
+        try {
+          const d = await ctx.net.request({ url: iss + '/.well-known/openid-configuration', responseType: 'json' });
+          if (d.ok && d.body && typeof d.body.jwks_uri === 'string') jwksUri = d.body.jwks_uri;
+        } catch (e) {
+          if (e.code === 'denied' || e.code === 'blocked') throw e;
+        }
+        const r = await ctx.net.request({ url: jwksUri || iss + '/.well-known/jwks.json', responseType: 'json' });
+        if (!r.ok || !r.body || !Array.isArray(r.body.keys))
+          throw new Error(`No key set found at ${r.url} (HTTP ${r.status})`);
+        $('#jv-k', el).value = JSON.stringify(r.body, null, 2);
+        await verify();
+      } catch (e) {
+        res.innerHTML = `<div class="msg err">${esc(e.message || String(e))}</div>`;
+      } finally {
+        if (btn.isConnected) btn.disabled = false;
+      }
     }
     async function verify() {
       const res = $('#jw-vres', el);

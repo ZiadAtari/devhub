@@ -432,6 +432,7 @@ function openTool(id, arg) {
       arg,
       input,
       actions,
+      net: Hub.toolNet(t),
       onKey: fn => {
         Hub.keyHandler = fn;
       },
@@ -490,6 +491,8 @@ function go(id, arg) {
   else location.hash = h;
 }
 Hub.current = () => current;
+// ctx.net for built-in tools. Builds that let tools use the network replace this (net-ui.js).
+Hub.toolNet = () => ({ available: () => false, request: () => Promise.reject(new Error('No network in this build')) });
 // Re-render the open tool (used when data changes underneath it, e.g. a newer data file was loaded).
 Hub.detect = t => detect(t);
 Hub.reload = () => {

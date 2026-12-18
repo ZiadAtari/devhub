@@ -245,6 +245,6 @@ describe('Customize > Permissions section', () => {
     body.querySelector('[data-perm-revoke="llm-chat"]').click();
     document.querySelector('[data-confirm-ok]').click();
     expect(trustStore.get('tool', 'llm-chat')).toBeNull();
-    expect(body.textContent).toContain('No custom tool has been given access yet');
+    expect(body.textContent).toContain('No tool has been given access yet');
   });
 });

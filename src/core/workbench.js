@@ -407,6 +407,7 @@ export const workbench = {
         arg: '',
         input: inputText,
         actions: $('#wb-split-actions', head),
+        net: Hub.toolNet(t),
         onKey: fn => {
           splitKeyHandler = typeof fn === 'function' ? fn : null;
         },
