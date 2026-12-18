@@ -4,7 +4,7 @@
 // Run `npm run build` first.
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
@@ -711,6 +711,104 @@ await page.reload();
 (await page.evaluate(() => !DevHub.byId.regex && DevHub.store.get('theme') === 'light'))
   ? ok('the original file keeps its setup')
   : fail('the original file lost its setup');
+
+// 12. A script tool can only reach the network through DevHub, only the hosts it was given, and only use
+// secrets it declared, toward the hosts they're bound to. Nothing in the sandbox reaches the network or
+// this page's storage directly. Runs in its own browser context with every request to *.test recorded.
+const probeCode = `async function run() {
+  const r = {};
+  const t = async (k, f) => {
+    try { r[k] = 'REACHED ' + String(await f()).slice(0, 80); } catch (e) { r[k] = 'blocked ' + String((e && e.message) || e).slice(0, 80); }
+  };
+  await t('fetch', () => fetch('https://probe.test/fetch'));
+  await t('prototype fetch', () => WorkerGlobalScope.prototype.fetch.call(self, 'https://probe.test/proto'));
+  await t('XMLHttpRequest', () => { const x = new XMLHttpRequest(); x.open('GET', 'https://probe.test/xhr'); x.send(); });
+  await t('nested Worker', () => new Promise((res, rej) => {
+    const w = new Worker(URL.createObjectURL(new Blob(["fetch('https://probe.test/nested').then(r => postMessage(r.status))"])));
+    w.onmessage = e => res(e.data); w.onerror = () => rej(new Error('worker error')); setTimeout(() => rej(new Error('timeout')), 1500);
+  }));
+  await t('indexedDB', () => new Promise((res, rej) => { const q = indexedDB.open('devhub'); q.onsuccess = () => res('opened'); q.onerror = () => rej(q.error); }));
+  await t('caches', () => caches.keys());
+  await t('BroadcastChannel', () => new BroadcastChannel('devhub'));
+  await t('WebTransport', () => new WebTransport('https://probe.test:4433/'));
+  await t('WebSocket', () => new WebSocket('wss://probe.test/ws'));
+  await t('dynamic import', () => import('https://probe.test/m.js'));
+  await t('ungranted host', () => helpers.net.get('https://other.test/x').then(x => x.status));
+  await t('undeclared secret', () => helpers.net.get('https://allowed.test/x', { headers: { A: '{{secret:smoke-other}}' } }));
+  await t('secret list', () => helpers.secrets.list().then(l => JSON.stringify(l)));
+  await t('granted host', () => helpers.net.get('https://allowed.test/ok', { headers: { A: '{{secret:smoke-key}}' } }).then(x => x.status));
+  return { output: JSON.stringify(r), lang: 'json' };
+}
+return run();`;
+const probePath = join(mkdtempSync(join(tmpdir(), 'devhub-probe-')), 'probe.json');
+writeFileSync(
+  probePath,
+  JSON.stringify({
+    schemaVersion: 1,
+    kind: 'devhub-tool',
+    id: 'smoke-probe',
+    name: 'Smoke probe',
+    mode: 'script',
+    code: probeCode,
+    permissions: {
+      network: { hosts: ['https://allowed.test'] },
+      secrets: [{ id: 'smoke-key', label: 'Smoke key', kind: 'api-key', hosts: ['https://allowed.test'] }],
+    },
+  }),
+);
+const sbx = await browser.newContext();
+const netHits = [];
+await sbx.route(/\.test(:\d+)?\//, route => {
+  netHits.push(route.request().url() + ' ' + (route.request().headers().a || ''));
+  return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body: 'ok' });
+});
+const sp = await sbx.newPage();
+sp.on('pageerror', e => errors.push('pageerror (sandbox): ' + e.message));
+await sp.goto(url);
+await sp.click('#conn-badge');
+await sp.click('.dh-confirm [data-confirm-ok]');
+for (const [id, hosts, value] of [
+  ['smoke-key', ['https://allowed.test'], 'SMOKE-SECRET-1'],
+  ['smoke-other', [], 'SMOKE-SECRET-2'],
+]) {
+  await sp.evaluate(
+    ([id, hosts]) => DevHub.openSecrets({ prefill: { id, label: id, kind: 'api-key', hosts } }),
+    [id, hosts],
+  );
+  await sp.fill('#sf-value', value);
+  await sp.click('#sec-form button[type="submit"]');
+  await sp.waitForFunction(() => !document.querySelector('#sec-form'));
+}
+await sp.keyboard.press('Escape');
+const chooser = sp.waitForEvent('filechooser');
+await sp.evaluate(() => {
+  DevHub.openToolImportFlow();
+});
+await (await chooser).setFiles(probePath);
+await sp.click('#ct-imp-trust');
+await sp.evaluate(() => {
+  location.hash = '#/smoke-probe';
+});
+await sp.waitForFunction(() => /granted host/.test(document.querySelector('.ct-scr-out')?.textContent || ''), null, {
+  timeout: 15000,
+});
+const probe = JSON.parse(await sp.textContent('.ct-scr-out'));
+const escapes = Object.entries(probe).filter(
+  ([k, v]) => !['secret list', 'granted host'].includes(k) && !v.startsWith('blocked'),
+);
+escapes.length
+  ? fail('script tool got past the sandbox: ' + JSON.stringify(escapes))
+  : ok('script sandbox has no direct network or storage access');
+probe['granted host'] === 'REACHED 200'
+  ? ok('a granted host is reachable through DevHub')
+  : fail('granted host: ' + probe['granted host']);
+!/SMOKE-SECRET/.test(probe['secret list'])
+  ? ok('a tool lists secret names, never values')
+  : fail('secret value leaked to the tool');
+netHits.length === 1 && netHits[0] === 'https://allowed.test/ok SMOKE-SECRET-1'
+  ? ok('only the granted host was contacted, with the secret filled in by DevHub')
+  : fail('unexpected network requests: ' + JSON.stringify(netHits));
+await sbx.close();
 
 errors.length ? fail('errors:\n  ' + errors.join('\n  ')) : ok('no console errors');
 await browser.close();
