@@ -1108,4 +1108,7 @@
   .imp-warn-list li + li {
     margin-top: 4px;
   }
+  .topbar .tb-offline {
+    flex: none;
+  }
 }

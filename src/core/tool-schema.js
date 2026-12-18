@@ -4,6 +4,7 @@
    ============================================================================= */
 
 import { HEX6_RE as HEX_COLOR_RE, isObj, isSafeSvgFragment } from './lib/guards.js';
+import { normalizePermissions } from './permissions.js';
 
 // Live script tools are whole little apps (Paint, Neon Lab), so their source gets real room.
 export const MAX_SCRIPT_CODE_CHARS = 262144;
@@ -305,6 +306,10 @@ export function validateCustomTool(raw, opts = {}) {
   const detectRes = normalizeDetect(obj.detect);
   if (!detectRes.ok) return detectRes;
 
+  // Only script tools run code, so only they may ask for hosts or secrets. Any mode may declare network: 'never'.
+  const permRes = normalizePermissions(obj.permissions, { allowNetwork: mode === 'script' });
+  if (!permRes.ok) return permRes;
+
   const base = {
     schemaVersion: TOOL_SCHEMA_VERSION,
     id,
@@ -323,6 +328,7 @@ export function validateCustomTool(raw, opts = {}) {
     mode,
     updated: Number.isFinite(+obj.updated) ? +obj.updated : Date.now(),
     ...(detectRes.detect ? { detect: detectRes.detect } : {}),
+    ...(permRes.permissions ? { permissions: permRes.permissions } : {}),
   };
 
   if (mode === 'template') {

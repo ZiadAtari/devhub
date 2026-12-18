@@ -31,6 +31,7 @@ function gen(o) {
 
 DevHub.register({
   id: 'password',
+  permissions: { network: 'never' },
   order: 60,
   name: 'Password generator',
   group: 'Generate',

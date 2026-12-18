@@ -7,6 +7,14 @@ import { icon } from './icons.js';
 import { modal } from './ui.js';
 import { store } from './storage.js';
 import { sha256Hex } from './tool-schema.js';
+import {
+  canonicalPermissions,
+  isOfflineOnly,
+  matchesAnyHost,
+  networkRequest,
+  originOf,
+  parseHostPattern,
+} from './permissions.js';
 
 export const CAPABILITY_TRUST_KEY = 'capability-trust';
 
@@ -67,6 +75,14 @@ export function inspectPackCapabilities(pack) {
   };
 }
 
+// Script code plus, when the tool asks for hosts or secrets, its permissions: changing either asks again.
+export function toolTrustDigest(tool) {
+  if (!tool || tool.mode !== 'script') return '';
+  const code = String(tool.code || '');
+  const perms = canonicalPermissions(tool.permissions);
+  return sha256Hex(perms ? `${code}\n/* devhub-permissions */\n${perms}` : code);
+}
+
 export function inspectToolCapabilities(tool) {
   if (!tool || typeof tool === 'string') {
     const id = typeof tool === 'string' ? tool : '';
@@ -74,15 +90,26 @@ export function inspectToolCapabilities(tool) {
   }
   const caps = [];
   let digest = '';
+  const perms = tool.permissions || null;
+  if (isOfflineOnly(perms)) {
+    caps.push(
+      capEntry(
+        'offline-only',
+        'Offline only',
+        'standard',
+        'Declares it never uses the network; DevHub blocks any request',
+      ),
+    );
+  }
   if (tool.mode === 'script') {
     const code = String(tool.code || '');
-    digest = sha256Hex(code);
+    digest = toolTrustDigest(tool);
     caps.push(
       capEntry(
         'script',
         'Sandboxed Script Worker',
         'elevated',
-        'Executes inside an isolated blob: Worker with no DOM, storage, or network access',
+        'Executes inside an isolated blob: Worker with no direct DOM, storage, or network access',
         code,
       ),
     );
@@ -90,6 +117,36 @@ export function inspectToolCapabilities(tool) {
     if (/\bkeep\b/.test(code)) {
       caps.push(
         capEntry('kept-storage', 'Kept Output Storage', 'standard', 'Persists canvas output in scoped IndexedDB'),
+      );
+    }
+    const net = networkRequest(perms);
+    if (net) {
+      const lines = [...net.hosts];
+      if (net.userHosts) lines.push('(plus addresses you type in the tool, each approved on first use)');
+      caps.push(
+        capEntry(
+          'network',
+          'Network Access',
+          'elevated',
+          `Can send requests${net.stream ? ' and stream responses' : ''} to these hosts while DevHub is Online`,
+          lines.join('\n'),
+        ),
+      );
+    }
+    if (perms?.secrets?.length) {
+      caps.push(
+        capEntry(
+          'secrets',
+          'Saved Secrets',
+          'elevated',
+          'Can use these saved secrets without seeing their values',
+          perms.secrets
+            .map(
+              s =>
+                `${s.label} (${s.kind})${s.hosts.length ? ', sent to ' + s.hosts.join(', ') : ', used offline only'}`,
+            )
+            .join('\n'),
+        ),
       );
     }
   }
@@ -100,6 +157,8 @@ export function inspectToolCapabilities(tool) {
     capabilities: caps,
     elevated: caps.filter(c => c.level === 'elevated'),
     digest,
+    ...(networkRequest(perms) ? { hosts: [...networkRequest(perms).hosts] } : {}),
+    ...(perms?.secrets?.length ? { secrets: perms.secrets.map(s => s.id) } : {}),
   };
 }
 
@@ -134,7 +193,8 @@ export const trustStore = {
     return rec.digest === '*' || rec.digest === manifest.digest;
   },
 
-  grant(kind, item) {
+  // opts.hosts / opts.secrets: the subset the user approved (default: everything the item asks for).
+  grant(kind, item, opts = {}) {
     if (!item) return null;
     const map = readTrustMap();
     if (typeof item === 'string') {
@@ -145,12 +205,15 @@ export const trustStore = {
     }
     const manifest = inspectCapabilities(kind, item);
     if (!manifest.id) return null;
+    const pick = (asked, chosen) => (Array.isArray(chosen) ? asked.filter(x => chosen.includes(x)) : [...asked]);
     const rec = {
       kind,
       id: manifest.id,
       digest: manifest.digest || '*',
       capabilities: manifest.elevated.map(c => c.id),
       grantedAt: Date.now(),
+      ...(manifest.hosts ? { hosts: pick(manifest.hosts, opts.hosts) } : {}),
+      ...(manifest.secrets ? { secrets: pick(manifest.secrets, opts.secrets) } : {}),
     };
     map[trustKey(kind, manifest.id)] = rec;
     writeTrustMap(map);
@@ -169,6 +232,57 @@ export const trustStore = {
 
   list() {
     return Object.values(readTrustMap());
+  },
+
+  get(kind, id) {
+    return readTrustMap()[trustKey(kind, id)] || null;
+  },
+
+  /** True when a trusted tool was granted the host this URL points at (declared or added by the user). */
+  isHostGranted(toolId, url) {
+    const rec = this.get('tool', toolId);
+    if (!rec) return false;
+    return matchesAnyHost([...(rec.hosts || []), ...(rec.userHosts || [])], url);
+  },
+
+  isSecretGranted(toolId, secretId) {
+    const rec = this.get('tool', toolId);
+    return Boolean(rec && (rec.secrets || []).includes(secretId));
+  },
+
+  /** Records an address the user approved for a tool that declares userHosts. */
+  addUserHost(toolId, url) {
+    const origin = originOf(url);
+    const p = origin && parseHostPattern(origin);
+    const map = readTrustMap();
+    const rec = map[trustKey('tool', toolId)];
+    if (!p || !rec) return false;
+    const list = rec.userHosts || [];
+    if (!list.includes(p.pattern)) rec.userHosts = [...list, p.pattern];
+    writeTrustMap(map);
+    return true;
+  },
+
+  /** Removes one host (declared or user-added) from a tool's grant, keeping the rest. */
+  removeHost(toolId, pattern) {
+    const map = readTrustMap();
+    const rec = map[trustKey('tool', toolId)];
+    if (!rec) return false;
+    const before = (rec.hosts || []).length + (rec.userHosts || []).length;
+    if (rec.hosts) rec.hosts = rec.hosts.filter(h => h !== pattern);
+    if (rec.userHosts) rec.userHosts = rec.userHosts.filter(h => h !== pattern);
+    if ((rec.hosts || []).length + (rec.userHosts || []).length === before) return false;
+    writeTrustMap(map);
+    return true;
+  },
+
+  removeSecret(toolId, secretId) {
+    const map = readTrustMap();
+    const rec = map[trustKey('tool', toolId)];
+    if (!rec || !(rec.secrets || []).includes(secretId)) return false;
+    rec.secrets = rec.secrets.filter(x => x !== secretId);
+    writeTrustMap(map);
+    return true;
   },
 
   clear() {

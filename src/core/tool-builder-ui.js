@@ -7,6 +7,7 @@ import { $, $$, esc, debounce } from './util.js';
 import { icon, ICONS } from './icons.js';
 import { toast, modal, pickFile } from './ui.js';
 import { customTools, confirmDeleteCustomTool, parseBuiltinToolRef, renderCustomToolView } from './custom-tools.js';
+import { initPermissionsSection, permissionSummaryHtml } from './permissions-ui.js';
 import {
   PIPELINE_OPS,
   TOOL_SCHEMA_VERSION,
@@ -781,8 +782,8 @@ export async function openToolImportFlow({ onImported } = {}) {
   const confirmDlg = modal({ cls: 'data-dlg dh-safe-overlay', label: 'Review sandboxed script tools' });
   confirmDlg.box.innerHTML = `<div class="dlg">
     <div class="dlg-head"><b>Review Sandboxed Scripts (${scriptTools.length})</b><div class="spacer"></div><button type="button" class="btn ghost sm icon" data-close>${icon('x')}</button></div>
-    <p class="muted" style="margin:0 0 10px">These imported tools include JavaScript that runs inside an isolated Web Worker (no DOM, storage, or network). Review the code before trusting it.</p>
-    ${scriptTools.map(t => `<div style="margin-bottom:10px"><div style="font-size:12.5px;font-weight:600;margin-bottom:4px">${esc(t.name)} <span class="faint">(${esc(t.id)})</span></div><pre class="code" style="max-height:140px">${esc(t.code)}</pre></div>`).join('')}
+    <p class="muted" style="margin:0 0 10px">These imported tools include JavaScript that runs inside an isolated Web Worker (no direct DOM, storage, or network). Review the code, and any hosts or secrets a tool asks for, before trusting it.</p>
+    ${scriptTools.map(t => `<div style="margin-bottom:10px"><div style="font-size:12.5px;font-weight:600;margin-bottom:4px">${esc(t.name)} <span class="faint">(${esc(t.id)})</span></div>${permissionSummaryHtml(t)}<pre class="code" style="max-height:140px">${esc(t.code)}</pre></div>`).join('')}
     <div class="dlg-actions">
       <button type="button" class="btn sm primary" id="ct-imp-ask">Import (ask before running)</button>
       <button type="button" class="btn sm" id="ct-imp-trust">Trust &amp; enable scripts</button>
@@ -806,6 +807,7 @@ export function initCustomToolsFeature() {
   Hub.openToolImportFlow = openToolImportFlow;
   if (featureInitialized) return;
   featureInitialized = true;
+  initPermissionsSection();
   Hub.paletteSources.push(() => [
     {
       section: 'Actions',

@@ -319,10 +319,25 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   const trusted = preview || customTools.isTrusted(spec);
   if (!trusted) {
     const manifest = inspectToolCapabilities(spec);
+    const hostRows = (manifest.hosts || [])
+      .map(
+        h =>
+          `<label class="ct-perm-opt"><input type="checkbox" class="ct-grant-host" value="${esc(h)}" checked> <span class="mono">${esc(h)}</span></label>`,
+      )
+      .join('');
+    const secretRows = (spec.permissions?.secrets || [])
+      .map(
+        s =>
+          `<label class="ct-perm-opt"><input type="checkbox" class="ct-grant-secret" value="${esc(s.id)}" checked> ${esc(s.label)} <span class="faint">(${esc(s.kind)}${s.hosts.length ? ', sent to ' + esc(s.hosts.join(', ')) : ', offline only'})</span></label>`,
+      )
+      .join('');
+    const asksMore = Boolean(hostRows || secretRows);
     el.innerHTML = `<div class="narrow"><div class="panel">
       <div class="panel-head"><h3>Review Sandboxed Script Before Running</h3><span class="chip warn">Untrusted</span></div>
-      <p class="muted" style="margin:0 0 10px">This script tool arrived via import or sync. Scripts run inside an isolated Web Worker with no DOM, storage, or network access, but you should review the code before enabling it.</p>
+      <p class="muted" style="margin:0 0 10px">This script tool arrived via import or sync. Scripts run inside an isolated Web Worker with no direct DOM, storage, or network access${asksMore ? ". It also asks for the access below: untick anything you don't want to allow" : ''}. Review the code before enabling it.</p>
       ${renderCapabilityBadgesHtml(manifest)}
+      ${hostRows ? `<div class="ct-perm-group"><div class="ct-perm-title">May send requests to (only while DevHub is Online)</div>${hostRows}${spec.permissions?.network?.userHosts ? '<div class="faint ct-perm-note">Addresses you type in the tool are approved one by one when first used.</div>' : ''}</div>` : ''}
+      ${secretRows ? `<div class="ct-perm-group"><div class="ct-perm-title">May use these saved secrets (never sees their values)</div>${secretRows}</div>` : ''}
       <pre class="code" style="max-height:240px;margin-bottom:12px">${esc(spec.code)}</pre>
       <div class="row" style="gap:8px">
         <button type="button" class="btn sm primary ct-trust-run">${icon('shield', 14)} Trust &amp; enable script</button>
@@ -330,7 +345,8 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
       </div>
     </div></div>`;
     $('.ct-trust-run', el).addEventListener('click', () => {
-      customTools.trustScript(spec);
+      const checked = cls => [...el.querySelectorAll(cls)].filter(x => x.checked).map(x => x.value);
+      customTools.trustScript(spec, { hosts: checked('.ct-grant-host'), secrets: checked('.ct-grant-secret') });
       toast(`Enabled script for ${spec.name}`);
       renderScriptMode(spec, el, ctx, { preview });
     });
@@ -868,6 +884,7 @@ function buildHubTool(spec, index) {
     icon: spec.icon || 'bolt',
     desc: spec.desc || '',
     keywords: [spec.keywords || '', spec.mode, 'custom'].filter(Boolean).join(' '),
+    ...(spec.permissions ? { permissions: spec.permissions } : {}),
     ...(detectCfg ? { detect: detectCfg } : {}),
     ...(sheets ? { palette: cheatPaletteSource(sheets, spec.icon || 'book') } : {}),
     render(el, ctx) {
@@ -943,9 +960,10 @@ export const customTools = {
     return trustStore.isTrusted('tool', spec);
   },
 
-  trustScript(spec) {
+  // opts.hosts / opts.secrets: the subset the user approved (default: all the tool asks for).
+  trustScript(spec, opts = {}) {
     if (!spec || spec.mode !== 'script') return;
-    trustStore.grant('tool', spec);
+    trustStore.grant('tool', spec, opts);
   },
 
   revokeTrust(id) {

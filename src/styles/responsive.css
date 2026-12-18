@@ -314,7 +314,8 @@
     .hm-launch-go {
       min-height: 44px;
     }
-    .btn.sm.icon {
+    .btn.sm.icon,
+    .perm-x {
       min-width: 44px;
       min-height: 44px;
     }
