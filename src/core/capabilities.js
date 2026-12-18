@@ -144,7 +144,7 @@ export function inspectToolCapabilities(tool) {
           perms.secrets
             .map(
               s =>
-                `${s.label} (${s.kind})${s.hosts.length ? ', sent to ' + s.hosts.join(', ') : ', used offline only'}`,
+                `${s.label} (${s.kind})${s.savedHosts ? ', sent only where each secret allows' : s.hosts.length ? ', sent to ' + s.hosts.join(', ') : ', used offline only'}`,
             )
             .join('\n'),
         ),
