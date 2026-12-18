@@ -1,31 +1,38 @@
 /* GitHub Gist sync adapter (requires allowlist https://api.github.com or online mode).
-   Credentials stay in browser localStorage only — never written to data backups. */
+   The token is kept encrypted in the secret vault (Customize > Secrets), bound to
+   api.github.com. It is never written to localStorage, data backups or sync. */
 import { $, esc } from '../core/util.js';
 import { store } from '../core/storage.js';
 import { toast } from '../core/ui.js';
 import { connection } from '../core/connection.js';
+import { credentialSlot } from './credential.js';
 
 const CFG_KEY = 'sync-gist-cfg';
 const API = 'https://api.github.com';
 
 const getCfg = () =>
-  Object.assign(
-    { token: '', gistId: '', filename: 'devhub-data.json', lastSync: 0, lastError: '' },
-    store.get(CFG_KEY, {}),
-  );
+  Object.assign({ gistId: '', filename: 'devhub-data.json', lastSync: 0, lastError: '' }, store.get(CFG_KEY, {}));
 const setCfg = c => store.set(CFG_KEY, c);
+const token = credentialSlot({
+  cfgKey: CFG_KEY,
+  legacyField: 'token',
+  secretId: 'devhub-gist-token',
+  label: 'GitHub Gist sync token',
+  kind: 'bearer',
+});
+token.migrate({ hostUrl: API });
 
-async function ghFetch(path, opts = {}) {
+async function ghFetch(path, opts = {}, { prompt = false } = {}) {
   const url = API + path;
   const check = connection.isHostAllowed(url);
   if (!check.ok) throw new Error(check.reason);
-  const cfg = getCfg();
-  if (!cfg.token) throw new Error('GitHub token is missing');
+  const tok = (await token.value({ prompt })).trim();
+  if (!tok) throw new Error('GitHub token is missing');
   const res = await fetch(url, {
     ...opts,
     headers: {
       Accept: 'application/vnd.github+json',
-      Authorization: 'Bearer ' + cfg.token.trim(),
+      Authorization: 'Bearer ' + tok,
       'Content-Type': 'application/json',
       ...(opts.headers || {}),
     },
@@ -52,14 +59,14 @@ export const githubGistAdapter = {
 
   status() {
     const c = getCfg();
-    if (!c.token) return 'unconfigured';
+    if (!token.has(c)) return 'unconfigured';
     if (c.lastError) return 'error';
     return 'connected';
   },
 
   statusLabel() {
     const c = getCfg();
-    if (!c.token) return 'Not configured';
+    if (!token.has(c)) return 'Not configured';
     if (c.lastError) return 'Error: ' + c.lastError;
     return c.gistId ? `Gist ${c.gistId.slice(0, 8)}…` : 'Token saved (creates gist on push)';
   },
@@ -98,11 +105,12 @@ export const githubGistAdapter = {
   },
 
   async testConnection() {
-    const u = await ghFetch('/user');
+    const u = await ghFetch('/user', {}, { prompt: true });
     return `Authenticated as ${u.login}`;
   },
 
   disconnect() {
+    token.clear();
     store.del(CFG_KEY);
     connection.notify();
   },
@@ -114,36 +122,48 @@ export const githubGistAdapter = {
       Needs a classic token with <b>gist</b> scope. Leave Gist ID blank to create one.${autoOnline ? ' Saving turns Online mode on.' : ''}
     </div>
     <div class="kv" style="grid-template-columns:130px 1fr;gap:8px 12px;margin-top:8px">
-      <div class="k">GitHub Token</div><input class="input sm mono" id="gs-tok" type="password" placeholder="ghp_… (needs gist scope)" value="${esc(c.token)}">
+      <div class="k">GitHub Token</div><input class="input sm mono" id="gs-tok" type="password" autocomplete="off" placeholder="${token.has(c) ? 'Saved in Secrets (leave empty to keep)' : 'ghp_… (needs gist scope)'}">
       <div class="k">Gist ID</div><input class="input sm mono" id="gs-id" placeholder="Leave blank to create a new secret gist" value="${esc(c.gistId)}">
       <div class="k">Filename</div><input class="input sm mono" id="gs-file" value="${esc(c.filename || 'devhub-data.json')}">
     </div>
     <div class="row" style="margin-top:10px">
       <button class="btn sm primary" id="gs-save">Save &amp; connect</button>
       <button class="btn sm" id="gs-test">Test token</button>
-      ${c.token ? '<button class="btn sm ghost" id="gs-clear">Clear credentials</button>' : ''}
+      ${token.has(c) ? '<button class="btn sm ghost" id="gs-clear">Clear credentials</button>' : ''}
     </div>`;
-    const read = () => ({
-      ...getCfg(),
-      token: $('#gs-tok', el).value.trim(),
-      gistId: $('#gs-id', el).value.trim(),
-      filename: $('#gs-file', el).value.trim() || 'devhub-data.json',
-      lastError: '',
-    });
-    $('#gs-save', el).onclick = async () => {
-      const next = read();
-      if (!next.token) return toast('Enter a GitHub personal access token (gist scope)', 'error');
-      if (connection.isOffline() && connection.canToggleOnline()) connection.setOffline(false, false);
+    // Saves the typed token into the vault (if any) and the rest of the config. False when no token is known.
+    const apply = async () => {
+      const typed = $('#gs-tok', el).value.trim();
+      try {
+        if (typed) await token.save(typed, { hostUrl: API });
+      } catch (e) {
+        toast(e.message, 'error');
+        return false;
+      }
+      const next = {
+        ...getCfg(),
+        gistId: $('#gs-id', el).value.trim(),
+        filename: $('#gs-file', el).value.trim() || 'devhub-data.json',
+        lastError: '',
+      };
+      if (!token.has(next)) {
+        toast('Enter a GitHub personal access token (gist scope)', 'error');
+        return false;
+      }
       setCfg(next);
+      $('#gs-tok', el).value = '';
+      return true;
+    };
+    $('#gs-save', el).onclick = async () => {
+      if (!(await apply())) return;
+      if (connection.isOffline() && connection.canToggleOnline()) connection.setOffline(false, false);
       connection.setActiveAdapter('gist');
       await connection.syncNow(true);
       if (onDone) onDone();
     };
     $('#gs-test', el).onclick = async () => {
-      const next = read();
-      if (!next.token) return toast('Enter a GitHub personal access token (gist scope)', 'error');
+      if (!(await apply())) return;
       if (connection.isOffline() && connection.canToggleOnline()) connection.setOffline(false, false);
-      setCfg(next);
       try {
         toast(await this.testConnection());
       } catch (e) {

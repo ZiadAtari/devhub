@@ -80,6 +80,36 @@ describe('createSandbox shared worker runner', () => {
     expect(onMessage).not.toHaveBeenCalled();
   });
 
+  it('answers host calls and pauses the time budget while DevHub works', async () => {
+    vi.useFakeTimers();
+    const w = makeFakeWorker();
+    const sb = createSandbox({ source: 'x', timeoutMs: 250, workerFactory: () => w });
+    const onMessage = vi.fn();
+    const onTimeout = vi.fn();
+    let finish;
+    const onHostCall = vi.fn(() => new Promise(r => (finish = r)));
+    sb.run({ go: 1 }, { onMessage, onTimeout, onHostCall });
+    w.reply({ type: 'host-call', id: 7, method: 'secrets.totp', args: ['totp-a'] });
+    await vi.advanceTimersByTimeAsync(1000); // a slow call (say, a passphrase prompt) is not script time
+    expect(onTimeout).not.toHaveBeenCalled();
+    expect(onHostCall).toHaveBeenCalledWith('secrets.totp', ['totp-a']);
+    finish({ code: '123456' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.posted.at(-1)).toEqual({ type: 'host-result', id: 7, ok: true, value: { code: '123456' } });
+    expect(onMessage).not.toHaveBeenCalled(); // host calls are not the script's result
+    await vi.advanceTimersByTimeAsync(300);
+    expect(onTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a refused host call back to the script', async () => {
+    const w = makeFakeWorker();
+    const sb = createSandbox({ source: 'x', workerFactory: () => w });
+    sb.run({}, { onMessage: vi.fn(), onHostCall: async () => Promise.reject(new Error('not allowed')) });
+    w.reply({ type: 'host-call', id: 1, method: 'secrets.sign', args: [] });
+    await new Promise(r => setTimeout(r, 0));
+    expect(w.posted.at(-1)).toEqual({ type: 'host-result', id: 1, ok: false, error: 'not allowed' });
+  });
+
   it('supports keep-alive worker handoff and explicit cancel/dispose', () => {
     vi.useFakeTimers();
     const w = makeFakeWorker();

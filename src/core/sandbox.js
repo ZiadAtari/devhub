@@ -1,7 +1,43 @@
 /* =============================================================================
    SANDBOX: shared Web Worker runner with blob URLs, generation guard, timeout,
    keep-alive handoff (for live canvas tools), and unavailable/error callbacks.
+   Workers may ask DevHub for things through 'host-call' messages (secrets,
+   later the network); the time budget pauses while such a call is pending.
    ============================================================================= */
+
+/**
+ * Answers one 'host-call' message from a worker. hostCall(method, args) returns a promise;
+ * onStart/onEnd let the caller pause and resume its time budget.
+ */
+export function answerHostCall(w, data, hostCall, { onStart, onEnd, isCurrent = () => true } = {}) {
+  onStart?.();
+  Promise.resolve()
+    .then(() => {
+      if (typeof hostCall !== 'function') throw new Error('This tool cannot call DevHub here');
+      return hostCall(String(data.method || ''), Array.isArray(data.args) ? data.args : []);
+    })
+    .then(
+      value => ({ type: 'host-result', id: data.id, ok: true, value }),
+      err => ({ type: 'host-result', id: data.id, ok: false, error: (err && err.message) || String(err) }),
+    )
+    .then(msg => {
+      onEnd?.();
+      if (!isCurrent()) return;
+      try {
+        w.postMessage(msg);
+      } catch (e) {
+        // The answer could not be cloned (a value a worker can't receive): report it instead.
+        try {
+          w.postMessage({
+            type: 'host-result',
+            id: data.id,
+            ok: false,
+            error: 'DevHub returned a value the script cannot receive',
+          });
+        } catch (_) {}
+      }
+    });
+}
 
 export function createSandbox({ source = '', timeoutMs = 1500, reuseUrl = false, workerFactory } = {}) {
   let activeWorker = null;
@@ -57,9 +93,34 @@ export function createSandbox({ source = '', timeoutMs = 1500, reuseUrl = false,
         onTimeout,
         onUnavailable,
         keepAlive,
+        onHostCall,
       } = opts;
       const my = ++gen;
       cleanup();
+      let budget = runTimeoutMs;
+      let startedAt = 0;
+      let pendingCalls = 0;
+      const startTimer = () => {
+        stopTimer();
+        startedAt = Date.now();
+        timer = setTimeout(
+          () => {
+            if (my !== gen) return;
+            cleanup();
+            onTimeout?.();
+          },
+          Math.max(0, budget),
+        );
+      };
+      const pause = () => {
+        if (pendingCalls++ === 0 && timer) {
+          budget -= Date.now() - startedAt;
+          stopTimer();
+        }
+      };
+      const resume = () => {
+        if (--pendingCalls === 0 && my === gen && activeWorker) startTimer();
+      };
 
       if (!workerFactory && (typeof Worker === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL)) {
         onUnavailable?.();
@@ -95,6 +156,10 @@ export function createSandbox({ source = '', timeoutMs = 1500, reuseUrl = false,
       w.onmessage = ev => {
         if (my !== gen) return;
         const data = ev && ev.data !== undefined ? ev.data : {};
+        if (data && data.type === 'host-call') {
+          answerHostCall(w, data, onHostCall, { onStart: pause, onEnd: resume, isCurrent: () => my === gen });
+          return;
+        }
         if (keepAlive && keepAlive(data, { worker: w, isCurrent: () => my === gen, stop: cleanup })) {
           stopTimer();
           return;
@@ -108,11 +173,7 @@ export function createSandbox({ source = '', timeoutMs = 1500, reuseUrl = false,
         cleanup();
         onError?.(ev);
       };
-      timer = setTimeout(() => {
-        if (my !== gen) return;
-        cleanup();
-        onTimeout?.();
-      }, runTimeoutMs);
+      startTimer();
 
       try {
         w.postMessage(payload);
