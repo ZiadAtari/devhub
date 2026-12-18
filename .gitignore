@@ -16,7 +16,7 @@ perf-results/
 samples/packs/.cache/
 
 # Local AI agent tooling: skills, rules and caches stay on your machine.
-# Shared agent context lives in AGENTS.md and docs/ (product.md, design.md).
+# Shared agent context (AGENTS.md, PRODUCT.md, DESIGN.md) stays at the root, where skills look for it.
 .agents/
 .antigravity/
 .claude/
@@ -24,7 +24,6 @@ samples/packs/.cache/
 .cursor/
 .gemini/
 .github/skills/
-.impeccable/
 CLAUDE.local.md
 
 # Old single-file prototype, kept locally for reference

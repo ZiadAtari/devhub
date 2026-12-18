@@ -19,7 +19,6 @@ export default [
       '.cursor/',
       '.gemini/',
       '.github/skills/',
-      '.impeccable/',
     ],
   },
   js.configs.recommended,

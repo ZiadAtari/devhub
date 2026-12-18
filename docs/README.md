@@ -11,8 +11,8 @@ Welcome to the DevHub documentation. DevHub is a modular engineering workbench t
 | [**Building Tools**](building-tools.md) | Tool & plugin authors | Zero-CLI Tool Pack v1 (`template`, `reference`, `pipeline`, `script` + Live `2d`/`webgl`/`webgl2` Canvas API, theme/font snapshots, image paste/drop, SHA-256 trust) **and** Platform API v1 (`DevHub.register`, `new-tool`, `customTools`, `homeWidgets`, `detect`, `palette`, shared `src/lib/` primitives). |
 | [**Building Themes & Style Packs**](building-themes.md) | Theme & Style Pack authors | CSS 9-layer cascade, Design lowering & incremental CSSOM painter, Schema v1/v2/v3 reference (`palette` OKLab math, OKLCH `seed`, all 90 tokens, materials, textures, 32+ component parts, 10 background zones, WOFF2 fonts & assets, Liquid Glass & effects, motion), Style Studio guide, and Theme Engine Plugin APIs. |
 | [**Development, Testing & Release**](development-and-testing.md) | Open-source maintainers & contributors | CLI (`npm run devhub`), Vitest (`happy-dom`) conventions, single-file `verify.mjs`, Playwright `smoke` / `perf` / `visual` harnesses, Windows CRLF/Prettier guardrails, and GitHub Actions release workflow. |
-| [**Product Context**](product.md) | Contributors & coding agents | Who DevHub is for, what it promises (offline, private, one file), and the product principles every change must keep. |
-| [**Design System**](design.md) | Contributors & coding agents | The "Modular Track" visual language: colour tokens, typography, layout grid, elevation, components, and do's and don'ts. |
+| [**Product Context**](../PRODUCT.md) | Contributors & coding agents | Who DevHub is for, what it promises (offline, private, one file), and the product principles every change must keep. |
+| [**Design System**](../DESIGN.md) | Contributors & coding agents | The "Modular Track" visual language: colour tokens, typography, layout grid, elevation, components, and do's and don'ts. |
 | [**Versioning & Releases**](versioning.md) | Maintainers & contributors | What counts as a breaking change in DevHub, the patch/minor/major checklist with examples, `## Unreleased` changelog notes, and `npm run release:prepare`. |
 
 ---

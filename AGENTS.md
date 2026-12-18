@@ -6,7 +6,7 @@ description: DevHub architecture, security, UX, Windows formatting, and verifica
 
 ## Project Context & Layout
 
-- Read [`docs/product.md`](docs/product.md) (who DevHub is for and what it promises) and [`docs/design.md`](docs/design.md) (the design system) before UI or product work. The `impeccable` design skill picks both up from `docs/`.
+- Read [`PRODUCT.md`](PRODUCT.md) (who DevHub is for and what it promises) and [`DESIGN.md`](DESIGN.md) (the design system) before UI or product work. They stay at the repository root because the `impeccable` design skill reads and writes them there; don't move or rename them.
 - Contributor guides live in [`docs/`](docs/README.md); `CONTRIBUTING.md` has the repository layout.
 - Tests are grouped under `test/` by area: `core/`, `tools/`, `lib/`, `appearance/` (themes, Style Packs, effects) and `samples/`. Put a new suite in the folder of the code it covers.
 - Build and CLI scripts sit in `scripts/`; CI check harnesses (`verify`, `smoke-test`, `perf`, `perf-slow`, `visual-*`) sit in `scripts/checks/`; the `npm run new-tool` template is `scripts/templates/tool.js`.
@@ -15,7 +15,7 @@ description: DevHub architecture, security, UX, Windows formatting, and verifica
 
 - Before starting any multi-file feature or revamp, run `git fetch origin --tags` and compare local `HEAD` against `origin/dev` so work never starts from a stale local checkout.
 - Branch from `dev` and open PRs into `dev`; `main` only takes release PRs from `dev`. Don't change the version in feature or fix PRs. Add a user-facing line under `## Unreleased` in `CHANGELOG.md` instead. Only the maintainer releases, through a release PR made with `npm run release:prepare -- <patch|minor|major>`, using the checklist in `docs/versioning.md`. Merging a release PR makes `.github/workflows/ci.yml` tag and publish the GitHub Release.
-- Keep personal agent tooling (skills, rules, caches) in the gitignored folders listed in `.gitignore` (`.agents/`, `.claude/`, `.codex/`, `.cursor/`, `.gemini/`, `.github/skills/`, ...), never in the repo. Still check `git diff --cached --name-only` before committing.
+- Keep personal agent tooling (skills, rules, caches) in the gitignored folders listed in `.gitignore` (`.agents/`, `.claude/`, `.codex/`, `.cursor/`, `.gemini/`, `.github/skills/`, ...). Skill-owned project files that must sit at fixed paths (`AGENTS.md`, `PRODUCT.md`, `DESIGN.md`) stay at the root, never in the repo. Still check `git diff --cached --name-only` before committing.
 
 ## Security, Privacy & CSP Invariants
 
