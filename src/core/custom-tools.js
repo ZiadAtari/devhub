@@ -22,6 +22,8 @@ import {
 import { createScriptRunner } from './tool-worker.js';
 import { setupPrefill, toolSecretHost } from './secret-ops.js';
 import { networkRequest } from './permissions.js';
+import { render as renderMarkup } from '../lib/markup.js';
+import '../lib/editor.css';
 
 export const CUSTOM_TOOLS_DATA_KEY = 'custom-tools';
 export const BUILTIN_TOOL_KIND = 'devhub-builtin-tool';
@@ -309,6 +311,11 @@ function renderScriptResult(outBox, res) {
     } catch (e) {}
     return res.caption || '';
   }
+  if (res.kind === 'markdown') {
+    // The safe Markup renderer escapes everything first; links stay http(s) and mailto only.
+    outBox.innerHTML = `<div class="md ct-md">${renderMarkup(res.output)}</div>`;
+    return res.output;
+  }
   if (res.kind === 'json') {
     outBox.innerHTML = `<pre class="code">${hlJSON(res.output)}</pre>`;
     return res.output;
@@ -372,7 +379,7 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   };
   const showCancel = () => {
     const b = $('.ct-cancel', el);
-    if (b) b.hidden = netPending === 0;
+    if (b) b.hidden = netPending === 0 && !netHost?.openStreams();
   };
   const runner = createScriptRunner({
     hostCall: (method, args) => {
@@ -380,8 +387,8 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
       if (!netHost) return Promise.reject(new Error("This DevHub build doesn't let tools use the network"));
       netPending++;
       showCancel();
-      return netHost
-        .call(method, args)
+      return Promise.resolve()
+        .then(() => netHost.call(method, args))
         .catch(offerSetup)
         .finally(() => {
           netPending = Math.max(0, netPending - 1);
@@ -427,29 +434,56 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
     live = null;
   };
 
+  // helpers.show() results, painted at most once per frame.
+  let partial = null;
+  let partialFrame = 0;
   const exec = () => {
     stopLive();
     abortRequests();
-    runner.run({ code: spec.code, input: inp.value, params }, res => {
-      if (!el.isConnected) {
-        res.session?.stop();
-        return;
-      }
-      msChip.hidden = typeof res.ms !== 'number';
-      if (!msChip.hidden) msChip.textContent = `${res.ms} ms`;
-      $('.split', el)?.classList.toggle('ct-stack', res.kind === 'live' && res.live.wide);
-      // A live canvas has nothing to copy or send to another tool.
-      $('.ct-scr-actions', el).hidden = res.kind === 'live';
-      if (res.kind === 'live') {
-        lastCopyText = res.live.caption || '';
-        live = startLiveView(outBox, res, () => ({ params: { ...params }, input: inp.value }), {
-          keepKey: preview ? '' : spec.id,
-          name: spec.name,
-        });
-        return;
-      }
-      lastCopyText = renderScriptResult(outBox, res);
-    });
+    partial = null;
+    cancelAnimationFrame(partialFrame);
+    partialFrame = 0;
+    const showPartial = res => {
+      partial = res;
+      if (partialFrame) return;
+      partialFrame = requestAnimationFrame(() => {
+        partialFrame = 0;
+        if (!partial || !el.isConnected) return;
+        msChip.hidden = false;
+        msChip.textContent = 'Running…';
+        lastCopyText = renderScriptResult(outBox, partial);
+      });
+    };
+    runner.run(
+      { code: spec.code, input: inp.value, params },
+      res => {
+        partial = null;
+        cancelAnimationFrame(partialFrame);
+        partialFrame = 0;
+        if (!el.isConnected) {
+          res.session?.stop();
+          return;
+        }
+        msChip.hidden = typeof res.ms !== 'number';
+        if (!msChip.hidden) msChip.textContent = `${res.ms} ms`;
+        $('.split', el)?.classList.toggle('ct-stack', res.kind === 'live' && res.live.wide);
+        // A live canvas has nothing to copy or send to another tool.
+        $('.ct-scr-actions', el).hidden = res.kind === 'live';
+        if (res.kind === 'live') {
+          lastCopyText = res.live.caption || '';
+          live = startLiveView(outBox, res, () => ({ params: { ...params }, input: inp.value }), {
+            keepKey: preview ? '' : spec.id,
+            name: spec.name,
+          });
+          return;
+        }
+        lastCopyText = renderScriptResult(outBox, res);
+        // The worker is gone, so close any stream it left open.
+        abortRequests();
+        showCancel();
+      },
+      showPartial,
+    );
   };
 
   // A running live tool reads the latest fields and input on every frame, so edits don't restart it.
