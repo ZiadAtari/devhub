@@ -126,9 +126,11 @@ DevHub.register({
         .filter(([id]) => visIds.has(id))
         .slice(0, 4)
         .map(([, lbl]) => lbl);
+      const hasTasks = Boolean(DevHub.byId.tasks && !DevHub.isHidden('tasks'));
+      const findWhat = hasTasks ? 'Search tools, tickets and actions' : 'Search tools and actions';
       const smartPlaceholder = pasteExamples.length
-        ? `Paste ${pasteExamples.join(', ')}, or type a tool name…`
-        : 'Paste anything or type a tool name…';
+        ? `${findWhat}, or paste ${pasteExamples.slice(0, 3).join(', ')}…`
+        : `${findWhat}, or paste data…`;
 
       box.innerHTML = `<div class="hm-stage">
         <div class="hm-stage-top">
@@ -145,10 +147,10 @@ DevHub.register({
         <div class="hsmart">
           <div class="hsmart-in">
             ${icon('wand', 16)}
-            <textarea id="hm-smart" rows="1" spellcheck="false" placeholder="${esc(smartPlaceholder)}" aria-label="Paste data or type a tool name"></textarea>
+            <textarea id="hm-smart" rows="1" spellcheck="false" placeholder="${esc(smartPlaceholder)}" aria-label="${esc(findWhat)}, or paste data" role="combobox" aria-expanded="false" aria-controls="hm-smart-out" aria-autocomplete="list"></textarea>
             <button type="button" class="kbd hsmart-kbd" id="hm-pal-btn" title="Command Palette">${kbd}</button>
           </div>
-          <div class="hsmart-out" id="hm-smart-out"></div>
+          <div class="hsmart-out" id="hm-smart-out" role="listbox" aria-label="Results"></div>
         </div>
         ${
           launchTools.length
@@ -182,64 +184,136 @@ DevHub.register({
         });
       });
 
+      // The Home box runs the same search as the Command Palette (DevHub.search): tools, tickets, actions
+      // and, for pasted data, "Looks like ..." suggestions. Enter opens the highlighted result,
+      // Shift+Enter adds a line (for typing or fixing multi-line data), Esc clears.
       const sm = $('#hm-smart', box),
         so = $('#hm-smart-out', box);
-      const smart = () => {
-        const raw = sm.value;
-        const v = raw.trim();
+      const MAX_ROWS = 6;
+      let results = [],
+        sel = 0;
+      const resize = () => {
         sm.style.height = 'auto';
         sm.style.height = Math.min(180, sm.scrollHeight) + 'px';
-        const hits = v ? DevHub.detect(v).filter(h => DevHub.byId[h.tool] && !DevHub.isHidden(h.tool)) : [];
-        if (hits.length) {
-          const lines = raw.split(/\r?\n/).length;
-          const meta = lines > 1 ? `${lines}L · ${formatBytes(raw)}` : formatBytes(raw);
-          so.innerHTML =
-            `<span class="hm-detect-tag"><span class="hm-detect-what">${esc(hits[0].what)}</span><span class="hm-detect-meta">${esc(meta)}</span></span>` +
-            hits
-              .slice(0, 5)
-              .map(
-                (h, i) =>
-                  `<span class="smart-chip-grp"><button type="button" class="btn sm${i ? '' : ' primary'}" data-smart="${h.tool}">${icon(DevHub.byId[h.tool].icon, 14)} ${esc(h.label)}</button><button type="button" class="btn ghost sm icon smart-split" data-smart-split="${h.tool}" title="Open in split pane" aria-label="Open ${esc(h.label)} in split pane">${icon('columns', 12)}</button></span>`,
-              )
-              .join('');
+      };
+      const paint = () => {
+        const raw = sm.value;
+        const v = raw.trim();
+        if (!v) {
+          so.innerHTML = '';
+          sm.setAttribute('aria-expanded', 'false');
+          sm.removeAttribute('aria-activedescendant');
           return;
         }
-        const q = v.toLowerCase();
-        const quickTools =
-          q.length >= 2 && !/\n/.test(v)
-            ? DevHub.visibleTools()
-                .filter(t => t.id !== 'home' && `${t.name} ${t.id} ${t.keywords || ''}`.toLowerCase().includes(q))
-                .slice(0, 5)
-            : [];
-        so.innerHTML = quickTools.length
-          ? `<span class="hm-detect-meta">Tools</span>` +
-            quickTools
-              .map(
-                (t, i) =>
-                  `<button type="button" class="btn sm${i ? '' : ' primary'}" data-go="${t.id}">${icon(t.icon, 14)} ${esc(t.name)}</button>`,
-              )
-              .join('')
-          : '';
+        const multi = /\n/.test(v);
+        const lines = raw.split(/\r?\n/).length;
+        const meta = lines > 1 ? `${lines}L · ${formatBytes(raw)}` : formatBytes(raw);
+        const shown = results.slice(0, MAX_ROWS);
+        let html = '',
+          lastSec = null;
+        shown.forEach((it, i) => {
+          if (it.section !== lastSec) {
+            lastSec = it.section;
+            html += `<div class="hsmart-sec" role="presentation"><span>${esc(it.section)}</span>${it.detected && i === 0 ? `<span class="hm-detect-meta">${esc(meta)}</span>` : ''}</div>`;
+          }
+          const split =
+            it.tool && it.tool !== 'home'
+              ? `<button type="button" class="btn ghost sm icon smart-split" data-smart-split="${esc(it.tool)}" data-detected="${it.detected ? 1 : ''}" tabindex="-1" title="Open in split pane" aria-label="Open ${esc(it.label)} in split pane">${icon('columns', 12)}</button>`
+              : '';
+          html += `<div class="hsmart-item${i === sel ? ' sel' : ''}" id="hm-opt-${i}" role="option" aria-selected="${i === sel}" data-i="${i}">${icon(it.icon || 'arrow', 14)}<span class="hsmart-lbl">${esc(it.label)}</span><span class="hint">${esc(it.hint || '')}</span>${split}</div>`;
+        });
+        if (!shown.length) {
+          // Hidden tools are left out of every search; say so when the query names one.
+          const q = v.toLowerCase();
+          const hiddenHit = multi
+            ? null
+            : DevHub.tools.find(t => DevHub.isHidden(t.id) && `${t.name} ${t.id}`.toLowerCase().includes(q));
+          html = `<div class="hsmart-empty">${
+            multi
+              ? 'No visible tool recognises this text.'
+              : hiddenHit
+                ? `${esc(hiddenHit.name)} is hidden, so search skips it. <button type="button" class="hsmart-more" data-unhide>Show tools in Workspace</button>`
+                : 'No tools, tickets or actions match.'
+          }</div>`;
+        }
+        const more = results.length - shown.length;
+        html += `<div class="hsmart-foot"><span><span class="kbd">↵</span> open</span><span><span class="kbd">⇧</span><span class="kbd">↵</span> new line</span><span><span class="kbd">esc</span> clear</span>${more > 0 ? `<button type="button" class="hsmart-more" data-more>${more} more in Command Palette</button>` : ''}</div>`;
+        so.innerHTML = html;
+        sm.setAttribute('aria-expanded', shown.length ? 'true' : 'false');
+        if (shown.length) sm.setAttribute('aria-activedescendant', 'hm-opt-' + sel);
+        else sm.removeAttribute('aria-activedescendant');
+      };
+      const smart = () => {
+        resize();
+        const raw = sm.value;
+        const v = raw.trim();
+        // Only one-line text is a search query; multi-line text is data to route to a tool.
+        results = v ? DevHub.search(/\n/.test(v) ? '' : v, raw) : [];
+        if (/\n/.test(v)) results = results.filter(it => it.detected);
+        // Keep each section in one block (ranking can interleave them), in order of its best match.
+        const order = [...new Set(results.map(it => it.section))];
+        results = order.flatMap(sec => results.filter(it => it.section === sec));
+        sel = 0;
+        paint();
+      };
+      const runAt = i => {
+        const it = results[i];
+        if (!it) return;
+        sm.value = '';
+        smart();
+        setTimeout(it.run, 0);
       };
 
       sm.addEventListener('input', smart);
       sm.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-          const b = $('[data-smart],[data-go]', so);
-          if (b) {
-            e.preventDefault();
-            b.click();
-          }
+        const n = Math.min(results.length, MAX_ROWS);
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+          // Enter never adds a line here; Shift+Enter does.
+          e.preventDefault();
+          runAt(sel);
+        } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n && !/\n/.test(sm.value)) {
+          e.preventDefault();
+          sel = e.key === 'ArrowDown' ? (sel + 1) % n : (sel - 1 + n) % n;
+          paint();
+        } else if (e.key === 'Escape' && sm.value) {
+          e.preventDefault();
+          e.stopPropagation();
+          sm.value = '';
+          smart();
+        }
+      });
+      so.addEventListener('mousemove', e => {
+        const row = e.target.closest('.hsmart-item');
+        if (row && +row.dataset.i !== sel) {
+          sel = +row.dataset.i;
+          paint();
         }
       });
       so.addEventListener('click', e => {
         const sb = e.target.closest('[data-smart-split]');
-        if (sb && DevHub.workbench) {
-          DevHub.workbench.openSplit(sb.dataset.smartSplit, DevHub.current(), DevHub, sm.value.trim());
+        if (sb) {
+          if (DevHub.workbench)
+            DevHub.workbench.openSplit(
+              sb.dataset.smartSplit,
+              DevHub.current(),
+              DevHub,
+              sb.dataset.detected ? sm.value.trim() : undefined,
+            );
           return;
         }
-        const b = e.target.closest('[data-smart]');
-        if (b) DevHub.send(b.dataset.smart, sm.value.trim());
+        if (e.target.closest('[data-unhide]')) {
+          if (DevHub.openCustomize) DevHub.openCustomize('layout');
+          return;
+        }
+        if (e.target.closest('[data-more]')) {
+          const text = sm.value;
+          sm.value = '';
+          smart();
+          DevHub.openPaletteWith(text);
+          return;
+        }
+        const row = e.target.closest('.hsmart-item');
+        if (row) runAt(+row.dataset.i);
       });
     };
 
