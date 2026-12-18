@@ -14,6 +14,7 @@ import {
   networkRequest,
   originOf,
   parseHostPattern,
+  extraPermissions,
 } from './permissions.js';
 
 export const CAPABILITY_TRUST_KEY = 'capability-trust';
@@ -149,6 +150,10 @@ export function inspectToolCapabilities(tool) {
         ),
       );
     }
+    for (const [key, value, ext] of extraPermissions(perms)) {
+      const c = ext.capability(value);
+      caps.push(capEntry(key, c.label, 'elevated', c.detail));
+    }
   }
   return {
     kind: 'tool',
@@ -159,6 +164,9 @@ export function inspectToolCapabilities(tool) {
     digest,
     ...(networkRequest(perms) ? { hosts: [...networkRequest(perms).hosts] } : {}),
     ...(perms?.secrets?.length ? { secrets: perms.secrets.map(s => s.id) } : {}),
+    ...(tool.mode === 'script' && extraPermissions(perms).length
+      ? { extras: extraPermissions(perms).map(([k]) => k) }
+      : {}),
   };
 }
 
@@ -214,6 +222,8 @@ export const trustStore = {
       grantedAt: Date.now(),
       ...(manifest.hosts ? { hosts: pick(manifest.hosts, opts.hosts) } : {}),
       ...(manifest.secrets ? { secrets: pick(manifest.secrets, opts.secrets) } : {}),
+      // Extra permissions (a schedule...) are on unless the user unticked them: opts[key] === false.
+      ...Object.fromEntries((manifest.extras || []).filter(k => opts[k] !== false).map(k => [k, true])),
     };
     map[trustKey(kind, manifest.id)] = rec;
     writeTrustMap(map);
@@ -290,6 +300,22 @@ export const trustStore = {
     if (rec.hosts) rec.hosts = rec.hosts.filter(h => h !== pattern);
     if (rec.userHosts) rec.userHosts = rec.userHosts.filter(h => h !== pattern);
     if ((rec.hosts || []).length + (rec.userHosts || []).length === before) return false;
+    writeTrustMap(map);
+    return true;
+  },
+
+  /** True when a tool holds an extra permission (see definePermission), e.g. 'schedule'. */
+  isGranted(toolId, key) {
+    return this.get('tool', toolId)?.[key] === true;
+  },
+
+  /** Turns an extra permission of a trusted tool on or off, keeping its other grants. */
+  setGrant(toolId, key, on) {
+    const map = readTrustMap();
+    const rec = map[trustKey('tool', toolId)];
+    if (!rec || (rec[key] === true) === Boolean(on)) return false;
+    if (on) rec[key] = true;
+    else delete rec[key];
     writeTrustMap(map);
     return true;
   },

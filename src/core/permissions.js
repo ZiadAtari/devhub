@@ -7,6 +7,7 @@
        network: 'never'                                  // offline-only, enforced
               | { hosts: [origin, ...], userHosts, stream },
        secrets: [{ id, label, kind, hosts: [origin, ...] }],
+       schedule: { every: '5m' },                        // runs by itself (script tools)
      }
 
    Nothing here makes a request or reads a secret. Later layers (the secret
@@ -16,6 +17,14 @@
 export const SECRET_KINDS = ['api-key', 'bearer', 'basic', 'header', 'webhook-url', 'totp', 'signing-key', 'env'];
 export const MAX_PERMISSION_HOSTS = 20;
 export const MAX_PERMISSION_SECRETS = 20;
+// Permission kinds that only some builds include: schedule.js adds `schedule` with the custom tools
+// feature, so builds without runtime tools don't carry it. Each is
+//   { normalize(raw, { allowNetwork }) -> { value } | { error }, canonical?(value), capability(value) -> { label, detail } }
+const extensions = new Map();
+export const definePermission = (key, ext) => void extensions.set(key, ext);
+/** The extra permissions a tool declares, as [key, value, extension] triples. */
+export const extraPermissions = perms =>
+  perms ? [...extensions].filter(([k]) => perms[k]).map(([k, ext]) => [k, perms[k], ext]) : [];
 
 // A secret name, or a prefix ending in "*" for a family of secrets ("totp-*" = any secret named totp-...).
 const SECRET_ID_RE = /^[a-z][a-z0-9-]{0,39}\*?$/;
@@ -174,6 +183,13 @@ export function normalizePermissions(raw, { allowNetwork = true } = {}) {
     if (secrets.length) out.secrets = secrets;
   }
 
+  for (const [key, ext] of extensions) {
+    if (raw[key] == null || raw[key] === false) continue;
+    const r = ext.normalize(raw[key], { allowNetwork });
+    if (r.error) return { ok: false, error: r.error };
+    out[key] = r.value;
+  }
+
   const sendsSecrets = (out.secrets || []).some(s => s.hosts.length);
   if (out.network === 'never' && sendsSecrets) {
     return { ok: false, error: 'An offline-only tool (network: "never") cannot send secrets to hosts' };
@@ -208,7 +224,8 @@ export const networkRequest = perms =>
   perms && typeof perms.network === 'object' && perms.network ? perms.network : null;
 
 /** True when a tool's permissions need the user's consent (network hosts or secrets). */
-export const needsConsent = perms => Boolean(networkRequest(perms) || perms?.secrets?.length);
+export const needsConsent = perms =>
+  Boolean(networkRequest(perms) || perms?.secrets?.length || extraPermissions(perms).length);
 
 /**
  * Stable text form used in the trust digest, so adding a host or a secret asks again.
@@ -222,6 +239,8 @@ export function canonicalPermissions(perms) {
     secrets: (perms.secrets || [])
       .map(s => ({ id: s.id, kind: s.kind, hosts: [...s.hosts].sort() }))
       .sort((a, b) => a.id.localeCompare(b.id)),
+    // Only present when asked for, so tools without them keep their existing digest.
+    ...Object.fromEntries(extraPermissions(perms).map(([k, v, ext]) => [k, ext.canonical ? ext.canonical(v) : v])),
   });
 }
 

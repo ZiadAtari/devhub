@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 import { toast, confirmDialog } from './ui.js';
 import { inspectToolCapabilities, trustStore } from './capabilities.js';
 import { isOfflineOnly } from './permissions.js';
+import { scheduleRequest, describeEvery } from './schedule.js';
 import './permissions.css';
 
 const toolName = id => Hub.byId?.[id]?.name || id;
@@ -18,6 +19,7 @@ function grantCard(rec) {
     ...(rec.userHosts || []).map(h => ({ h, user: true })),
   ];
   const secrets = rec.secrets || [];
+  const sch = rec.builtin ? null : scheduleRequest(Hub.byId?.[rec.id]?.permissions);
   const chip = (label, attrs, title) =>
     `<span class="chip perm-chip"><span class="mono">${esc(label)}</span><button type="button" class="perm-x" ${attrs} title="${esc(title)}" aria-label="${esc(title)}">${icon('x', 12)}</button></span>`;
   return `<div class="panel perm-card" data-perm-tool="${esc(rec.id)}">
@@ -42,7 +44,20 @@ function grantCard(rec) {
             .join('')}</div></div>`
         : ''
     }
-    ${!hosts.length && !secrets.length ? '<div class="faint perm-none">No network or secret access.</div>' : ''}
+    ${
+      sch
+        ? `<div class="perm-row"><span class="perm-label">Schedule</span><div class="perm-chips">${
+            rec.schedule
+              ? chip(
+                  describeEvery(sch.everyMs),
+                  'data-perm-schedule="off"',
+                  `Stop ${toolName(rec.id)} running by itself`,
+                )
+              : `<span class="faint">Off</span><button type="button" class="btn sm" data-perm-schedule="on">Run ${esc(describeEvery(sch.everyMs))}</button>`
+          }</div></div>`
+        : ''
+    }
+    ${!hosts.length && !secrets.length && !sch ? '<div class="faint perm-none">No network or secret access.</div>' : ''}
   </div>`;
 }
 
@@ -81,6 +96,12 @@ export function renderPermissionsSection(body, { rerender }) {
       toast(`${toolName(id)} can no longer use ${secret}`);
       return rerender();
     }
+    const sched = e.target.closest('[data-perm-schedule]')?.dataset.permSchedule;
+    if (sched) {
+      trustStore.setGrant(id, 'schedule', sched === 'on');
+      toast(sched === 'on' ? `${toolName(id)} runs on its schedule again` : `${toolName(id)} no longer runs by itself`);
+      return rerender();
+    }
     if (e.target.closest('[data-perm-revoke]')) {
       const builtin = trustStore.get('tool', id)?.builtin;
       confirmDialog({
@@ -114,7 +135,7 @@ export function initPermissionsSection() {
 export function permissionSummaryHtml(tool) {
   const manifest = inspectToolCapabilities(tool);
   const rows = manifest.elevated
-    .filter(c => c.id === 'network' || c.id === 'secrets')
+    .filter(c => c.id === 'network' || c.id === 'secrets' || c.id === 'schedule')
     .map(
       c =>
         `<div class="cap-perm"><div class="cap-perm-head">${esc(c.label)}</div><div class="muted cap-perm-detail">${esc(c.detail)}</div><ul class="cap-perm-list">${String(

@@ -439,18 +439,33 @@ export function validateCustomTool(raw, opts = {}) {
     if (code.length > MAX_SCRIPT_CODE_CHARS) return { ok: false, error: 'Script code exceeds 256 KB limit' };
     const pRes = validateFields(obj.params, 20, 'params');
     if (!pRes.ok) return pRes;
+    const wRes = normalizeWidget(obj.widget);
+    if (!wRes.ok) return wRes;
     return {
       ok: true,
       tool: {
         ...base,
         code,
         params: pRes.fields,
+        ...(wRes.widget ? { widget: wRes.widget } : {}),
         sampleInput: typeof obj.sampleInput === 'string' ? obj.sampleInput.slice(0, 50000) : '',
       },
     };
   }
 
   return { ok: false, error: 'Invalid tool definition' };
+}
+
+// A Home slot that shows the tool's latest result: true, or { span }.
+export const WIDGET_SPANS = ['third', 'half', 'full'];
+function normalizeWidget(raw) {
+  if (raw == null || raw === false) return { ok: true, widget: null };
+  if (raw === true) return { ok: true, widget: { span: 'third' } };
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'widget must be true or { span }' };
+  const span = raw.span == null ? 'third' : String(raw.span);
+  if (!WIDGET_SPANS.includes(span))
+    return { ok: false, error: `widget.span must be one of ${WIDGET_SPANS.join(', ')}` };
+  return { ok: true, widget: { span } };
 }
 
 export function validateToolPack(raw, opts = {}) {

@@ -312,6 +312,45 @@
     overflow-wrap: anywhere;
     overflow-x: auto;
   }
+  /* Home slot of a tool that declares widget */
+  .ct-widget .hm-slot-body {
+    gap: 8px;
+  }
+  .ct-w-out {
+    flex: 1;
+    min-height: 0;
+    max-height: 320px;
+    overflow: auto;
+  }
+  .ct-w-out pre.code {
+    margin: 0;
+  }
+  .ct-w-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .ct-w-foot {
+    gap: 4px 10px;
+    flex-wrap: wrap;
+  }
+  .ct-w-note {
+    font-size: 12px;
+  }
+  .ct-w-refresh.spin svg {
+    animation: ct-spin 0.9s linear infinite;
+  }
+  @keyframes ct-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ct-w-refresh.spin svg {
+      animation: none;
+    }
+  }
   .ct-canvas-cap {
     margin-top: 6px;
     font-size: 12.5px;
