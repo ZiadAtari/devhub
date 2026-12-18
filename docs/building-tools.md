@@ -217,6 +217,30 @@ Return a string (sets HUD text, max 300 chars) or `{ hud?, stop?, cursor?, downl
 
 **Keyboard Shortcut inside Script Mode:** Press `Ctrl/Cmd+Enter` anywhere inside the script tool to re-run immediately.
 
+### 1.6 Permissions: network hosts, secrets and offline-only
+
+A tool can declare what it needs beyond its sandbox in an optional `permissions` block. Tools without it behave exactly as before.
+
+```json
+"permissions": {
+  "network": { "hosts": ["https://api.anthropic.com", "https://*.atlassian.net"], "userHosts": false, "stream": true },
+  "secrets": [{ "id": "llm-key", "label": "Model API key", "kind": "api-key", "hosts": ["https://api.anthropic.com"] }]
+}
+```
+
+- **`network: "never"`** (any mode) declares an offline-only tool. Its header shows an **Offline only** badge and it is listed under Customize > Permissions. Built-in Password generator, Secrets & IDs, Encode / Decode, Hash & HMAC and Mock data declare it.
+- **`network.hosts`** (script tools only): exact origins (`https://host[:port]`), `https://*.host` for subdomains, or `http://localhost:port` / `http://127.0.0.1:port`. No paths, no bare `*`, no plain `http` to other hosts. At most 20.
+- **`network.userHosts: true`** is for tools where the user types the address (an HTTP client, a self-hosted tracker). Each new host is approved separately on first use.
+- **`secrets`**: named secrets the tool may use without seeing their values. `kind` is one of `api-key`, `bearer`, `basic`, `header`, `webhook-url`, `totp`, `signing-key`, `env`. `hosts` lists where the secret may be sent, and each must also be in `network.hosts`. Leave `hosts` empty for secrets used offline (signing, TOTP).
+
+**Consent.** Hosts and secrets are elevated capabilities. The review screen (on import, sync or first run) lists each one with a checkbox, and only what the user leaves ticked is granted. The grant is pinned to a SHA-256 digest of the script code plus its permissions, so changing either asks again. Grants live in `capability-trust` in this browser and never sync or export. Customize > Permissions lists every grant, with a button to remove a single host or secret and a **Revoke all** button.
+
+> **Status:** this release adds the declaration, review and grant records only. Requests (`helpers.net.request`) and the secret vault arrive in later releases, so declaring hosts today grants nothing a tool can use yet.
+
+| Script review                                                                               | Customize > Permissions                                                                                          | Offline-only badge                                                                                    |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| ![Script review with host and secret checkboxes](images/tool-permissions/2-tool-review.png) | ![Permissions section with a tool's grants and the offline-only list](images/tool-permissions/3-permissions.png) | ![Password generator header with the Offline only badge](images/tool-permissions/4-offline-badge.png) |
+
 ---
 
 ## Part 2 — Build-Time & Built-In Tools (Platform API v1)

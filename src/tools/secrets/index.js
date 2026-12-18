@@ -14,6 +14,7 @@ function uuid4() {
 }
 DevHub.register({
   id: 'secrets',
+  permissions: { network: 'never' },
   order: 61,
   name: 'Secrets & IDs',
   group: 'Generate',

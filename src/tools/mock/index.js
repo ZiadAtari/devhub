@@ -173,6 +173,7 @@ const DEFAULT = [
 
 DevHub.register({
   id: 'mock',
+  permissions: { network: 'never' },
   order: 62,
   name: 'Mock data',
   group: 'Generate',

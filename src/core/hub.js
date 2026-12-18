@@ -14,6 +14,7 @@ import { assetUrl } from './pack-v3.js';
 import { registerPaintHook } from './painter.js';
 import { isLowGraphics, setGraphicsMode } from './graphics.js';
 import { connection } from './connection.js';
+import { isOfflineOnly, normalizePermissions } from './permissions.js';
 import { appearance, homeLayout } from './appearance.js';
 import { workbench } from './workbench.js';
 import { initDockFit } from './dock-fit.js';
@@ -77,10 +78,16 @@ const Hub = {
   registerIcons,
   registerDetector,
   registerHomeWidget,
-  // A tool object: { id, name, group, icon, desc, keywords, order, kit?, icons?, detect?, palette?, homeWidget?, render(el, ctx), onArg? }
+  // A tool object: { id, name, group, icon, desc, keywords, order, kit?, icons?, detect?, palette?, homeWidget?,
+  //   permissions? (see permissions.js, e.g. { network: 'never' }), render(el, ctx), onArg? }
   register(t, opts = {}) {
     if (!t || !t.id || typeof t.render !== 'function')
       throw new Error('A tool needs at least an id and a render(el, ctx) function');
+    if (t.permissions != null) {
+      const perm = normalizePermissions(t.permissions);
+      if (!perm.ok) throw new Error(`Tool "${t.id}": ${perm.error}`);
+      t = { ...t, permissions: perm.permissions || undefined };
+    }
     const isHome = t.id === 'home';
     const isBuiltin = isHome ? true : t.builtin !== undefined ? Boolean(t.builtin) : !t.custom && !booted;
     const isCustom = isHome ? false : Boolean(t.custom || !isBuiltin);
@@ -404,6 +411,8 @@ function openTool(id, arg) {
   workbench.openTab(t.id, Hub);
   $('#tb-title').textContent = t.name;
   $('#tb-sub').textContent = t.desc || '';
+  const offBadge = $('#tb-offline');
+  if (offBadge) offBadge.hidden = !isOfflineOnly(t.permissions);
   const actions = $('#tb-actions');
   actions.innerHTML = '';
   const pin = $('#tb-pin');
