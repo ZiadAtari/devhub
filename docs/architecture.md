@@ -65,11 +65,11 @@ Any CLI flag or `DEVHUB_*` environment variable overrides the loaded base config
 
 | Preset           | Included Kits & Tools                                                          | Themes          | Optional Runtime Features                   | Connection Mode & Adapters                                  | Output                |
 | ---------------- | ------------------------------------------------------------------------------ | --------------- | ------------------------------------------- | ----------------------------------------------------------- | --------------------- |
-| `full`           | All 8 kits (**42 tools**)                                                      | All 12          | Builder, Style Studio, Liquid Glass enabled | `online` · `['file', 'gist', 'rest']`                       | `DevHub.html`         |
+| `full`           | All 8 kits (**42 tools**)                                                      | All 14          | Builder, Style Studio, Liquid Glass enabled | `online` · `['file', 'gist', 'rest']`                       | `DevHub.html`         |
 | `minimal`        | 0 kits · 6 tools (`json`, `encode`, `diff`, `regex`, `url`, `time`)            | `dark`, `light` | All three disabled (`false`)                | `offline` · `['file']`                                      | `DevHub-Minimal.html` |
-| `web`            | `debug`, `web`, `inspect` + `json`, `encode`, `convert`, `time` (**18 tools**) | All 12          | All enabled                                 | `offline` · `['file']`                                      | `DevHub-Web.html`     |
-| `node`           | `node`, `debug`, `inspect` + `json`, `encode`, `time` (**21 tools**)           | All 12          | All enabled                                 | `offline` · `['file']`                                      | `DevHub-Node.html`    |
-| `connected-gist` | `work`, `debug`, `transform` (**18 tools**)                                    | All 12          | All enabled                                 | `allowlist` · `['file', 'gist']` (`https://api.github.com`) | `DevHub-Gist.html`    |
+| `web`            | `debug`, `web`, `inspect` + `json`, `encode`, `convert`, `time` (**18 tools**) | All 14          | All enabled                                 | `offline` · `['file']`                                      | `DevHub-Web.html`     |
+| `node`           | `node`, `debug`, `inspect` + `json`, `encode`, `time` (**21 tools**)           | All 14          | All enabled                                 | `offline` · `['file']`                                      | `DevHub-Node.html`    |
+| `connected-gist` | `work`, `debug`, `transform` (**18 tools**)                                    | All 14          | All enabled                                 | `allowlist` · `['file', 'gist']` (`https://api.github.com`) | `DevHub-Gist.html`    |
 
 ### 2.3 Vite Plugin Chain & Tree-Shaking
 
@@ -189,8 +189,9 @@ When pasting onto Home, into the Command Palette (`> 6` chars), or globally outs
 2. Registered detectors run in ascending `priority` order (`default: 50`).
 3. Matches are deduplicated by `tool` ID (first/lowest priority wins) and filtered by visibility (`!DevHub.isHidden(tool)`). Command Palette suppresses generic single-line `"text"` fallbacks when `!raw.includes('\n')`.
 
-### 4.5 Command Palette & Expanding Search Bars (`hub.js`, `src/lib/search-bar.js`)
+### 4.5 Command Palette & Expanding Search Bars (`hub.js`, `search.js`, `src/lib/search-bar.js`)
 
+- **One shared search (`search.js` → `DevHub.search(typed, raw)`):** The Command Palette and the Home search box run the same search and ranking, so a result found in one is found in the other.
 - **Command Palette (`Ctrl/Cmd+K`):** Indexes visible tools, tool-registered `palette(q)` providers (automatically suppressed when the owning tool is hidden or removed), global storage/customize/theme actions, and live `DevHub.detect()` suggestions for pasted multi-line or structured payloads.
 - **Expanding Search Bars (`src/lib/search-bar.js`):** Shared `.dh-search` pattern across Tasks, JSON filter, Codes, Cheat Sheets, Logs, Routes, Profile Viewer, Lockfile Inspector, and Snippets:
   - Starts compact with a concise placeholder, expands smoothly via `flex-basis`/`width` transition on focus or non-empty value (`.has-val`), reveals an inline clear (`×`) button, and opens a staggered animated `.dh-sug` chip tray (90 ms delay so bar expansion finishes before chips fade in) supporting both `'append'` qualifier toggles (Tasks) and `'replace'` examples (`JSON`, `Codes`, `Cheat sheets`).
