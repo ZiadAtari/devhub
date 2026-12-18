@@ -68,7 +68,7 @@ Requires **Node.js 20+**.
 npm install
 npm run dev         # live-reloading dev server at http://localhost:5173
 npm run build       # builds dist/DevHub.html (presets/full.json, or ./devhub.config.json)
-npm run test:unit   # Vitest unit tests (test/*.test.js)
+npm run test:unit   # Vitest unit tests (test/**/*.test.js)
 npm run verify      # single-file bundle & CSP verification across minimal, connected-gist, full
 npm run smoke       # headless Chromium end-to-end smoke test on dist/DevHub.html
 npm run perf        # CDP performance budget checks across showcase packs

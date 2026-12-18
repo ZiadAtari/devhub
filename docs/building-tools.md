@@ -221,7 +221,7 @@ Return a string (sets HUD text, max 300 chars) or `{ hud?, stop?, cursor?, downl
 
 ## Part 2 — Build-Time & Built-In Tools (Platform API v1)
 
-Source files: [`src/core/hub.js`](../src/core/hub.js), [`scripts/new-tool.mjs`](../scripts/new-tool.mjs), [`templates/tool/index.js`](../templates/tool/index.js), [`src/kits/catalog.js`](../src/kits/catalog.js).
+Source files: [`src/core/hub.js`](../src/core/hub.js), [`scripts/new-tool.mjs`](../scripts/new-tool.mjs), [`scripts/templates/tool.js`](../scripts/templates/tool.js), [`src/kits/catalog.js`](../src/kits/catalog.js).
 
 ### 2.1 Scaffolding & Build-Time Custom Tools
 

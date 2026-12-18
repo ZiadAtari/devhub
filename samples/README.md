@@ -36,7 +36,7 @@ node samples/packs/neon-grid/build.mjs
 
 The generators need only Node 20+ and npm: fonts are downloaded from Fontsource on first run and cached in
 `samples/packs/.cache/` (git-ignored). Each one validates the pack with DevHub's own importer and refuses to write
-it if anything would be dropped on import, and `test/sample-packs.test.js` checks the committed JSON the same way.
+it if anything would be dropped on import, and `test/samples/packs.test.js` checks the committed JSON the same way.
 Shared helpers (fonts, SVG data URIs, staggered delays, prettier output) are in [`packs/_kit/kit.mjs`](packs/_kit/kit.mjs).
 
 ## Custom tools

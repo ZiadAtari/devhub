@@ -1,11 +1,6 @@
-dist/
-node_modules/
-custom-tools/
+# Prettier also skips everything in .gitignore.
 package-lock.json
 CHANGELOG.md
 README.md
 schema/devhub-pack.schema.json
 test/fixtures/packs/
-test/visual-baselines/
-visual-report/
-perf-results/
