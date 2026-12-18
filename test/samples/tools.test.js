@@ -10,7 +10,7 @@ const ids = existsSync(root) ? readdirSync(root).filter(d => existsSync(join(roo
 
 describe('samples/tools', () => {
   it('has the showcase tools', () => {
-    expect(ids).toEqual(expect.arrayContaining(['easing-lab', 'flame-graph', 'pixel-inspector']));
+    expect(ids).toEqual(expect.arrayContaining(['easing-lab', 'flame-graph', 'pixel-inspector', 'totp']));
   });
 
   for (const id of ids) {

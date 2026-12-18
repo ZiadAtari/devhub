@@ -8,6 +8,7 @@ import { icon, ICONS } from './icons.js';
 import { toast, modal, pickFile } from './ui.js';
 import { customTools, confirmDeleteCustomTool, parseBuiltinToolRef, renderCustomToolView } from './custom-tools.js';
 import { initPermissionsSection, permissionSummaryHtml } from './permissions-ui.js';
+import { initSecretsSection } from './secrets-ui.js';
 import {
   PIPELINE_OPS,
   TOOL_SCHEMA_VERSION,
@@ -808,6 +809,7 @@ export function initCustomToolsFeature() {
   if (featureInitialized) return;
   featureInitialized = true;
   initPermissionsSection();
+  initSecretsSection();
   Hub.paletteSources.push(() => [
     {
       section: 'Actions',

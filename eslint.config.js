@@ -52,7 +52,7 @@ export default [
     languageOptions: {
       sourceType: 'script',
       parserOptions: { ecmaFeatures: { globalReturn: true } },
-      globals: { ...globals.worker },
+      globals: { ...globals.worker, input: 'readonly', params: 'readonly', helpers: 'readonly' },
     },
   },
   // The smoke test passes functions to page.evaluate, which run in the page.

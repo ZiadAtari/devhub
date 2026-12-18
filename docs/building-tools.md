@@ -168,6 +168,7 @@ sequenceDiagram
 | `helpers.urlEncode(s)` / `helpers.urlDecode(s)` | Safe URI component helpers.                                                       |
 | `helpers.b64Encode(s)` / `helpers.b64Decode(s)` | UTF-8 safe Base64 helpers.                                                        |
 | `helpers.canvas(w = 320, h = 200)`              | Creates an `OffscreenCanvas` (dimensions clamped `1..2048`) for one-shot drawing. |
+| `helpers.secrets.*`                             | Use saved secrets without seeing them (async). See [1.7 Secrets](#17-secrets).    |
 
 **One-Shot Return Shapes:**
 
@@ -213,7 +214,7 @@ Return a string (sets HUD text, max 300 chars) or `{ hud?, stop?, cursor?, downl
 - `copy` — `Blob | OffscreenCanvas | { blob } | { canvas }` writes PNG image to system clipboard; a plain `string` (max 1,000,000 chars) is copied as text (e.g. a CSS value or a hex colour).
 - `keep` — `Blob | OffscreenCanvas | null`: saves (or clears with `null`) one local-only persisted image per tool in scoped IndexedDB (`tool/<id>/keep`), returned next run as `info.kept` in `setup()`.
 
-**Worked examples:** [`samples/tools/`](../samples/tools/) has three complete live-canvas tools with readable source, build scripts and screenshots: [Easing Lab](../samples/tools/easing-lab/) (drag handles, params, text copy), [Flame Graph](../samples/tools/flame-graph/) (large input parsing, wheel zoom, in-canvas search, PNG download) and [Pixel Inspector](../samples/tools/pixel-inspector/) (pasted and dropped images, `keep`, annotated downloads).
+**Worked examples:** [`samples/tools/`](../samples/tools/) has complete live-canvas tools with readable source, build scripts and screenshots: [Easing Lab](../samples/tools/easing-lab/) (drag handles, params, text copy), [Flame Graph](../samples/tools/flame-graph/) (large input parsing, wheel zoom, in-canvas search, PNG download), [Pixel Inspector](../samples/tools/pixel-inspector/) (pasted and dropped images, `keep`, annotated downloads) and [Authenticator](../samples/tools/totp/) (2FA codes from the secret vault).
 
 **Keyboard Shortcut inside Script Mode:** Press `Ctrl/Cmd+Enter` anywhere inside the script tool to re-run immediately.
 
@@ -235,11 +236,45 @@ A tool can declare what it needs beyond its sandbox in an optional `permissions`
 
 **Consent.** Hosts and secrets are elevated capabilities. The review screen (on import, sync or first run) lists each one with a checkbox, and only what the user leaves ticked is granted. The grant is pinned to a SHA-256 digest of the script code plus its permissions, so changing either asks again. Grants live in `capability-trust` in this browser and never sync or export. Customize > Permissions lists every grant, with a button to remove a single host or secret and a **Revoke all** button.
 
-> **Status:** this release adds the declaration, review and grant records only. Requests (`helpers.net.request`) and the secret vault arrive in later releases, so declaring hosts today grants nothing a tool can use yet.
+> **Status:** secrets work today through `helpers.secrets` (see 1.7). Network requests (`helpers.net.request`) arrive in a later release, so declaring hosts today grants nothing a tool can use yet.
 
 | Script review                                                                               | Customize > Permissions                                                                                          | Offline-only badge                                                                                    |
 | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | ![Script review with host and secret checkboxes](images/tool-permissions/2-tool-review.png) | ![Permissions section with a tool's grants and the offline-only list](images/tool-permissions/3-permissions.png) | ![Password generator header with the Offline only badge](images/tool-permissions/4-offline-badge.png) |
+
+### 1.7 Secrets
+
+DevHub keeps API keys, tokens, signing keys and 2FA seeds in a **secret vault** (Customize > Secrets). A script tool never receives a secret's value: it asks DevHub to do the work with it and gets the result back.
+
+- **Where secrets live:** in this browser's IndexedDB, encrypted with AES-GCM (Web Crypto). They never go into `DevHub.data`, backups, Profile exports, `devhub.config.json` or sync, and every DevHub file opened in this browser shares the same vault. The Gist token and the Custom URL `Authorization` value are kept here too (as `devhub-gist-token` and `devhub-sync-auth`); older configs that held them in `localStorage` move into the vault on first load.
+- **Device mode (default):** the encryption key is a non-exportable Web Crypto key stored next to the vault. Nothing to set up. It stops someone copying the browser's storage files from reading the values, not code running in this browser profile.
+- **Passphrase mode (opt-in):** **Add a passphrase…** derives the key from a passphrase (PBKDF2-SHA-256, 600,000 rounds) and keeps it only in memory. The vault locks after an idle time (15 minutes by default) and asks for the passphrase the next time something needs a secret. A forgotten passphrase can't be recovered.
+- **Names:** 1-40 lowercase letters, digits or dashes. A tool declares an exact name (`"id": "hook-key"`) or a family ending in `*` (`"id": "totp-*"` matches every saved `totp-…` secret). Names starting with `devhub-` are reserved for DevHub and can't be declared.
+
+A tool can only use a secret it declared in `permissions.secrets`, that the user granted, and that is saved with the declared `kind`. Every call is checked on DevHub's side; a refused call rejects with a plain-language error.
+
+| Call (all return Promises)                              | Kinds                                           | Result                                                                               |
+| ------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `helpers.secrets.list()`                                | any declared                                    | `[{ id, label, kind }]` for granted secrets that are saved                           |
+| `helpers.secrets.has(id)`                               | any declared                                    | `true` / `false`                                                                     |
+| `helpers.secrets.totp(id)`                              | `totp` (base32 seed or `otpauth://totp/…` link) | `{ code, remaining, period, digits, issuer }`                                        |
+| `helpers.secrets.sign({ id, alg, data, encoding })`     | `signing-key`, `api-key`, `header`, `bearer`    | HMAC of `data`; `alg` `HMAC-SHA1/256/384/512`, `encoding` `hex`/`base64`/`base64url` |
+| `helpers.secrets.signJwt({ id, alg, header, payload })` | `signing-key`                                   | A signed JWT (`HS256/384/512`, `RS256/384/512`, `ES256/384` with a PKCS#8 PEM key)   |
+| `helpers.secrets.setup(id)`                             | any declared                                    | Opens Customize > Secrets with a new secret of that name or family filled in         |
+
+If a tool asks for a declared secret that isn't saved yet, the call rejects and DevHub shows a toast with a **Set up** button that opens the same form. While DevHub works on a call (or waits for the passphrase), the script's time budget is paused.
+
+```js
+// Sign a webhook payload with a saved key (declared as { id: 'hook-key', kind: 'signing-key' })
+const sig = await helpers.secrets.sign({ id: 'hook-key', alg: 'HMAC-SHA256', data: input });
+return { kv: [['X-Signature', 'sha256=' + sig]] };
+```
+
+Built-in tools use the vault through `savedKeyField(input, { kinds })` from `src/core/secret-picker.js`: it adds a **Key source** select next to a key field ("Type it", each matching saved secret, "Save a key…"). Hash & HMAC and JWT use it.
+
+| Customize > Secrets                                                     | Set up from a tool                                                     | Authenticator sample                                                                    |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| ![Secrets page with two saved secrets](images/tool-secrets/secrets.png) | ![The Secrets form filled in by a tool](images/tool-secrets/setup.png) | ![Authenticator showing two codes](../samples/tools/totp/screenshots/2-codes-light.png) |
 
 ---
 

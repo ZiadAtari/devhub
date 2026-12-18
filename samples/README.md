@@ -46,6 +46,7 @@ Shared helpers (fonts, SVG data URIs, staggered delays, prettier output) are in 
 | [Flame Graph](tools/flame-graph/) | Paste collapsed stacks or a Chrome/Node `.cpuprofile` and explore an interactive flame graph (click to zoom, wheel, search highlight, PNG export). |
 | [Easing Lab](tools/easing-lab/) | Drag cubic-bezier handles or tune a spring, watch live previews, copy the CSS. |
 | [Pixel Inspector](tools/pixel-inspector/) | Drop or paste a screenshot, zoom, measure gaps with edge snapping, pick colours and check WCAG contrast. |
+| [Authenticator](tools/totp/) | 2FA codes from seeds saved in **Customize → Secrets**. Shows how a tool uses a secret without ever seeing it. |
 
 The tools take their colours and fonts from the active pack, so each sample pack restyles them too.
 

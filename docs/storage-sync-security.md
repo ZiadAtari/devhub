@@ -37,19 +37,19 @@ When opened over `file://`, browsers share a single `localStorage` origin across
 
 A one-time migration (`devhub:setup-scoped = '1'`) moves pre-scoping setup keys into the first opened file's namespace.
 
-| Scope                           | Keys / Patterns                                                                | Contents                                                             | Synced / Exported in Backups?                                                     |
-| ------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| **File-scoped (`FILE_SCOPED`)** | `/^theme/` (`theme`, `theme-scheme`, `theme-last-dark`, `theme-last-light`)    | Active theme pref, scheme, toggle pairs                              | Exported in **Profile** (`exportProfile()`), **not** in `DevHub.data`             |
-| File-scoped                     | `custom-themes`, `custom-presets`                                              | User-imported Style Packs (metadata) & runtime View Presets          | `custom-themes` included in manual `exportBackup()`; not synced via `DevHub.data` |
-| File-scoped                     | `/^removed-builtin-/` (`removed-builtin-tools`, `removed-builtin-themes`)      | Permanently removed built-in IDs                                     | Local setup + Profile export                                                      |
-| File-scoped                     | `pins`, `hidden-tools`, `nav-collapsed`                                        | Pinned sidebar tools, hidden tools, folded groups                    | Local setup + Profile export                                                      |
-| File-scoped                     | `appearance`, `style-draft`, `home-layout`, `home-tools-filter`                | Skin, shell, surface, density, accent, Studio draft, Home grid slots | Local setup + Profile export                                                      |
-| File-scoped                     | `/^workbench-/` (`workbench-tabs`, `workbench-split`, `workbench-split-ratio`) | Open tabs, active split tool, split %                                | Local setup only                                                                  |
-| File-scoped                     | `capability-trust`, `safe-style-mode`                                          | SHA-256 trust grants, Safe Mode flag                                 | **Never synced or exported**                                                      |
-| **Global**                      | `data` (and `data-unreadable-<ts>` recovery)                                   | `DevHub.data.doc` (`{ savedAt, items }`)                             | Yes (`DevHub.data` + backups + sync adapters)                                     |
-| Global                          | `setup-scoped`, `last`, `last-backup`, `storage-dismissed`, `backup-snooze`    | Migration flag, last route, backup reminder state                    | Local only                                                                        |
-| Global                          | `network-offline`, `sync-adapter`, `sync-gist-cfg`, `sync-rest-cfg`            | Offline toggle, active sync adapter, tokens/auth headers             | **Never exported or synced**                                                      |
-| Global                          | Tool prefs (`tasks-ui`, `git`, `json-*`, `cron-*`, `pw-opts`, etc.)            | Per-tool UI toggles                                                  | Local only                                                                        |
+| Scope                           | Keys / Patterns                                                                | Contents                                                                                                          | Synced / Exported in Backups?                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| **File-scoped (`FILE_SCOPED`)** | `/^theme/` (`theme`, `theme-scheme`, `theme-last-dark`, `theme-last-light`)    | Active theme pref, scheme, toggle pairs                                                                           | Exported in **Profile** (`exportProfile()`), **not** in `DevHub.data`             |
+| File-scoped                     | `custom-themes`, `custom-presets`                                              | User-imported Style Packs (metadata) & runtime View Presets                                                       | `custom-themes` included in manual `exportBackup()`; not synced via `DevHub.data` |
+| File-scoped                     | `/^removed-builtin-/` (`removed-builtin-tools`, `removed-builtin-themes`)      | Permanently removed built-in IDs                                                                                  | Local setup + Profile export                                                      |
+| File-scoped                     | `pins`, `hidden-tools`, `nav-collapsed`                                        | Pinned sidebar tools, hidden tools, folded groups                                                                 | Local setup + Profile export                                                      |
+| File-scoped                     | `appearance`, `style-draft`, `home-layout`, `home-tools-filter`                | Skin, shell, surface, density, accent, Studio draft, Home grid slots                                              | Local setup + Profile export                                                      |
+| File-scoped                     | `/^workbench-/` (`workbench-tabs`, `workbench-split`, `workbench-split-ratio`) | Open tabs, active split tool, split %                                                                             | Local setup only                                                                  |
+| File-scoped                     | `capability-trust`, `safe-style-mode`                                          | SHA-256 trust grants, Safe Mode flag                                                                              | **Never synced or exported**                                                      |
+| **Global**                      | `data` (and `data-unreadable-<ts>` recovery)                                   | `DevHub.data.doc` (`{ savedAt, items }`)                                                                          | Yes (`DevHub.data` + backups + sync adapters)                                     |
+| Global                          | `setup-scoped`, `last`, `last-backup`, `storage-dismissed`, `backup-snooze`    | Migration flag, last route, backup reminder state                                                                 | Local only                                                                        |
+| Global                          | `network-offline`, `sync-adapter`, `sync-gist-cfg`, `sync-rest-cfg`            | Offline toggle, active sync adapter, sync settings (the token and auth header themselves are in the secret vault) | **Never exported or synced**                                                      |
+| Global                          | Tool prefs (`tasks-ui`, `git`, `json-*`, `cron-*`, `pw-opts`, etc.)            | Per-tool UI toggles                                                                                               | Local only                                                                        |
 
 > **Tool inputs** (secrets, passwords, HMAC keys, JWTs, pasted payloads) are ephemeral DOM state and are **never** persisted to `localStorage`, IndexedDB, or data files.
 
@@ -57,14 +57,15 @@ A one-time migration (`devhub:setup-scoped = '1'`) moves pre-scoping setup keys 
 
 `storage.js` maintains one cached `IDBDatabase` connection (`idb`) with automatic retry on stale `InvalidStateError` / `TransactionInactiveError`, plus scoped key helpers (`idb.getScoped` / `setScoped` / `delScoped` migrate legacy keys transparently on first read):
 
-| Key Pattern                   | Scoped? | Stored Payload                                                                                   |
-| ----------------------------- | ------- | ------------------------------------------------------------------------------------------------ |
-| `dataFile`                    | No      | `FileSystemFileHandle` for linked local `devhub-data.json`                                       |
-| `dataBase`                    | No      | Deep copy of last synced `{ savedAt, items }` for local-file 3-way merge (`deleted on unlink()`) |
-| `remoteBase:<adapterId>`      | No      | Deep copy of last synced `{ savedAt, items }` for remote adapter 3-way merge                     |
-| `[@<scope>:]pack/<id>/fonts`  | Yes     | Embedded WOFF2 font entries (`pack-engine.js`, legacy `pack-fonts:<id>`)                         |
-| `[@<scope>:]pack/<id>/assets` | Yes     | Embedded data-URI image map (`pack-engine.js`, legacy `pack-assets:<id>`)                        |
-| `[@<scope>:]tool/<id>/keep`   | Yes     | Persisted `Blob` image kept by a Live Script tool (`custom-tools.js`, legacy `tool-keep:<id>`)   |
+| Key Pattern                   | Scoped? | Stored Payload                                                                                                                                                             |
+| ----------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dataFile`                    | No      | `FileSystemFileHandle` for linked local `devhub-data.json`                                                                                                                 |
+| `dataBase`                    | No      | Deep copy of last synced `{ savedAt, items }` for local-file 3-way merge (`deleted on unlink()`)                                                                           |
+| `remoteBase:<adapterId>`      | No      | Deep copy of last synced `{ savedAt, items }` for remote adapter 3-way merge                                                                                               |
+| `vault/main`                  | No      | Secret vault (`vault.js`): labels, kinds, hosts and AES-GCM ciphertext; the non-exportable device key, or the PBKDF2 salt in passphrase mode. **Never exported or synced** |
+| `[@<scope>:]pack/<id>/fonts`  | Yes     | Embedded WOFF2 font entries (`pack-engine.js`, legacy `pack-fonts:<id>`)                                                                                                   |
+| `[@<scope>:]pack/<id>/assets` | Yes     | Embedded data-URI image map (`pack-engine.js`, legacy `pack-assets:<id>`)                                                                                                  |
+| `[@<scope>:]tool/<id>/keep`   | Yes     | Persisted `Blob` image kept by a Live Script tool (`custom-tools.js`, legacy `tool-keep:<id>`)                                                                             |
 
 ### 1.3 Wire Format (`format: 2`)
 
@@ -150,8 +151,8 @@ Source files: [`src/connections/local-file.js`](../src/connections/local-file.js
 ### Built-in Adapters
 
 1. **`file` (`localFileAdapter`):** Offline local disk mirror via Chromium's File System Access API (`showSaveFilePicker` / `showOpenFilePicker`), writing 350 ms after edits and flushing/pulling on tab visibility change.
-2. **`gist` (`githubGistAdapter`):** Syncs `devhub-data.json` to a secret GitHub Gist (`public: false`) via `https://api.github.com` using a Personal Access Token (`gist` scope) stored strictly in `sync-gist-cfg`.
-3. **`rest` (`restAdapter`):** Syncs to any custom WebDAV file URL, S3 presigned URL, or REST endpoint (`GET` pull where 404 = empty remote; `PUT` or `POST` JSON push), with optional `Authorization` header stored in `sync-rest-cfg`.
+2. **`gist` (`githubGistAdapter`):** Syncs `devhub-data.json` to a secret GitHub Gist (`public: false`) via `https://api.github.com` using a Personal Access Token (`gist` scope) kept encrypted in the secret vault as `devhub-gist-token` (bound to `https://api.github.com`); `sync-gist-cfg` only records the Gist ID, file name and that a token is saved.
+3. **`rest` (`restAdapter`):** Syncs to any custom WebDAV file URL, S3 presigned URL, or REST endpoint (`GET` pull where 404 = empty remote; `PUT` or `POST` JSON push), with an optional `Authorization` header kept encrypted in the secret vault as `devhub-sync-auth` (bound to the endpoint origin when it is https).
 
 ### Custom Sync Adapter Contract
 

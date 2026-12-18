@@ -4,7 +4,7 @@
    strict CSP without 'unsafe-eval' stays intact) and enforces a hard timeout.
    ============================================================================= */
 
-import { createSandbox } from './sandbox.js';
+import { answerHostCall, createSandbox } from './sandbox.js';
 
 export const SCRIPT_TIMEOUT_MS = 2000;
 export const MAX_SCRIPT_INPUT_CHARS = 2000000;
@@ -22,7 +22,25 @@ for (const __k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'impor
     });
   } catch (_) {}
 }
+// Calls into DevHub (secrets today, the network broker later). DevHub checks every call against the
+// tool's granted permissions and answers with a 'host-result' message.
+let __callSeq = 0;
+const __calls = new Map();
+const __hostCall = (method, args) =>
+  new Promise((resolve, reject) => {
+    const id = ++__callSeq;
+    __calls.set(id, { resolve, reject });
+    self.postMessage({ type: 'host-call', id, method, args: args || [] });
+  });
 const __helpers = {
+  secrets: Object.freeze({
+    has: id => __hostCall('secrets.has', [id]),
+    list: () => __hostCall('secrets.list', []),
+    totp: (id, opts) => __hostCall('secrets.totp', [id, opts || {}]),
+    sign: opts => __hostCall('secrets.sign', [opts || {}]),
+    signJwt: opts => __hostCall('secrets.signJwt', [opts || {}]),
+    setup: id => __hostCall('secrets.setup', [id]),
+  }),
   lines: s => String(s ?? '').split(/\\r?\\n/),
   parseJson: s => JSON.parse(String(s ?? '')),
   prettyJson: v => JSON.stringify(v, null, 2),
@@ -83,6 +101,15 @@ const __addFonts = async list => {
 const __errMsg = err => (err && err.message ? err.message : String(err));
 self.onmessage = async function(ev) {
   const msg = ev.data || {};
+  if (msg.type === 'host-result') {
+    const c = __calls.get(msg.id);
+    if (c) {
+      __calls.delete(msg.id);
+      if (msg.ok) c.resolve(msg.value);
+      else c.reject(new Error(msg.error || 'DevHub call failed'));
+    }
+    return;
+  }
   if (msg.type === 'attach') {
     try {
       __liveCtx = msg.canvas.getContext(__live.context === 'webgl' || __live.context === 'webgl2' ? __live.context : '2d');
@@ -228,10 +255,12 @@ const isBlob = v => typeof Blob !== 'undefined' && v instanceof Blob;
 
 // Drives a live script tool: attach a transferred OffscreenCanvas, then ask for one frame at a time.
 // Only one request is in flight; a frame that overruns its budget stops the worker.
-export function createLiveSession(w, isCurrent, stopWorker, frameTimeoutMs = LIVE_FRAME_TIMEOUT_MS) {
+export function createLiveSession(w, isCurrent, stopWorker, frameTimeoutMs = LIVE_FRAME_TIMEOUT_MS, hostCall = null) {
   let pending = null;
   let dead = false;
   let watchdog = null;
+  let armWatchdog = null; // re-arms the current request's budget after a DevHub call returns
+  let hostCalls = 0;
   const settle = (fn, val) => {
     clearTimeout(watchdog);
     watchdog = null;
@@ -250,15 +279,19 @@ export function createLiveSession(w, isCurrent, stopWorker, frameTimeoutMs = LIV
     if (pending) return Promise.reject(new Error('A frame is already in flight'));
     return new Promise((resolve, reject) => {
       pending = { resolve, reject };
-      watchdog = setTimeout(
-        () =>
-          fail(
-            kind === 'attach'
-              ? `Live setup took longer than ${SCRIPT_TIMEOUT_MS} ms`
-              : `A frame took longer than ${frameTimeoutMs} ms, so the script was stopped`,
-          ),
-        kind === 'attach' ? SCRIPT_TIMEOUT_MS : frameTimeoutMs,
-      );
+      armWatchdog = () => {
+        clearTimeout(watchdog);
+        watchdog = setTimeout(
+          () =>
+            fail(
+              kind === 'attach'
+                ? `Live setup took longer than ${SCRIPT_TIMEOUT_MS} ms`
+                : `A frame took longer than ${frameTimeoutMs} ms, so the script was stopped`,
+            ),
+          kind === 'attach' ? SCRIPT_TIMEOUT_MS : frameTimeoutMs,
+        );
+      };
+      if (!hostCalls) armWatchdog();
       try {
         w.postMessage(message, transfer || []);
       } catch (e) {
@@ -269,6 +302,20 @@ export function createLiveSession(w, isCurrent, stopWorker, frameTimeoutMs = LIV
   w.onmessage = ev => {
     if (!isCurrent() || dead) return;
     const data = (ev && ev.data) || {};
+    if (data.type === 'host-call') {
+      answerHostCall(w, data, hostCall, {
+        isCurrent: () => isCurrent() && !dead,
+        onStart: () => {
+          hostCalls++;
+          clearTimeout(watchdog);
+          watchdog = null;
+        },
+        onEnd: () => {
+          if (--hostCalls === 0 && pending && !dead) armWatchdog?.();
+        },
+      });
+      return;
+    }
     if (data.type === 'live-error') fail(data.error || 'Live script failed');
     else if (data.type === 'attached') settle('resolve', {});
     else if (data.type === 'frame-done') {
@@ -314,6 +361,7 @@ export function createScriptRunner({
   timeoutMs = SCRIPT_TIMEOUT_MS,
   frameTimeoutMs = LIVE_FRAME_TIMEOUT_MS,
   workerFactory,
+  hostCall = null, // (method, args) => Promise: answers the script's helpers.secrets calls
 } = {}) {
   const box = createSandbox({ timeoutMs, workerFactory });
 
@@ -339,12 +387,17 @@ export function createScriptRunner({
         {
           source: buildWorkerSource(code),
           timeoutMs,
+          onHostCall: hostCall,
           onUnavailable: () => done({ kind: 'error', error: 'Web Workers are unavailable in this environment', ms: 0 }),
           keepAlive: (data, { worker, isCurrent, stop }) => {
             if (!(data && data.ok && data.res && data.res.live)) return false;
             const res = normalizeScriptResult(data.res);
             if (res.kind !== 'live') return false;
-            done({ ...res, session: createLiveSession(worker, isCurrent, stop, frameTimeoutMs), ms: elapsed() });
+            done({
+              ...res,
+              session: createLiveSession(worker, isCurrent, stop, frameTimeoutMs, hostCall),
+              ms: elapsed(),
+            });
             return true;
           },
           onMessage: data => {

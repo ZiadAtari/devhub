@@ -2,6 +2,7 @@
    HASH / HMAC
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { savedKeyField } from '../../core/secret-picker.js';
 import './hash.css';
 
 const { $, esc, icon, utf8enc, toHex, bytesToB64, debounce } = DevHub;
@@ -25,13 +26,19 @@ DevHub.register({
         <div id="h-out"></div><div id="h-msg"></div></div></div>`;
     async function run() {
       [...$('#h-fmt', el).children].forEach(b => b.classList.toggle('on', b.dataset.v === st.fmt));
-      const data = utf8enc.encode($('#h-in', el).value),
-        key = $('#h-key', el).value;
-      $('#h-title', el).textContent = key ? 'HMAC' : 'Digests';
+      const data = utf8enc.encode($('#h-in', el).value);
       if (!crypto.subtle) {
         $('#h-out', el).innerHTML = `<div class="msg err">WebCrypto is unavailable in this browser context.</div>`;
         return;
       }
+      let key;
+      try {
+        key = await keyField.value();
+      } catch (e) {
+        $('#h-out', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+        return;
+      }
+      $('#h-title', el).textContent = key ? 'HMAC' : 'Digests';
       const out = await Promise.all(
         ALGS.map(async a => {
           let buf;
@@ -64,6 +71,7 @@ DevHub.register({
           : `<div class="msg err">No match for any algorithm${st.fmt === 'base64' ? ' (try Hex)' : ''}</div>`
         : '';
     }
+    const keyField = savedKeyField($('#h-key', el), { onChange: () => run() });
     const d = debounce(run, 120);
     $('#h-in', el).addEventListener('input', d);
     $('#h-key', el).addEventListener('input', d);

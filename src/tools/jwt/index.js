@@ -2,6 +2,7 @@
    JWT: decode, verify (HS/RS/PS/ES), create HS tokens
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { savedKeyField } from '../../core/secret-picker.js';
 import './jwt.css';
 
 const { $, esc, icon, utf8enc, bytesToB64, b64ToBytes, b64url, bytesToText, hlJSON, relTime } = DevHub;
@@ -111,6 +112,7 @@ DevHub.register({
       </details></div>`;
     const inp = $('#jw-in', el);
     let cur = null;
+    let verifyKey = null;
     function decode() {
       $('#jw-err', el).innerHTML = '';
       $('#jw-raw', el).innerHTML = '';
@@ -198,6 +200,7 @@ DevHub.register({
       else
         $('#jw-vbox', el).innerHTML =
           `<div class="muted">${alg === 'none' ? 'Unsigned token (alg: none). There is nothing to verify.' : 'Verification is not supported for ' + esc(alg) + '.'}</div>`;
+      verifyKey = $('#jv-s', el) ? savedKeyField($('#jv-s', el)) : null;
       const go = $('#jv-go', el);
       if (go) go.addEventListener('click', verify);
     }
@@ -211,7 +214,7 @@ DevHub.register({
           sig = b64ToBytes(cur.parts[2]);
         let ok;
         if (HS[alg]) {
-          const mac = await hmac(HS[alg], secretBytes($('#jv-s', el).value, $('#jv-b64', el).checked), data);
+          const mac = await hmac(HS[alg], secretBytes(await verifyKey.value(), $('#jv-b64', el).checked), data);
           ok = b64url(bytesToB64(mac)) === b64url(bytesToB64(sig));
         } else {
           const txt = $('#jv-k', el).value;
@@ -227,6 +230,7 @@ DevHub.register({
       }
     }
     // create
+    const signKey = savedKeyField($('#jc-s', el));
     const now = () => Math.floor(Date.now() / 1000);
     $('#jc-p', el).value = JSON.stringify(
       { sub: 'user-123', name: 'Test User', iat: now(), exp: now() + 3600 },
@@ -273,7 +277,7 @@ DevHub.register({
         const input = encPart(h) + '.' + encPart(p);
         const mac = await hmac(
           HS[h.alg],
-          secretBytes($('#jc-s', el).value, $('#jc-b64', el).checked),
+          secretBytes(await signKey.value(), $('#jc-b64', el).checked),
           utf8enc.encode(input),
         );
         $('#jc-out', el).textContent = input + '.' + b64url(bytesToB64(mac));

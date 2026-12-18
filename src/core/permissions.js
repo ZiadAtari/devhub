@@ -17,7 +17,14 @@ export const SECRET_KINDS = ['api-key', 'bearer', 'basic', 'header', 'webhook-ur
 export const MAX_PERMISSION_HOSTS = 20;
 export const MAX_PERMISSION_SECRETS = 20;
 
-const SECRET_ID_RE = /^[a-z][a-z0-9-]{0,39}$/;
+// A secret name, or a prefix ending in "*" for a family of secrets ("totp-*" = any secret named totp-...).
+const SECRET_ID_RE = /^[a-z][a-z0-9-]{0,39}\*?$/;
+// Secrets DevHub itself uses (sync credentials). Tools can never declare or reach them.
+export const RESERVED_SECRET_PREFIX = 'devhub-';
+const coversReserved = id =>
+  id.endsWith('*')
+    ? RESERVED_SECRET_PREFIX.startsWith(id.slice(0, -1)) || id.startsWith(RESERVED_SECRET_PREFIX)
+    : id.startsWith(RESERVED_SECRET_PREFIX);
 // An origin: scheme, host (optionally a leading "*." wildcard) and port. No path, query or bare "*".
 const ORIGIN_RE =
   /^(https?):\/\/(\*\.)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*)(?::(\d{1,5}))?$/;
@@ -137,7 +144,13 @@ export function normalizePermissions(raw, { allowNetwork = true } = {}) {
       if (!SECRET_ID_RE.test(id)) {
         return {
           ok: false,
-          error: `permissions.secrets[${i}].id must be 1-40 lowercase letters, digits or dashes starting with a letter`,
+          error: `permissions.secrets[${i}].id must be 1-40 lowercase letters, digits or dashes starting with a letter (a trailing * names a family)`,
+        };
+      }
+      if (coversReserved(id)) {
+        return {
+          ok: false,
+          error: `permissions.secrets[${i}].id: names starting with "${RESERVED_SECRET_PREFIX}" are reserved for DevHub`,
         };
       }
       if (seen.has(id)) return { ok: false, error: `permissions.secrets: "${id}" is listed twice` };
@@ -211,3 +224,15 @@ export function canonicalPermissions(perms) {
       .sort((a, b) => a.id.localeCompare(b.id)),
   });
 }
+
+/** True when a declared secret name (or "prefix*" family) covers a saved secret's name. */
+export function secretPatternMatches(pattern, id) {
+  const p = String(pattern || '');
+  const s = String(id || '');
+  if (!p || !s || s.startsWith(RESERVED_SECRET_PREFIX)) return false;
+  return p.endsWith('*') ? s.startsWith(p.slice(0, -1)) && s.length > p.length - 1 : p === s;
+}
+
+/** The secret declaration in a tool's permissions that covers this saved secret name, or null. */
+export const findDeclaredSecret = (perms, id) =>
+  (perms?.secrets || []).find(s => secretPatternMatches(s.id, id)) || null;

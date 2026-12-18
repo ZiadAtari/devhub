@@ -20,6 +20,7 @@ import {
   validateToolPack,
 } from './tool-schema.js';
 import { createScriptRunner } from './tool-worker.js';
+import { toolSecretHost } from './secret-ops.js';
 
 export const CUSTOM_TOOLS_DATA_KEY = 'custom-tools';
 export const BUILTIN_TOOL_KIND = 'devhub-builtin-tool';
@@ -356,7 +357,18 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
 
   const params = defaultValuesForFields(spec.params || [], null);
   const initialInput = ctx.input != null ? String(ctx.input) : spec.sampleInput || '';
-  const runner = createScriptRunner();
+  const secretHost = toolSecretHost(spec, { openSetup: prefill => Hub.openSecrets?.({ prefill }) });
+  const runner = createScriptRunner({
+    hostCall: (method, args) =>
+      secretHost.call(method, args).catch(err => {
+        if (err && err.name === 'MissingSecretError') {
+          toast(err.message, 'error', {
+            action: { label: 'Set up', run: () => Hub.openSecrets?.({ prefill: err.secret }) },
+          });
+        }
+        throw err;
+      }),
+  });
   let lastCopyText = '';
 
   el.innerHTML = `<div class="split">
