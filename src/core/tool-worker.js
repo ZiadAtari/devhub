@@ -41,6 +41,12 @@ const __helpers = {
     signJwt: opts => __hostCall('secrets.signJwt', [opts || {}]),
     setup: id => __hostCall('secrets.setup', [id]),
   }),
+  net: Object.freeze({
+    request: opts => __hostCall('net.request', [opts]),
+    get: (url, opts) => __hostCall('net.request', [Object.assign({}, opts || {}, { url, method: 'GET' })]),
+    post: (url, body, opts) =>
+      __hostCall('net.request', [Object.assign({}, opts || {}, { url, method: 'POST', body })]),
+  }),
   lines: s => String(s ?? '').split(/\\r?\\n/),
   parseJson: s => JSON.parse(String(s ?? '')),
   prettyJson: v => JSON.stringify(v, null, 2),
@@ -224,6 +230,7 @@ export function normalizeScriptResult(res) {
           cols: res.table.cols.map(c => String(c)),
           rows: res.table.rows.map(r => (Array.isArray(r) ? r.map(c => String(c ?? '')) : [String(r ?? '')])),
         },
+        ...(typeof res.caption === 'string' && res.caption ? { caption: res.caption.slice(0, 300) } : {}),
       };
     }
     if (Array.isArray(res.findings)) {

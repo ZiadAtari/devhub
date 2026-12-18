@@ -153,22 +153,23 @@ sequenceDiagram
 #### Limits & Security Contract
 
 - **Max script code:** `262,144` chars (**256 KB**) | **Max runtime input:** `2,000,000` chars | **Max `params`:** 20 fields.
-- **Blocked worker globals:** `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `navigator` throw immediately inside the worker.
+- **Blocked worker globals:** `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `navigator` throw immediately inside the worker. Network requests go through `helpers.net` instead (see [1.8](#18-network-requests)).
 - **Timeouts:** `2,000 ms` for one-shot scripts and live `setup()`; `1,000 ms` per live `frame()`.
 - **Max Canvas Size:** `2048 × 2048 px`; **Max File/Blob Transfers:** `32 MB` for image paste/drop, `download`, `copy`, and `keep`.
 - **Execution wrapper:** Your code executes inside `function(input, params, helpers) { ... }`. Returning a `Promise` is supported (`await`-ed by the runner); do not use bare top-level `await` outside an `async` function.
 
 #### `helpers` API & Return Shapes
 
-| Helper                                          | Signature & Behavior                                                              |
-| ----------------------------------------------- | --------------------------------------------------------------------------------- |
-| `helpers.lines(s)`                              | Split string into lines (`/\r?\n/`).                                              |
-| `helpers.parseJson(s)`                          | Strict `JSON.parse`.                                                              |
-| `helpers.prettyJson(v)`                         | `JSON.stringify(v, null, 2)`.                                                     |
-| `helpers.urlEncode(s)` / `helpers.urlDecode(s)` | Safe URI component helpers.                                                       |
-| `helpers.b64Encode(s)` / `helpers.b64Decode(s)` | UTF-8 safe Base64 helpers.                                                        |
-| `helpers.canvas(w = 320, h = 200)`              | Creates an `OffscreenCanvas` (dimensions clamped `1..2048`) for one-shot drawing. |
-| `helpers.secrets.*`                             | Use saved secrets without seeing them (async). See [1.7 Secrets](#17-secrets).    |
+| Helper                                          | Signature & Behavior                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `helpers.lines(s)`                              | Split string into lines (`/\r?\n/`).                                                 |
+| `helpers.parseJson(s)`                          | Strict `JSON.parse`.                                                                 |
+| `helpers.prettyJson(v)`                         | `JSON.stringify(v, null, 2)`.                                                        |
+| `helpers.urlEncode(s)` / `helpers.urlDecode(s)` | Safe URI component helpers.                                                          |
+| `helpers.b64Encode(s)` / `helpers.b64Decode(s)` | UTF-8 safe Base64 helpers.                                                           |
+| `helpers.canvas(w = 320, h = 200)`              | Creates an `OffscreenCanvas` (dimensions clamped `1..2048`) for one-shot drawing.    |
+| `helpers.secrets.*`                             | Use saved secrets without seeing them (async). See [1.7 Secrets](#17-secrets).       |
+| `helpers.net.*`                                 | Requests to granted hosts (async). See [1.8 Network requests](#18-network-requests). |
 
 **One-Shot Return Shapes:**
 
@@ -176,7 +177,7 @@ sequenceDiagram
 - `{ error: string }` → Error banner
 - `{ output, lang? }` → Highlighted JSON if `lang === 'json'`, else plain `<pre>`
 - `{ kv: [[key, value], ...] }` → Two-column key-value grid
-- `{ table: { cols: string[], rows: any[][] } }` → HTML table (copies as TSV)
+- `{ table: { cols: string[], rows: any[][] }, caption?: string }` → HTML table (copies as TSV), with an optional one-line caption above it (max 300 chars)
 - `{ findings: [{ level: 'err'|'warn'|'ok'|'info', msg }] }` → Diagnostic severity list
 - `OffscreenCanvas` or `{ canvas: OffscreenCanvas, caption?, pixelated? }` → Transfers an `ImageBitmap` to display crisp generated graphics
 - Any other object / array → Formatted, syntax-highlighted JSON
@@ -236,7 +237,7 @@ A tool can declare what it needs beyond its sandbox in an optional `permissions`
 
 **Consent.** Hosts and secrets are elevated capabilities. The review screen (on import, sync or first run) lists each one with a checkbox, and only what the user leaves ticked is granted. The grant is pinned to a SHA-256 digest of the script code plus its permissions, so changing either asks again. Grants live in `capability-trust` in this browser and never sync or export. Customize > Permissions lists every grant, with a button to remove a single host or secret and a **Revoke all** button.
 
-> **Status:** secrets work today through `helpers.secrets` (see 1.7). Network requests (`helpers.net.request`) arrive in a later release, so declaring hosts today grants nothing a tool can use yet.
+> Secrets are used through `helpers.secrets` (see 1.7) and hosts through `helpers.net` (see 1.8). Streaming responses (`stream: true`) arrive in a later release.
 
 | Script review                                                                               | Customize > Permissions                                                                                          | Offline-only badge                                                                                    |
 | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -270,11 +271,53 @@ const sig = await helpers.secrets.sign({ id: 'hook-key', alg: 'HMAC-SHA256', dat
 return { kv: [['X-Signature', 'sha256=' + sig]] };
 ```
 
+To send a secret in a request, put `{{secret:id}}` in a header, the URL or the body (see 1.8). DevHub fills in the value only after checking that the secret is declared, granted and bound to that host.
+
 Built-in tools use the vault through `savedKeyField(input, { kinds })` from `src/core/secret-picker.js`: it adds a **Key source** select next to a key field ("Type it", each matching saved secret, "Save a key…"). Hash & HMAC and JWT use it.
 
 | Customize > Secrets                                                     | Set up from a tool                                                     | Authenticator sample                                                                    |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | ![Secrets page with two saved secrets](images/tool-secrets/secrets.png) | ![The Secrets form filled in by a tool](images/tool-secrets/setup.png) | ![Authenticator showing two codes](../samples/tools/totp/screenshots/2-codes-light.png) |
+
+### 1.8 Network requests
+
+A script tool that declares `permissions.network` can make HTTP requests through DevHub. The worker itself still has no `fetch`: each call goes to DevHub's **network broker** in the page, which checks it, sends it and hands back the response.
+
+```js
+// permissions: { network: { hosts: ['https://registry.npmjs.org'] } }
+const r = await helpers.net.get('https://registry.npmjs.org/react/latest', { responseType: 'json' });
+return r.ok ? `react ${r.body.version}` : { error: `HTTP ${r.status}` };
+```
+
+| Call (all return Promises)                                                            | Notes                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `helpers.net.request({ url, method, headers, query, body, responseType, timeoutMs })` | `method` GET (default), HEAD, POST, PUT, PATCH, DELETE or OPTIONS. `query` is added to the URL. An object `body` is sent as JSON. `responseType` `auto` (default), `text`, `json` or `blob`. `timeoutMs` up to 120,000 (default 60,000). |
+| `helpers.net.get(url, opts)`                                                          | Same as `request` with `method: 'GET'`.                                                                                                                                                                                                  |
+| `helpers.net.post(url, body, opts)`                                                   | Same as `request` with `method: 'POST'`.                                                                                                                                                                                                 |
+
+The result is `{ ok, status, statusText, url, redirected, headers, body, ms }`. `body` is parsed JSON when the response says it is JSON (or you asked for `json`), a `Blob` for binary types, and text otherwise. A non-2xx status is a normal result (`ok: false`); a refused or failed request rejects with a plain-language message.
+
+**What DevHub checks, in order:**
+
+1. The tool didn't declare `network: "never"`.
+2. DevHub is **Online** and the build allows the host (an `allowlist` build only reaches its listed hosts).
+3. The tool holds a grant for the host. Declared `hosts` are granted on the review screen. With `userHosts: true`, a host the tool wasn't granted shows **Let _tool_ connect to _host_?** the first time, and the answer is remembered.
+4. Every `{{secret:id}}` in the URL, a header or the body is declared, granted, saved, and bound to this host (both the declaration's `hosts` and the secret's own **Sent only to**). Use `{{secret:id|base64}}` to Base64-encode a value, for example `Authorization: Basic {{secret:login|base64}}` with a `user:password` secret.
+5. The tool is under its limits: 4 requests at once and 60 a minute.
+
+**How it's sent:** no cookies or browser credentials (`credentials: 'omit'`), no referrer. A request that carries a secret never follows a redirect; any other request may only be redirected to the same origin or to a host the tool can reach. Responses over 10 MB and request bodies over 10 MB are refused. `Cookie`, `Host`, `Origin`, `Referer` and `Sec-*` headers can't be set. While a request is pending, the script's time budget is paused and the tool shows **Cancel request**. Tools that declare network access don't run as you type: press **Run**.
+
+**Request log:** Customize > Network lists the last 200 requests (tool, method, host, path, status or error, size, time). Query strings, headers and bodies are never recorded, and a secret in the path shows as `{{secret:id}}`.
+
+**Relays:** some services don't send the CORS headers a browser page needs, so no page can read their answers. If you run your own forwarder, add it under Customize > Network > Relays for that host. DevHub then sends the same method, headers and body to the relay URL, with the real address in an `X-DevHub-Target` header, and the relay is expected to forward the request and return the answer with CORS headers. The relay must be `https` (or `http` on localhost) and the build must allow it. DevHub doesn't ship or recommend a relay: it sees every request, secrets included.
+
+**Built-in tools** get the same broker as `ctx.net` in `render(el, ctx)`: `ctx.net.available()` is true in builds that let tools use the network, and `ctx.net.request(opts, { signal })` works as above. Built-in tools ask on first use for every host. JWT uses it for **Fetch keys from issuer** (OpenID discovery, then `/.well-known/jwks.json`).
+
+**Builds:** the broker is only bundled where the CSP lets anything out (`online` and `allowlist` builds). `toolNetwork: false` in a build config, or `--tool-network off` on the CLI, leaves it out of those too, for a build that should sync but never let tools call out.
+
+| Network log and relays                                                       | First-use approval                                                     | npm Latest sample                                                                               |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| ![Customize > Network with recent requests](images/tool-network/network.png) | ![JWT asking to connect to an issuer](images/tool-network/approve.png) | ![npm Latest showing outdated dependencies](../samples/tools/npm-latest/screenshots/result.png) |
 
 ---
 

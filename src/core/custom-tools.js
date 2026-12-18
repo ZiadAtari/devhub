@@ -20,7 +20,8 @@ import {
   validateToolPack,
 } from './tool-schema.js';
 import { createScriptRunner } from './tool-worker.js';
-import { toolSecretHost } from './secret-ops.js';
+import { setupPrefill, toolSecretHost } from './secret-ops.js';
+import { networkRequest } from './permissions.js';
 
 export const CUSTOM_TOOLS_DATA_KEY = 'custom-tools';
 export const BUILTIN_TOOL_KIND = 'devhub-builtin-tool';
@@ -287,7 +288,7 @@ function renderScriptResult(outBox, res) {
     return res.kv.map(([k, v]) => `${k}: ${v}`).join('\n');
   }
   if (res.kind === 'table') {
-    outBox.innerHTML = `<table class="tbl"><thead><tr>${res.table.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${res.table.rows.map(r => `<tr>${r.map(c => `<td class="mono">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    outBox.innerHTML = `${res.caption ? `<div class="ct-table-cap muted">${esc(res.caption)}</div>` : ''}<table class="tbl"><thead><tr>${res.table.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${res.table.rows.map(r => `<tr>${r.map(c => `<td class="mono">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     return [res.table.cols.join('\t'), ...res.table.rows.map(r => r.join('\t'))].join('\n');
   }
   if (res.kind === 'findings') {
@@ -358,17 +359,40 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   const params = defaultValuesForFields(spec.params || [], null);
   const initialInput = ctx.input != null ? String(ctx.input) : spec.sampleInput || '';
   const secretHost = toolSecretHost(spec, { openSetup: prefill => Hub.openSecrets?.({ prefill }) });
+  // Network calls (helpers.net.*) go to the broker, which only builds that let tools use the network include.
+  let netCtrl = new AbortController();
+  let netPending = 0;
+  const netHost = Hub.net?.toolHost ? Hub.net.toolHost(spec, { signal: () => netCtrl.signal }) : null;
+  const offerSetup = err => {
+    if (err && err.secret) {
+      const prefill = err.name === 'MissingSecretError' ? err.secret : setupPrefill(err.secret);
+      toast(err.message, 'error', { action: { label: 'Set up', run: () => Hub.openSecrets?.({ prefill }) } });
+    }
+    throw err;
+  };
+  const showCancel = () => {
+    const b = $('.ct-cancel', el);
+    if (b) b.hidden = netPending === 0;
+  };
   const runner = createScriptRunner({
-    hostCall: (method, args) =>
-      secretHost.call(method, args).catch(err => {
-        if (err && err.name === 'MissingSecretError') {
-          toast(err.message, 'error', {
-            action: { label: 'Set up', run: () => Hub.openSecrets?.({ prefill: err.secret }) },
-          });
-        }
-        throw err;
-      }),
+    hostCall: (method, args) => {
+      if (!String(method).startsWith('net.')) return secretHost.call(method, args).catch(offerSetup);
+      if (!netHost) return Promise.reject(new Error("This DevHub build doesn't let tools use the network"));
+      netPending++;
+      showCancel();
+      return netHost
+        .call(method, args)
+        .catch(offerSetup)
+        .finally(() => {
+          netPending = Math.max(0, netPending - 1);
+          showCancel();
+        });
+    },
   });
+  const abortRequests = () => {
+    netCtrl.abort();
+    netCtrl = new AbortController();
+  };
   let lastCopyText = '';
 
   el.innerHTML = `<div class="split">
@@ -382,7 +406,7 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
       </div>
     </div>
     <div class="panel">
-      <div class="panel-head"><h3>Output</h3><div class="spacer"></div><span class="chip ct-ms" hidden></span></div>
+      <div class="panel-head"><h3>Output</h3><div class="spacer"></div><button type="button" class="btn sm ct-cancel" hidden>${icon('x', 13)} Cancel request</button><span class="chip ct-ms" hidden></span></div>
       <div class="ct-scr-out"></div>
       <div class="row ct-scr-actions" style="margin-top:10px;gap:6px;flex-wrap:wrap">
         <button type="button" class="btn sm primary ct-copy">${icon('copy', 14)} Copy</button>
@@ -405,6 +429,7 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
 
   const exec = () => {
     stopLive();
+    abortRequests();
     runner.run({ code: spec.code, input: inp.value, params }, res => {
       if (!el.isConnected) {
         res.session?.stop();
@@ -439,6 +464,9 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   }
   inp.addEventListener('input', debouncedExec);
   $('.ct-run-btn', el).addEventListener('click', exec);
+  $('.ct-cancel', el).addEventListener('click', abortRequests);
+  // A tool that calls the network runs when you press Run, not on every keystroke.
+  if (networkRequest(spec.permissions)) autoChk.checked = false;
   $('.ct-copy', el).addEventListener('click', () => Hub.copy(lastCopyText));
   wireHandoff(el, () => lastCopyText);
 
@@ -454,6 +482,7 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   return () => {
     el.removeEventListener('keydown', onKeyDown);
     stopLive();
+    abortRequests();
     runner.cancel();
   };
 }

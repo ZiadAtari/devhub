@@ -1,0 +1,65 @@
+/* ---------- tool network (Customize > Network, host approval) ---------- */
+.net-intro {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+}
+.net-log-wrap {
+  max-height: 340px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.net-log {
+  font-size: 12.5px;
+}
+.net-log th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}
+.net-log td {
+  vertical-align: middle;
+}
+.net-log .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.net-log td.mono {
+  max-width: 340px;
+}
+.net-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.net-limits {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+.net-relay {
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.net-relay-url {
+  overflow-wrap: anywhere;
+}
+.net-relay-form {
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.net-relay-form .input {
+  flex: 1 1 220px;
+}
+.net-log td:nth-child(-n + 2) {
+  white-space: nowrap;
+}
+.net-log td.mono {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}

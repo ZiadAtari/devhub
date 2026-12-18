@@ -299,6 +299,10 @@
     white-space: pre-wrap;
     margin-left: 4px;
   }
+  .ct-table-cap {
+    margin-bottom: 8px;
+    font-size: 12.5px;
+  }
   .ct-canvas-cap {
     margin-top: 6px;
     font-size: 12.5px;

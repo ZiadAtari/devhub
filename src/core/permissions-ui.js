@@ -21,7 +21,7 @@ function grantCard(rec) {
   const chip = (label, attrs, title) =>
     `<span class="chip perm-chip"><span class="mono">${esc(label)}</span><button type="button" class="perm-x" ${attrs} title="${esc(title)}" aria-label="${esc(title)}">${icon('x', 12)}</button></span>`;
   return `<div class="panel perm-card" data-perm-tool="${esc(rec.id)}">
-    <div class="row perm-card-head"><b>${esc(toolName(rec.id))}</b><span class="faint perm-meta">Script trusted${rec.grantedAt ? ' · ' + esc(relTime(rec.grantedAt)) : ''}</span><div class="spacer"></div><button type="button" class="btn sm danger" data-perm-revoke="${esc(rec.id)}">Revoke all</button></div>
+    <div class="row perm-card-head"><b>${esc(toolName(rec.id))}</b><span class="faint perm-meta">${rec.builtin ? 'Built-in tool' : 'Script trusted'}${rec.grantedAt ? ' · ' + esc(relTime(rec.grantedAt)) : ''}</span><div class="spacer"></div><button type="button" class="btn sm danger" data-perm-revoke="${esc(rec.id)}">Revoke all</button></div>
     ${
       hosts.length
         ? `<div class="perm-row"><span class="perm-label">Hosts</span><div class="perm-chips">${hosts
@@ -55,7 +55,7 @@ export function renderPermissionsSection(body, { rerender }) {
   body.innerHTML = `<section class="settings-sec">
       <div class="settings-sec-head"><h3>Tool access</h3></div>
       <p class="muted perm-intro">Tools ask before they reach a website or use a saved secret, and only while DevHub is Online. What you allow is kept in this browser only. It never syncs or goes into backups.</p>
-      ${grants.length ? grants.map(grantCard).join('') : `<div class="panel perm-empty">${icon('shield', 16)} <span>No custom tool has been given access yet.</span></div>`}
+      ${grants.length ? grants.map(grantCard).join('') : `<div class="panel perm-empty">${icon('shield', 16)} <span>No tool has been given access yet.</span></div>`}
     </section>
     ${
       offline.length
@@ -82,10 +82,12 @@ export function renderPermissionsSection(body, { rerender }) {
       return rerender();
     }
     if (e.target.closest('[data-perm-revoke]')) {
+      const builtin = trustStore.get('tool', id)?.builtin;
       confirmDialog({
         title: `Revoke all access for ${toolName(id)}?`,
-        message:
-          'Its script stops running until you review and trust it again, and every host and secret it was allowed is removed.',
+        message: builtin
+          ? 'Every host it was allowed is removed. It asks again the next time it needs one.'
+          : 'Its script stops running until you review and trust it again, and every host and secret it was allowed is removed.',
         confirmLabel: 'Revoke',
         onConfirm: () => {
           trustStore.revoke('tool', id);

@@ -220,6 +220,24 @@ export const trustStore = {
     return rec;
   },
 
+  /** Starts an empty network grant for a built-in tool; hosts are added as the user approves them. */
+  grantBuiltin(toolId) {
+    if (!toolId) return null;
+    const map = readTrustMap();
+    const rec = {
+      kind: 'tool',
+      id: toolId,
+      builtin: true,
+      digest: '*',
+      capabilities: [],
+      grantedAt: Date.now(),
+      hosts: [],
+    };
+    map[trustKey('tool', toolId)] = rec;
+    writeTrustMap(map);
+    return rec;
+  },
+
   revoke(kind, id) {
     if (!id) return false;
     const map = readTrustMap();

@@ -6,7 +6,7 @@ import as-is, plus the script that generates it, so you can read how it's built 
 - **Style Packs** change how DevHub looks and moves. Import one from **Customize → Themes → Import pack…**.
 - **Custom tools** add new tools to the sidebar. Import one from **Customize → Tools → Import tool**.
 
-Both are plain JSON. Packs with custom CSS and tools with scripts ask for your consent on import, and every sample works offline.
+Both are plain JSON. Packs with custom CSS and tools with scripts ask for your consent on import, and every sample except npm Latest works offline.
 
 ## Style Packs
 
@@ -47,6 +47,7 @@ Shared helpers (fonts, SVG data URIs, staggered delays, prettier output) are in 
 | [Easing Lab](tools/easing-lab/) | Drag cubic-bezier handles or tune a spring, watch live previews, copy the CSS. |
 | [Pixel Inspector](tools/pixel-inspector/) | Drop or paste a screenshot, zoom, measure gaps with edge snapping, pick colours and check WCAG contrast. |
 | [Authenticator](tools/totp/) | 2FA codes from seeds saved in **Customize → Secrets**. Shows how a tool uses a secret without ever seeing it. |
+| [npm Latest](tools/npm-latest/) | Paste a `package.json` and see which dependencies are behind their latest npm release. Shows how a tool uses the network through DevHub, limited to the one host it declares. |
 
 The tools take their colours and fonts from the active pack, so each sample pack restyles them too.
 
