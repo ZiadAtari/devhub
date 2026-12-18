@@ -1,8 +1,8 @@
 # Botanica
 
 A herbarium by day and a greenhouse at night. A eucalyptus sprig sways at the corner of Home, a vine grows in under
-the date, cards sprout into place and flip their leaf-cut corners when you hover them. By day, soft pollen drifts
-and the pointer casts dappled sunlight; at night fireflies blink in the dark and the pointer becomes a lantern.
+the date, cards sprout into place and flip their leaf-cut corners when you hover them. By day, soft pollen drifts;
+at night fireflies blink in the dark.
 
 | Day | Night |
 | --- | --- |
@@ -22,7 +22,7 @@ trust its custom CSS. Needs DevHub v1.0.0+.
 | Per-tool components | `"tool:tasks"` puts the Tasks board on dot-ruled specimen paper. |
 | Shapes in components | Leaf-cut radii (`[3, 16, 3, 16]`) on cards, slots, tickets, modals and toasts. |
 | Fonts | Fraunces (display, variable weight), Figtree (sans), DM Mono (mono). |
-| Effects | `grain` as paper fibre, a warm `vignette`, `pointer` for the sunlight / lantern. |
+| Effects | `grain` as paper fibre, a warm `vignette`. |
 | Fireflies | Two radial-gradient layers (`#app::before`, `#sidebar::after`) drift with transforms and blink with opacity, at different speeds. |
 
 ## Low graphics

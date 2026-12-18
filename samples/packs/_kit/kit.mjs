@@ -5,8 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import prettier from 'prettier';
-import { validatePack } from '../../../src/core/theme-schema.js';
+import { formatPack } from '../../../scripts/lib/pack-file.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CACHE = path.join(HERE, '..', '.cache');
@@ -94,13 +93,8 @@ export async function writePack(dir, pack) {
     if (c.length > 16384) throw new Error(`${s} customCss is ${c.length} chars (cap 16384)`);
     if (/[<>]/.test(c)) throw new Error(`${s} customCss contains < or >, which the sanitizer strips`);
   }
-  // Validate exactly as DevHub's importer does, and refuse to write a pack that would lose anything on import.
-  const r = validatePack(JSON.stringify(pack), { lenient: true });
-  if (!r.ok) throw new Error(r.error);
-  if (r.warnings?.length) throw new Error('Pack has warnings:\n  ' + r.warnings.join('\n  '));
   const file = path.join(dir, `devhub-pack-${pack.id}.json`);
-  const config = (await prettier.resolveConfig(file)) || {};
-  fs.writeFileSync(file, await prettier.format(JSON.stringify(pack), { ...config, parser: 'json' }));
+  fs.writeFileSync(file, await formatPack(pack, file));
   const kb = n => (n / 1024).toFixed(1) + ' KB';
   console.log(`${path.relative(process.cwd(), file)}  ${kb(fs.statSync(file).size)}`);
   for (const s of ['dark', 'light']) console.log(`  ${s} customCss ${kb((pack.schemes?.[s]?.customCss || '').length)}`);

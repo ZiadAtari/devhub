@@ -487,7 +487,9 @@ DevHub.register({
   - Always pass `el` (`$('#id', el)`, `$$('.sel', el)`) rather than global `document.querySelector`.
   - Avoid `data-copy="#my-id"` where possible or pair with unique scoped IDs; `ui.js` looks up `data-copy` selectors against `document`.
   - Use `ctx.actions` (`#tb-actions` in primary, `#wb-split-actions` in split) for header action buttons.
-- **UI Primitives & Helpers exposed on `DevHub`:** `toast`, `copy`, `download`, `pickFile`, `modal`, `icon`, `$`, `$$`, `esc`, `debounce`, `isMac`, `utf8enc`, `toHex`, `fromHex`, `bytesToB64`, `b64ToBytes`, `b64url`, `bytesToText`, `randInt`, `hlJSON`, `relTime`, `pad2`, `todayStr`, `fmtDate`, `isTyping`.
+- **UI Primitives & Helpers exposed on `DevHub`:** `toast`, `copy`, `download`, `pickFile`, `modal`, `confirmDialog`, `icon`, `$`, `$$`, `esc`, `debounce`, `isMac`, `utf8enc`, `toHex`, `fromHex`, `bytesToB64`, `b64ToBytes`, `b64url`, `bytesToText`, `randInt`, `hlJSON`, `relTime`, `pad2`, `todayStr`, `fmtDate`, `isTyping`.
+
+- **Imports from `src/core`:** a built-in tool imports `DevHub` from `core/hub.js` and uses the facade above for everything it offers. Import another core module directly only for an optional feature that isn't on the facade and should be bundled only with the tools that use it (for example `core/sandbox.js` in Regex or `core/secret-picker.js` in Hash and JWT). Never import a core module for a helper the facade already has.
 
 ### 2.4 Styling tools so Style Packs reach them
 
