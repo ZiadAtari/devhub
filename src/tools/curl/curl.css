@@ -1,67 +1,69 @@
-.cu-hrow {
-  display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) auto;
-  gap: 6px;
-  margin-bottom: 6px;
-}
+@layer tool {
+  .cu-hrow {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) auto;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
 
-/* Environments and Send */
-.cu-env-bar {
-  padding: 10px 16px;
-}
-.cu-env-row {
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.cu-env-row > label,
-.cu-env-tools > label {
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.cu-env-hint,
-.cu-env-note {
-  font-size: 12px;
-}
-#cu-env-box {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-.cu-env-tools {
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 6px 0;
-}
-#cu-env-name {
-  width: 180px;
-}
-.cu-res {
-  margin-top: 14px;
-}
-.cu-res-meta {
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
-.cu-res-url {
-  font-size: 12px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cu-res-body {
-  max-height: 480px;
-  overflow: auto;
-}
-.cu-res-h {
-  margin-top: 8px;
-}
-.cu-res-h summary {
-  cursor: pointer;
-  font-size: 12.5px;
-}
-.cu-res-note {
-  font-size: 12px;
-  margin-top: 6px;
+  /* Environments and Send */
+  .cu-env-bar {
+    padding: 10px 16px;
+  }
+  .cu-env-row {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .cu-env-row > label,
+  .cu-env-tools > label {
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .cu-env-hint,
+  .cu-env-note {
+    font-size: 12px;
+  }
+  #cu-env-box {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .cu-env-tools {
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 6px 0;
+  }
+  #cu-env-name {
+    width: 180px;
+  }
+  .cu-res {
+    margin-top: 14px;
+  }
+  .cu-res-meta {
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .cu-res-url {
+    font-size: 12px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cu-res-body {
+    max-height: 480px;
+    overflow: auto;
+  }
+  .cu-res-h {
+    margin-top: 8px;
+  }
+  .cu-res-h summary {
+    cursor: pointer;
+    font-size: 12.5px;
+  }
+  .cu-res-note {
+    font-size: 12px;
+    margin-top: 6px;
+  }
 }

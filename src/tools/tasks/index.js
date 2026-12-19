@@ -100,7 +100,7 @@ function cardHTML(t) {
     (others ? `<span class="meta-i" title="Links and context">${icon('link', 12)} ${others}</span>` : '') +
     (notes ? `<span class="meta-i" title="Notes">${icon('note', 12)} ${notes}</span>` : '');
   return `<article class="card pr-${t.priority}${t.archived ? ' archived' : ''}${t.status === 'done' ? ' is-done' : ''}${working ? ' is-working' : ''}${blockers.length ? ' is-blocked' : ''}" draggable="true" data-id="${esc(t.id)}">
-    <div class="card-top"><span class="tid">${esc(t.id)}</span>${parent ? `<span class="card-parent" title="Subtask of ${esc(parent.id)}: ${esc(parent.title)}">↳ ${esc(parent.id)}</span>` : ''}${working ? '<span class="card-working"><span class="pulse"></span>Working</span>' : ''}${t.priority <= 2 ? `<span class="pri-badge">${PRI[t.priority]}</span>` : ''}</div>
+    <div class="card-top"><span class="pdot" aria-hidden="true"></span><span class="tid">${esc(t.id)}</span>${parent ? `<span class="card-parent" title="Subtask of ${esc(parent.id)}: ${esc(parent.title)}">↳ ${esc(parent.id)}</span>` : ''}${working ? '<span class="card-working"><span class="pulse"></span>Working</span>' : ''}${t.priority <= 2 ? `<span class="pri-badge">${PRI[t.priority]}</span>` : ''}</div>
     <div class="card-title">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}</div>
     ${meta ? `<div class="card-meta">${meta}</div>` : ''}
   </article>`;

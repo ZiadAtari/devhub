@@ -1,30 +1,32 @@
-.jwt-raw {
-  font-family: var(--mono);
-  font-size: 13px;
-  word-break: break-all;
-  line-height: 1.6;
-}
-.jwt-h {
-  color: var(--err);
-}
-.jwt-p {
-  color: var(--accent2);
-}
-.jwt-s {
-  color: var(--accent);
-}
-.claims {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.claims td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
-}
-.claims td:first-child {
-  font-family: var(--mono);
-  color: var(--muted);
-  width: 90px;
+@layer tool {
+  .jwt-raw {
+    font-family: var(--mono);
+    font-size: 13px;
+    word-break: break-all;
+    line-height: 1.6;
+  }
+  .jwt-h {
+    color: var(--err);
+  }
+  .jwt-p {
+    color: var(--accent2);
+  }
+  .jwt-s {
+    color: var(--accent);
+  }
+  .claims {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .claims td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .claims td:first-child {
+    font-family: var(--mono);
+    color: var(--muted);
+    width: 90px;
+  }
 }

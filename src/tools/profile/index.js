@@ -31,8 +31,7 @@ function fromCpuProfile(p) {
       },
     ]),
   );
-  let unit = 'samples',
-    total = 0;
+  let unit = 'samples';
   if (p.samples && p.samples.length) {
     const d = p.timeDeltas || [],
       avg = (p.endTime - p.startTime || p.samples.length) / p.samples.length;
@@ -41,13 +40,11 @@ function fromCpuProfile(p) {
       if (!n) return;
       const dt = d[i + 1] != null ? Math.max(0, d[i + 1]) : avg;
       n.self += dt;
-      total += dt;
     });
     unit = 'us';
   } else
     p.nodes.forEach(n => {
       byId.get(n.id).self = n.hitCount || 0;
-      total += n.hitCount || 0;
     });
   byId.forEach(n => {
     n.children = n.kids.map(k => byId.get(k)).filter(Boolean);

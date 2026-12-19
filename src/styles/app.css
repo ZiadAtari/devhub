@@ -509,7 +509,7 @@
     height: 24px;
     border-radius: var(--radius-sm);
     overflow: hidden;
-    border: 1px solid rgba(128, 128, 128, 0.28);
+    border: 1px solid var(--border);
     flex: none;
   }
   .cust-preview-rail {
@@ -1058,7 +1058,7 @@
     width: 13px;
     height: 13px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--on-accent);
     transition: transform 0.15s;
   }
   .cust-switch.on .cust-switch-thumb {

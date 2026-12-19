@@ -906,7 +906,7 @@ const EASINGS = {
   ease: 'ease',
   'ease-out': 'cubic-bezier(.2,.7,.2,1)',
   'ease-in-out': 'cubic-bezier(.65,0,.35,1)',
-  spring: 'cubic-bezier(.34,1.56,.64,1)',
+  spring: 'cubic-bezier(0.22, 1, 0.36, 1)',
   snap: 'cubic-bezier(.2,.9,.1,1)',
 };
 

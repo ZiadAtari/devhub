@@ -352,9 +352,8 @@ DevHub.register({
       [...$('#rx-lang', el).children].forEach(b => b.classList.toggle('on', b.dataset.v === lang));
       $('#rx-err', el).innerHTML = '';
       repl.disabled = !userepl.checked;
-      let re;
       try {
-        re = new RegExp(src.value, mem.flags);
+        new RegExp(src.value, mem.flags);
       } catch (e) {
         runner.cancel();
         $('#rx-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;

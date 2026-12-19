@@ -770,10 +770,17 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
       }
     }
   });
+  const releasePointer = e => {
+    if (!mouse.down) return;
+    Object.assign(mouse, e ? pos(e) : {}, { down: false, buttons: 0, pressure: 0 });
+    push({ type: 'up', x: mouse.x, y: mouse.y, button: e?.button ?? 0, ...(e ? mods(e) : {}) });
+  };
   canvas.addEventListener('pointerup', e => {
     Object.assign(mouse, pos(e), { down: false, buttons: e.buttons, pressure: 0 });
     push({ type: 'up', x: mouse.x, y: mouse.y, button: e.button, ...mods(e) });
   });
+  canvas.addEventListener('pointercancel', releasePointer);
+  canvas.addEventListener('lostpointercapture', releasePointer);
   canvas.addEventListener('pointerleave', () => {
     mouse.inside = false;
   });
@@ -803,7 +810,10 @@ function startLiveView(outBox, res, getState, { keepKey = '', name = '' } = {}) 
     keys.add(e.key);
   });
   canvas.addEventListener('keyup', e => keys.delete(e.key));
-  canvas.addEventListener('blur', () => keys.clear());
+  canvas.addEventListener('blur', () => {
+    keys.clear();
+    releasePointer(null);
+  });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 
   // Images pasted (Ctrl+V with the canvas focused) or dropped on the canvas reach the tool as

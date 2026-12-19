@@ -26,7 +26,11 @@ describe('built-in themes', () => {
 
       it('matches the generator output (run node scripts/themes/build.mjs)', async () => {
         const config = (await prettier.resolveConfig(file)) || {};
-        expect(raw).toBe(await prettier.format(JSON.stringify(pack), { ...config, parser: 'json' }));
+        const expected = (await prettier.format(JSON.stringify(pack), { ...config, parser: 'json' })).replace(
+          /\r\n/g,
+          '\n',
+        );
+        expect(raw.replace(/\r\n/g, '\n')).toBe(expected);
       });
 
       it('is a Schema v3 pack that imports without warnings', () => {
