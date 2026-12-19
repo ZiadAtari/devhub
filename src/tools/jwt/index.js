@@ -98,13 +98,13 @@ DevHub.register({
   render(el, ctx) {
     el.innerHTML = `<div style="max-width:1100px">
       <div class="panel"><div class="panel-head"><h3>Token</h3><div class="spacer"></div><span id="jw-status"></span></div>
-        <textarea class="input mono" id="jw-in" rows="4" style="width:100%" placeholder="Paste a JWT (with or without “Bearer ”)" spellcheck="false"></textarea>
+        <textarea class="input mono" id="jw-in" rows="4" style="width:100%" aria-label="Encoded JWT" placeholder="Paste a JWT (with or without “Bearer ”)" spellcheck="false"></textarea>
         <div id="jw-err"></div>
         <div class="jwt-raw" id="jw-raw" style="margin-top:10px"></div></div>
       <div id="jw-parts" hidden>
         <div class="grid2">
-          <div class="panel"><div class="panel-head"><h3>Header</h3><div class="spacer"></div><button class="btn sm ghost" data-copy="#jw-h">${icon('copy', 14)}</button></div><pre class="code" id="jw-h"></pre></div>
-          <div class="panel"><div class="panel-head"><h3>Payload</h3><div class="spacer"></div><button class="btn sm ghost" data-copy="#jw-p">${icon('copy', 14)}</button></div><pre class="code" id="jw-p"></pre></div>
+          <div class="panel"><div class="panel-head"><h3>Header</h3><div class="spacer"></div><button type="button" class="btn sm ghost" data-copy="#jw-h" aria-label="Copy JWT header" title="Copy JWT header">${icon('copy', 14)}</button></div><pre class="code" id="jw-h"></pre></div>
+          <div class="panel"><div class="panel-head"><h3>Payload</h3><div class="spacer"></div><button type="button" class="btn sm ghost" data-copy="#jw-p" aria-label="Copy JWT payload" title="Copy JWT payload">${icon('copy', 14)}</button></div><pre class="code" id="jw-p"></pre></div>
         </div>
         <div class="grid2">
           <div class="panel"><div class="panel-head"><h3>Claims</h3></div><table class="claims" id="jw-claims"></table></div>
@@ -114,13 +114,13 @@ DevHub.register({
       </div>
       <details class="panel" id="jw-create"><summary style="cursor:pointer;font-weight:650">Create a test token (HS256 / HS384 / HS512)</summary>
         <div class="grid2" style="margin-top:14px">
-          <div><div class="lbl">Header</div><textarea class="input mono" id="jc-h" rows="4" style="width:100%" spellcheck="false">{\n  "alg": "HS256",\n  "typ": "JWT"\n}</textarea></div>
-          <div><div class="lbl">Payload</div><textarea class="input mono" id="jc-p" rows="8" style="width:100%" spellcheck="false"></textarea>
-            <div class="row" style="margin-top:6px"><button class="btn sm" data-exp="3600">exp +1h</button><button class="btn sm" data-exp="86400">exp +1d</button><button class="btn sm" data-exp="-60">expired</button><button class="btn sm" id="jc-iat">iat = now</button></div></div>
+          <div><label class="lbl" for="jc-h">Header</label><textarea class="input mono" id="jc-h" rows="4" style="width:100%" spellcheck="false">{\n  "alg": "HS256",\n  "typ": "JWT"\n}</textarea></div>
+          <div><label class="lbl" for="jc-p">Payload</label><textarea class="input mono" id="jc-p" rows="8" style="width:100%" spellcheck="false"></textarea>
+            <div class="row" style="margin-top:6px"><button type="button" class="btn sm" data-exp="3600">exp +1h</button><button type="button" class="btn sm" data-exp="86400">exp +1d</button><button type="button" class="btn sm" data-exp="-60">expired</button><button type="button" class="btn sm" id="jc-iat">iat = now</button></div></div>
         </div>
-        <div class="row" style="margin-top:12px"><input class="input mono" id="jc-s" placeholder="Secret" style="flex:1" spellcheck="false"><label class="check"><input type="checkbox" id="jc-b64"> Secret is Base64</label><button class="btn primary" id="jc-go">Sign</button></div>
+        <div class="row sec-key-row" style="margin-top:12px"><input class="input mono" id="jc-s" placeholder="Secret" aria-label="Signing secret" spellcheck="false"><label class="check"><input type="checkbox" id="jc-b64"> Secret is Base64</label><button type="button" class="btn primary" id="jc-go">Sign</button></div>
         <div id="jc-err"></div>
-        <div class="out-row" style="margin-top:12px"><div class="out" id="jc-out"></div><button class="btn icon" data-copy="#jc-out" title="Copy">${icon('copy')}</button><button class="btn" id="jc-use">Decode it</button></div>
+        <div class="out-row" style="margin-top:12px"><div class="out" id="jc-out"></div><button type="button" class="btn icon" data-copy="#jc-out" title="Copy" aria-label="Copy signed token">${icon('copy')}</button><button type="button" class="btn" id="jc-use">Decode it</button></div>
       </details></div>`;
     const inp = $('#jw-in', el);
     let cur = null;
@@ -205,10 +205,10 @@ DevHub.register({
       $('#jw-alg', el).textContent = alg;
       if (HS[alg])
         $('#jw-vbox', el).innerHTML =
-          `<div class="row"><input class="input mono" id="jv-s" placeholder="Shared secret" style="flex:1" spellcheck="false"><label class="check"><input type="checkbox" id="jv-b64"> Base64</label><button class="btn" id="jv-go">Verify</button></div>`;
+          `<div class="row sec-key-row"><input class="input mono" id="jv-s" placeholder="Shared secret" aria-label="Shared secret" spellcheck="false"><label class="check"><input type="checkbox" id="jv-b64"> Base64</label><button type="button" class="btn" id="jv-go">Verify</button></div>`;
       else if (ASYM[alg])
         $('#jw-vbox', el).innerHTML =
-          `<textarea class="input mono" id="jv-k" rows="5" style="width:100%" placeholder="Public key: PEM (-----BEGIN PUBLIC KEY-----), JWK or JWKS JSON" spellcheck="false"></textarea><div class="row" style="margin-top:8px"><button class="btn" id="jv-go">Verify</button>${issuerUrl(cur.payload) && ctx.net?.available() ? `<button class="btn ghost" id="jv-fetch" title="Download the issuer's public keys (JWKS)">${icon('download', 14)} Fetch keys from issuer</button>` : ''}${cur.header.kid ? `<span class="faint mono" style="font-size:12px">kid: ${esc(cur.header.kid)}</span>` : ''}</div>`;
+          `<textarea class="input mono" id="jv-k" rows="5" style="width:100%" aria-label="Public key PEM, JWK, or JWKS" placeholder="Public key: PEM (-----BEGIN PUBLIC KEY-----), JWK or JWKS JSON" spellcheck="false"></textarea><div class="row" style="margin-top:8px"><button type="button" class="btn" id="jv-go">Verify</button>${issuerUrl(cur.payload) && ctx.net?.available() ? `<button type="button" class="btn" id="jv-fetch" title="Download the issuer's public keys (JWKS)">${icon('download', 14)} Fetch keys from issuer</button>` : ''}${cur.header.kid ? `<span class="faint mono" style="font-size:11px">kid: ${esc(cur.header.kid)}</span>` : ''}</div>`;
       else
         $('#jw-vbox', el).innerHTML =
           `<div class="muted">${alg === 'none' ? 'Unsigned token (alg: none). There is nothing to verify.' : 'Verification is not supported for ' + esc(alg) + '.'}</div>`;
@@ -238,7 +238,22 @@ DevHub.register({
         $('#jv-k', el).value = JSON.stringify(r.body, null, 2);
         await verify();
       } catch (e) {
-        res.innerHTML = `<div class="msg err">${esc(e.message || String(e))}</div>`;
+        const canGoOnline =
+          e.code === 'blocked' && DevHub.connection?.isOffline?.() && DevHub.connection?.canToggleOnline?.();
+        const canAskAgain = e.code === 'denied' && DevHub.net?.clearDenied;
+        let actionHtml = '';
+        if (canGoOnline)
+          actionHtml =
+            ' <button type="button" class="btn sm" id="jw-go-online" style="margin-left:8px">Go Online &amp; retry</button>';
+        else if (canAskAgain)
+          actionHtml =
+            ' <button type="button" class="btn sm" id="jw-ask-again" style="margin-left:8px">Ask again</button>';
+        res.innerHTML = `<div class="msg err">${esc(e.message || String(e))}${actionHtml}</div>`;
+        $('#jw-go-online', el)?.addEventListener('click', () => DevHub.confirmGoOnline?.(() => fetchKeys()));
+        $('#jw-ask-again', el)?.addEventListener('click', () => {
+          DevHub.net.clearDenied('jwt');
+          fetchKeys();
+        });
       } finally {
         if (btn.isConnected) btn.disabled = false;
       }

@@ -8,7 +8,81 @@
     overflow: hidden;
   }
   .modal.tb-dlg.data-dlg.tb-pick-mode {
-    width: min(720px, 94vw);
+    width: min(760px, 94vw);
+  }
+  .tb-starter-top {
+    gap: 6px;
+  }
+  .tb-starter-top b {
+    white-space: nowrap;
+  }
+  .tb-perms-adv {
+    padding: 0;
+    overflow: hidden;
+  }
+  .tb-perms-adv > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+    list-style: none;
+    user-select: none;
+  }
+  .tb-perms-adv > summary::-webkit-details-marker {
+    display: none;
+  }
+  .tb-perms-adv > summary:hover {
+    background: var(--hover);
+  }
+  .tb-perms-adv > summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .tb-perms-adv > summary .dh-chev {
+    display: inline-flex;
+    color: var(--muted);
+    transition: transform 0.14s ease-out;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tb-perms-adv > summary .dh-chev {
+      transition: none;
+    }
+  }
+  .tb-perms-adv[open] > summary .dh-chev {
+    transform: rotate(90deg);
+  }
+  .tb-perms-body {
+    padding: 0 12px 12px;
+  }
+  .tb-perms-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 10px 14px;
+    align-items: end;
+  }
+  .tb-perm-sec-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 8px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--panel2);
+  }
+  .tb-perm-sec-row [data-ps-prop='kind'] {
+    grid-column: 1 / 2;
+  }
+  .tb-perm-sec-row [data-ps-prop='hosts'] {
+    grid-column: 2 / 4;
+  }
+  .tb-perm-sec-row [data-ps-del] {
+    grid-column: 3 / 4;
+    grid-row: 1 / 2;
   }
   .modal.tb-dlg .dlg {
     width: 100%;
@@ -377,5 +451,10 @@
   }
   .split.ct-stack .ct-fields .ct-field {
     margin-bottom: 0;
+  }
+  @media (max-width: 520px) {
+    .tb-perms-grid {
+      grid-template-columns: 1fr;
+    }
   }
 }

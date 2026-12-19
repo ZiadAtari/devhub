@@ -1,10 +1,12 @@
 /* GitHub Gist sync adapter (requires allowlist https://api.github.com or online mode).
    The token is kept encrypted in the secret vault (Customize > Secrets), bound to
    api.github.com. It is never written to localStorage, data backups or sync. */
+import Hub from '../core/hub.js';
 import { $, esc } from '../core/util.js';
 import { store } from '../core/storage.js';
-import { toast } from '../core/ui.js';
+import { toast, confirmDialog } from '../core/ui.js';
 import { connection } from '../core/connection.js';
+import { passwordWrapHtml, wireEyeToggle } from '../core/secrets-ui.js';
 import { credentialSlot } from './credential.js';
 
 const CFG_KEY = 'sync-gist-cfg';
@@ -119,18 +121,19 @@ export const githubGistAdapter = {
     const c = getCfg();
     const autoOnline = connection.isOffline() && connection.canToggleOnline();
     el.innerHTML = `<div class="cust-gist-tip">
-      Needs a classic token with <b>gist</b> scope. Leave Gist ID blank to create one.${autoOnline ? ' Saving turns Online mode on.' : ''}
+      Needs a classic token with <b>gist</b> scope. Leave Gist ID blank to create one.${autoOnline ? ' Saving asks to switch DevHub to Online mode.' : ''}
     </div>
     <div class="kv" style="grid-template-columns:130px 1fr;gap:8px 12px;margin-top:8px">
-      <div class="k">GitHub Token</div><input class="input sm mono" id="gs-tok" type="password" autocomplete="off" placeholder="${token.has(c) ? 'Saved in Secrets (leave empty to keep)' : 'ghp_… (needs gist scope)'}">
-      <div class="k">Gist ID</div><input class="input sm mono" id="gs-id" placeholder="Leave blank to create a new secret gist" value="${esc(c.gistId)}">
-      <div class="k">Filename</div><input class="input sm mono" id="gs-file" value="${esc(c.filename || 'devhub-data.json')}">
+      <label class="k" for="gs-tok">GitHub Token</label>${passwordWrapHtml(`<input class="input sm mono" id="gs-tok" type="password" autocomplete="off" placeholder="${token.has(c) ? 'Saved in Secrets (leave empty to keep)' : 'ghp_… (needs gist scope)'}">`, 'gs-tok-eye')}
+      <label class="k" for="gs-id">Gist ID</label><input class="input sm mono" id="gs-id" placeholder="Leave blank to create a new secret gist" value="${esc(c.gistId)}">
+      <label class="k" for="gs-file">Filename</label><input class="input sm mono" id="gs-file" value="${esc(c.filename || 'devhub-data.json')}">
     </div>
     <div class="row" style="margin-top:10px">
       <button class="btn sm primary" id="gs-save">Save &amp; connect</button>
       <button class="btn sm" id="gs-test">Test token</button>
       ${token.has(c) ? '<button class="btn sm ghost" id="gs-clear">Clear credentials</button>' : ''}
     </div>`;
+    wireEyeToggle($('#gs-tok-eye', el), () => $('#gs-tok', el));
     // Saves the typed token into the vault (if any) and the rest of the config. False when no token is known.
     const apply = async () => {
       const typed = $('#gs-tok', el).value.trim();
@@ -154,28 +157,77 @@ export const githubGistAdapter = {
       $('#gs-tok', el).value = '';
       return true;
     };
-    $('#gs-save', el).onclick = async () => {
+    const saveBtn = $('#gs-save', el);
+    const testBtn = $('#gs-test', el);
+    saveBtn.onclick = async () => {
       if (!(await apply())) return;
-      if (connection.isOffline() && connection.canToggleOnline()) connection.setOffline(false, false);
-      connection.setActiveAdapter('gist');
-      await connection.syncNow(true);
-      if (onDone) onDone();
-    };
-    $('#gs-test', el).onclick = async () => {
-      if (!(await apply())) return;
-      if (connection.isOffline() && connection.canToggleOnline()) connection.setOffline(false, false);
-      try {
-        toast(await this.testConnection());
-      } catch (e) {
-        toast(e.message, 'error');
+      const finishConnect = async () => {
+        saveBtn.disabled = true;
+        testBtn.disabled = true;
+        saveBtn.textContent = 'Connecting…';
+        try {
+          connection.setActiveAdapter('gist');
+          await connection.syncNow(true);
+          if (onDone) onDone();
+        } finally {
+          if (saveBtn.isConnected) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save & connect';
+          }
+          if (testBtn.isConnected) testBtn.disabled = false;
+        }
+      };
+      if (connection.isOffline() && connection.canToggleOnline()) {
+        Hub.confirmGoOnline(finishConnect, {
+          title: 'Switch to Online mode for GitHub Gist?',
+          message:
+            'GitHub Gist sync sends your workspace data to api.github.com. Sensitive tool inputs and secrets stay local.',
+        });
+        return;
       }
+      await finishConnect();
+    };
+    testBtn.onclick = async () => {
+      if (!(await apply())) return;
+      const runTest = async () => {
+        saveBtn.disabled = true;
+        testBtn.disabled = true;
+        testBtn.textContent = 'Testing…';
+        try {
+          toast(await this.testConnection());
+        } catch (e) {
+          toast(e.message, 'error');
+        } finally {
+          if (saveBtn.isConnected) saveBtn.disabled = false;
+          if (testBtn.isConnected) {
+            testBtn.disabled = false;
+            testBtn.textContent = 'Test token';
+          }
+        }
+      };
+      if (connection.isOffline() && connection.canToggleOnline()) {
+        Hub.confirmGoOnline(runTest, {
+          title: 'Switch to Online mode to test token?',
+          message:
+            'Testing your token sends a request to api.github.com. Sensitive tool inputs and secrets stay local.',
+        });
+        return;
+      }
+      await runTest();
     };
     const clr = $('#gs-clear', el);
     if (clr)
       clr.onclick = () => {
-        this.disconnect();
-        toast('Gist credentials cleared');
-        if (onDone) onDone();
+        confirmDialog({
+          title: 'Clear GitHub Gist credentials?',
+          message: 'Removes your saved GitHub token from the secret vault and disconnects Gist sync.',
+          confirmLabel: 'Clear',
+          onConfirm: () => {
+            this.disconnect();
+            toast('Gist credentials cleared');
+            if (onDone) onDone();
+          },
+        });
       };
   },
 };

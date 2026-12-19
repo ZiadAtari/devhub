@@ -126,7 +126,28 @@ export function openCustomizeDialog(initialTab = 'themes') {
       m.box.querySelectorAll('details.cust-more[open]').forEach(other => {
         if (other !== det) other.open = false;
       });
-      det.querySelector('.cust-more-pop')?.scrollIntoView?.({ block: 'nearest' });
+      const sum = det.querySelector('summary');
+      const pop = det.querySelector('.cust-more-pop');
+      if (sum && pop) {
+        const rect = sum.getBoundingClientRect();
+        const pw = pop.offsetWidth || 152;
+        const ph = pop.offsetHeight || 110;
+        const left = Math.max(8, Math.min(window.innerWidth - pw - 8, rect.right - pw));
+        const fitsBelow = rect.bottom + 4 + ph <= window.innerHeight - 8;
+        const top = fitsBelow ? rect.bottom + 4 : Math.max(8, rect.top - ph - 4);
+        pop.style.left = `${left}px`;
+        pop.style.top = `${top}px`;
+      }
+    },
+    true,
+  );
+  m.box.addEventListener(
+    'scroll',
+    e => {
+      if (e.target.closest?.('.cust-more-pop')) return;
+      m.box.querySelectorAll('details.cust-more[open]').forEach(d => {
+        d.open = false;
+      });
     },
     true,
   );

@@ -95,7 +95,7 @@
   @media (max-width: 760px) {
     :root {
       --control-h: 44px;
-      --control-h-sm: 40px;
+      --control-h-sm: 44px;
     }
     #app {
       grid-template-columns: minmax(0, 1fr);

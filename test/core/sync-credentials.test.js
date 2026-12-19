@@ -54,4 +54,38 @@ describe('sync credentials in the vault', () => {
     await s.clear();
     expect(await s.value()).toBe('');
   });
+
+  it('routes Offline -> Online sync saves through Hub.confirmGoOnline', async () => {
+    const { default: Hub } = await import('../../src/core/hub.js');
+    const { connection } = await import('../../src/core/connection.js');
+    const { githubGistAdapter } = await import('../../src/connections/github-gist.js');
+    const { restAdapter } = await import('../../src/connections/rest.js');
+    connection._reset?.();
+    connection.setMode?.('online', true);
+    connection.setOffline(true, false);
+    const prevConfirm = Hub.confirmGoOnline;
+    const calls = [];
+    Hub.confirmGoOnline = (cb, opts) => {
+      calls.push(opts?.title || 'confirm');
+      return false;
+    };
+    try {
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      githubGistAdapter.configure(el);
+      el.querySelector('#gs-tok').value = 'ghp_test123';
+      await el.querySelector('#gs-save').onclick();
+      expect(connection.isOffline()).toBe(true);
+      expect(calls.length).toBe(1);
+
+      restAdapter.configure(el);
+      el.querySelector('#rs-url').value = 'https://dav.example.com/devhub.json';
+      await el.querySelector('#rs-save').onclick();
+      expect(connection.isOffline()).toBe(true);
+      expect(calls.length).toBe(2);
+    } finally {
+      Hub.confirmGoOnline = prevConfirm;
+      connection.setOffline(true, false);
+    }
+  });
 });

@@ -740,7 +740,7 @@
     color: var(--text);
   }
   .input.sm {
-    height: 30px;
+    height: var(--control-h-sm, 30px);
     font-size: 13px;
   }
   .input.num {

@@ -21,6 +21,7 @@ import {
 } from './tool-schema.js';
 import { createScriptRunner } from './tool-worker.js';
 import { setupPrefill, toolSecretHost } from './secret-ops.js';
+import { openQuickSecretDialog, promptUnlock } from './secrets-ui.js';
 import { networkRequest } from './permissions.js';
 import { scheduleRequest, describeEvery } from './schedule.js';
 import { toolRuns, scheduleBlocker } from './tool-runs.js';
@@ -95,28 +96,29 @@ function renderFieldInputs(container, fields, values, onChange) {
   container.innerHTML = fields
     .map(f => {
       const val = values[f.key];
+      const fid = `ct-f-${esc(f.key)}`;
       if (f.type === 'checkbox') {
         return `<label class="check ct-field"><input type="checkbox" data-ct-f="${esc(f.key)}" ${val ? 'checked' : ''}><span>${esc(f.label)}</span></label>`;
       }
       if (f.type === 'select') {
         const opts = f.options || [];
-        return `<div class="ct-field"><label class="field-lbl">${esc(f.label)}</label><select class="input sm" data-ct-f="${esc(f.key)}">${opts.map(o => `<option value="${esc(o)}"${val === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
+        return `<div class="ct-field"><label class="field-lbl" for="${fid}">${esc(f.label)}</label><select id="${fid}" class="input sm" data-ct-f="${esc(f.key)}">${opts.map(o => `<option value="${esc(o)}"${val === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
       }
       if (f.type === 'textarea') {
-        return `<div class="ct-field"><label class="field-lbl">${esc(f.label)}</label><textarea class="input mono" rows="4" data-ct-f="${esc(f.key)}" placeholder="${esc(f.placeholder || '')}">${esc(val ?? '')}</textarea></div>`;
+        return `<div class="ct-field"><label class="field-lbl" for="${fid}">${esc(f.label)}</label><textarea id="${fid}" class="input mono" rows="4" data-ct-f="${esc(f.key)}" placeholder="${esc(f.placeholder || '')}">${esc(val ?? '')}</textarea></div>`;
       }
       const bounds = ['min', 'max', 'step']
         .filter(k => f[k] !== undefined && f[k] !== null && f[k] !== '')
         .map(k => ` ${k}="${esc(String(f[k]))}"`)
         .join('');
       if (f.type === 'range') {
-        return `<div class="ct-field ct-range"><label class="field-lbl">${esc(f.label)} <output class="ct-range-val" data-ct-rv="${esc(f.key)}">${esc(val ?? '')}</output></label><input type="range" class="ct-range-in" data-ct-f="${esc(f.key)}" value="${esc(val ?? '')}"${bounds}></div>`;
+        return `<div class="ct-field ct-range"><label class="field-lbl" for="${fid}">${esc(f.label)} <output class="ct-range-val" data-ct-rv="${esc(f.key)}">${esc(val ?? '')}</output></label><input id="${fid}" type="range" class="ct-range-in" data-ct-f="${esc(f.key)}" value="${esc(val ?? '')}"${bounds}></div>`;
       }
       if (f.type === 'color') {
-        return `<div class="ct-field ct-color"><label class="field-lbl">${esc(f.label)}</label><input type="color" class="ct-color-in" data-ct-f="${esc(f.key)}" value="${esc(val || '#000000')}"></div>`;
+        return `<div class="ct-field ct-color"><label class="field-lbl" for="${fid}">${esc(f.label)}</label><input id="${fid}" type="color" class="ct-color-in" data-ct-f="${esc(f.key)}" value="${esc(val || '#000000')}"></div>`;
       }
       const typeAttr = f.type === 'number' ? 'number' : 'text';
-      return `<div class="ct-field"><label class="field-lbl">${esc(f.label)}</label><input type="${typeAttr}" class="input sm" data-ct-f="${esc(f.key)}" value="${esc(val ?? '')}" placeholder="${esc(f.placeholder || '')}"${f.type === 'number' ? bounds : ''}></div>`;
+      return `<div class="ct-field"><label class="field-lbl" for="${fid}">${esc(f.label)}</label><input id="${fid}" type="${typeAttr}" class="input sm" data-ct-f="${esc(f.key)}" value="${esc(val ?? '')}" placeholder="${esc(f.placeholder || '')}"${f.type === 'number' ? bounds : ''}></div>`;
     })
     .join('');
 
@@ -215,22 +217,22 @@ function renderPipelineMode(spec, el, ctx) {
 
   el.innerHTML = `<div class="panel" style="margin-bottom:12px;padding:10px 14px">
     <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
-      <span class="faint" style="font-size:12px;font-weight:600">Steps</span>
+      <span class="faint" style="font-size:11px;font-weight:600">Steps</span>
       <div class="ct-step-pills" style="display:flex;gap:5px;flex-wrap:wrap">${steps
         .map(
           (s, i) =>
-            `<button type="button" class="btn sm${s.enabled !== false ? ' primary' : ' ghost'}" data-ct-step="${i}" title="Toggle step">${i + 1}. ${esc(PIPELINE_OPS[s.op]?.label || s.op)}</button>`,
+            `<button type="button" class="btn sm${s.enabled !== false ? ' primary' : ' ghost'}" data-ct-step="${i}" aria-pressed="${s.enabled !== false}" title="Toggle step">${i + 1}. ${esc(PIPELINE_OPS[s.op]?.label || s.op)}</button>`,
         )
         .join('')}</div>
     </div>
   </div>
   <div class="io">
     <div class="panel">
-      <div class="panel-head"><h3>Input</h3><div class="spacer"></div><span class="faint ct-in-meta" style="font-size:12px"></span></div>
-      <textarea class="input mono ct-pipe-in" spellcheck="false" placeholder="Paste or type input…"></textarea>
+      <div class="panel-head"><h3>Input</h3><div class="spacer"></div><span class="faint ct-in-meta" style="font-size:11px"></span></div>
+      <textarea class="input mono ct-pipe-in" aria-label="Pipeline input" spellcheck="false" placeholder="Paste or type input…"></textarea>
     </div>
     <div class="panel">
-      <div class="panel-head"><h3>Output</h3><div class="spacer"></div><span class="faint ct-out-meta" style="font-size:12px"></span></div>
+      <div class="panel-head"><h3>Output</h3><div class="spacer"></div><span class="faint ct-out-meta" style="font-size:11px"></span></div>
       <pre class="code ct-pipe-out" style="min-height:260px"></pre>
       <div class="ct-pipe-err" style="margin-top:8px"></div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">
@@ -269,6 +271,7 @@ function renderPipelineMode(spec, el, ctx) {
     const idx = Number(b.dataset.ctStep);
     steps[idx].enabled = steps[idx].enabled === false;
     b.className = `btn sm${steps[idx].enabled ? ' primary' : ' ghost'}`;
+    b.setAttribute('aria-pressed', String(steps[idx].enabled));
     paint();
   });
   $('.ct-copy', el).addEventListener('click', () => Hub.copy(out.textContent));
@@ -356,10 +359,26 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
       ${scheduleRow}
       <pre class="code" style="max-height:240px;margin-bottom:12px">${esc(spec.code)}</pre>
       <div class="row" style="gap:8px">
-        <button type="button" class="btn sm primary ct-trust-run">${icon('shield', 14)} Trust &amp; enable script</button>
+        <button type="button" class="btn sm primary ct-trust-run">${icon('shield', 14)} <span class="ct-trust-lbl">Trust &amp; enable script</span></button>
         ${Hub.openToolBuilder && !preview ? `<button type="button" class="btn sm ct-edit-untrusted">${icon('sliders', 14)} Edit tool</button>` : ''}
       </div>
     </div></div>`;
+    const updateTrustLabel = () => {
+      const lbl = $('.ct-trust-lbl', el);
+      if (!lbl) return;
+      const h = [...el.querySelectorAll('.ct-grant-host')].filter(x => x.checked).length;
+      const s = [...el.querySelectorAll('.ct-grant-secret')].filter(x => x.checked).length;
+      const sc = Boolean($('.ct-grant-schedule', el)?.checked);
+      const parts = [];
+      if (h) parts.push(`${h} host${h === 1 ? '' : 's'}`);
+      if (s) parts.push(`${s} secret${s === 1 ? '' : 's'}`);
+      if (sc) parts.push('schedule');
+      lbl.textContent = parts.length ? `Trust & enable (${parts.join(', ')})` : 'Trust & enable script';
+    };
+    el.querySelectorAll('.ct-grant-host, .ct-grant-secret, .ct-grant-schedule').forEach(cb => {
+      cb.addEventListener('change', updateTrustLabel);
+    });
+    updateTrustLabel();
     $('.ct-trust-run', el).addEventListener('click', () => {
       const checked = cls => [...el.querySelectorAll(cls)].filter(x => x.checked).map(x => x.value);
       customTools.trustScript(spec, {
@@ -382,10 +401,17 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   let netCtrl = new AbortController();
   let netPending = 0;
   const netHost = Hub.net?.toolHost ? Hub.net.toolHost(spec, { signal: () => netCtrl.signal }) : null;
+  let lastSecretErr = null;
   const offerSetup = err => {
     if (err && err.secret) {
       const prefill = err.name === 'MissingSecretError' ? err.secret : setupPrefill(err.secret);
-      toast(err.message, 'error', { action: { label: 'Set up', run: () => Hub.openSecrets?.({ prefill }) } });
+      lastSecretErr = { message: err.message, prefill };
+      toast(err.message, 'error', {
+        action: {
+          label: 'Set up',
+          run: () => openQuickSecretDialog({ prefill, onSaved: () => exec() }),
+        },
+      });
     }
     throw err;
   };
@@ -418,14 +444,15 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
     <div class="panel">
       <div class="panel-head"><h3>Input</h3><div class="spacer"></div><button type="button" class="btn sm primary ct-run-btn">${icon('zap', 13)} Run</button></div>
       ${spec.params && spec.params.length ? '<div class="ct-fields" style="margin-bottom:12px"></div>' : ''}
-      <textarea class="input mono ct-scr-in" rows="9" style="width:100%" spellcheck="false" placeholder="Paste or type input…"></textarea>
-      <div class="row" style="margin-top:8px;gap:10px">
-        <label class="check" style="font-size:12.5px"><input type="checkbox" class="ct-auto" checked> <span>Run as you type</span></label>
-        <span class="faint" style="font-size:12px">${Hub.isMac ? '⌘' : 'Ctrl'}+Enter to run</span>
+      <textarea class="input mono ct-scr-in" rows="9" style="width:100%" aria-label="Script input" spellcheck="false" placeholder="Paste or type input…"></textarea>
+      <div class="row" style="margin-top:8px;gap:10px;flex-wrap:wrap">
+        <label class="check" style="font-size:13px"><input type="checkbox" class="ct-auto" checked> <span>Run as you type</span></label>
+        <span class="faint" style="font-size:11px">${Hub.isMac ? '⌘' : 'Ctrl'}+Enter to run</span>
       </div>
+      ${remember && !preview ? '<div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap"><span class="faint" style="font-size:11px">Last input &amp; parameters are saved locally for Home / scheduled runs.</span><button type="button" class="btn sm ghost ct-clear-saved">Clear saved</button></div>' : ''}
     </div>
     <div class="panel">
-      <div class="panel-head"><h3>Output</h3><div class="spacer"></div><button type="button" class="btn sm ct-cancel" hidden>${icon('x', 13)} Cancel request</button><span class="chip ct-ms" hidden></span></div>
+      <div class="panel-head"><h3>Output</h3><div class="spacer"></div><button type="button" class="btn sm ct-cancel" hidden>${icon('x', 13)} Cancel</button><span class="chip ct-ms" role="status" aria-live="polite" hidden></span></div>
       <div class="ct-scr-out"></div>
       <div class="row ct-scr-actions" style="margin-top:10px;gap:6px;flex-wrap:wrap">
         <button type="button" class="btn sm primary ct-copy">${icon('copy', 14)} Copy</button>
@@ -449,12 +476,19 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
   // helpers.show() results, painted at most once per frame.
   let partial = null;
   let partialFrame = 0;
+  const isNet = Boolean(networkRequest(spec.permissions));
   const exec = () => {
     stopLive();
     abortRequests();
     partial = null;
+    lastSecretErr = null;
     cancelAnimationFrame(partialFrame);
     partialFrame = 0;
+    if (isNet) {
+      msChip.hidden = false;
+      msChip.classList.add('is-running');
+      msChip.textContent = 'Running…';
+    }
     const showPartial = res => {
       partial = res;
       if (partialFrame) return;
@@ -462,8 +496,17 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
         partialFrame = 0;
         if (!partial || !el.isConnected) return;
         msChip.hidden = false;
+        msChip.classList.add('is-running');
         msChip.textContent = 'Running…';
-        lastCopyText = renderScriptResult(outBox, partial);
+        const atBottom = outBox.scrollHeight - outBox.scrollTop - outBox.clientHeight < 24;
+        const prevPre = outBox.firstElementChild;
+        if (partial.kind === 'text' && prevPre && prevPre.tagName === 'PRE' && prevPre.classList.contains('code')) {
+          prevPre.textContent = partial.output;
+          lastCopyText = partial.output;
+        } else {
+          lastCopyText = renderScriptResult(outBox, partial);
+        }
+        if (atBottom) outBox.scrollTop = outBox.scrollHeight;
       });
     };
     const ranWith = { input: inp.value, params: { ...params } };
@@ -477,6 +520,7 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
           res.session?.stop();
           return;
         }
+        msChip.classList.remove('is-running');
         msChip.hidden = typeof res.ms !== 'number';
         if (!msChip.hidden) msChip.textContent = `${res.ms} ms`;
         $('.split', el)?.classList.toggle('ct-stack', res.kind === 'live' && res.live.wide);
@@ -491,6 +535,50 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
           return;
         }
         lastCopyText = renderScriptResult(outBox, res);
+        if (res.kind === 'error') {
+          const msgEl = $('.msg.err', outBox);
+          if (msgEl) {
+            if (lastSecretErr) {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'btn sm';
+              b.style.marginLeft = '8px';
+              b.textContent = 'Set up secret';
+              const pf = lastSecretErr.prefill;
+              b.addEventListener('click', () => openQuickSecretDialog({ prefill: pf, onSaved: () => exec() }));
+              msgEl.appendChild(b);
+            } else if (/locked/i.test(res.error || '')) {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'btn sm';
+              b.style.marginLeft = '8px';
+              b.textContent = 'Unlock & retry';
+              b.addEventListener('click', async () => {
+                if (await promptUnlock()) exec();
+              });
+              msgEl.appendChild(b);
+            } else if (/offline/i.test(res.error || '') && Hub.connection?.canToggleOnline?.()) {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'btn sm';
+              b.style.marginLeft = '8px';
+              b.textContent = 'Go Online & retry';
+              b.addEventListener('click', () => Hub.confirmGoOnline?.(exec));
+              msgEl.appendChild(b);
+            } else if (/didn't allow/i.test(res.error || '') && Hub.net?.clearDenied) {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'btn sm';
+              b.style.marginLeft = '8px';
+              b.textContent = 'Ask again';
+              b.addEventListener('click', () => {
+                Hub.net.clearDenied(spec.id);
+                exec();
+              });
+              msgEl.appendChild(b);
+            }
+          }
+        }
         // The worker is gone, so close any stream it left open.
         abortRequests();
         showCancel();
@@ -515,13 +603,36 @@ function renderScriptMode(spec, el, ctx, { preview = false } = {}) {
     if (spec.params && spec.params.length) {
       renderFieldInputs($('.ct-fields', el), spec.params, params, debouncedExec);
     }
+    if (isNet && ctx.input == null) {
+      outBox.innerHTML = `<div class="muted">Press <b>Run</b> (${Hub.isMac ? '⌘' : 'Ctrl'}+Enter) to send this tool's request.</div>`;
+      return;
+    }
     exec();
+  };
+  const cancelRun = () => {
+    partial = null;
+    cancelAnimationFrame(partialFrame);
+    partialFrame = 0;
+    abortRequests();
+    runner.cancel();
+    msChip.classList.remove('is-running');
+    msChip.hidden = false;
+    msChip.textContent = 'Cancelled';
+    showCancel();
   };
   inp.addEventListener('input', debouncedExec);
   $('.ct-run-btn', el).addEventListener('click', exec);
-  $('.ct-cancel', el).addEventListener('click', abortRequests);
+  $('.ct-cancel', el).addEventListener('click', cancelRun);
+  $('.ct-clear-saved', el)?.addEventListener('click', async () => {
+    await toolRuns.clearSettings(spec.id);
+    inp.value = spec.sampleInput || '';
+    const defaults = defaultValuesForFields(spec.params || [], null);
+    for (const k of Object.keys(defaults)) params[k] = defaults[k];
+    if (spec.params?.length) renderFieldInputs($('.ct-fields', el), spec.params, params, debouncedExec);
+    toast('Cleared saved input & parameters');
+  });
   // A tool that calls the network runs when you press Run, not on every keystroke.
-  if (networkRequest(spec.permissions)) autoChk.checked = false;
+  if (isNet) autoChk.checked = false;
   $('.ct-copy', el).addEventListener('click', () => Hub.copy(lastCopyText));
   wireHandoff(el, () => lastCopyText);
 
@@ -976,7 +1087,7 @@ const ago = ms => {
   const h = Math.round(m / 60);
   return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
 };
-const inMins = ms => (ms < 60000 ? 'under a minute' : `${Math.round(ms / 60000)} min`);
+const inMins = ms => (ms <= 0 ? 'due now' : ms < 60000 ? 'under a minute' : `${Math.round(ms / 60000)} min`);
 
 /** The Home slot of a script tool that declares `widget`: its latest result, with Refresh and Open. */
 function renderToolWidget(spec, slot, ctx) {
@@ -988,32 +1099,77 @@ function renderToolWidget(spec, slot, ctx) {
       <button type="button" class="btn sm icon ghost ct-w-refresh" title="Run now" aria-label="Run ${esc(spec.name)} now">${icon('refresh', 14)}</button>
       <button type="button" class="btn sm ghost ct-w-open">Open</button>
     </div>
-    <div class="hm-slot-body"><div class="ct-w-out"></div><div class="row ct-w-foot"><span class="hm-slot-meta ct-w-meta"></span><span class="faint ct-w-note"></span></div></div>
+    <div class="hm-slot-body">
+      <div class="ct-w-banner" hidden></div>
+      <div class="ct-w-out"></div>
+      <div class="row ct-w-foot"><span class="hm-slot-meta ct-w-meta"></span><span class="faint ct-w-note"></span></div>
+    </div>
   </div>`;
+  const banner = $('.ct-w-banner', slot);
   const out = $('.ct-w-out', slot);
   const meta = $('.ct-w-meta', slot);
   const note = $('.ct-w-note', slot);
   const refresh = $('.ct-w-refresh', slot);
+  let lastEntryRef = undefined;
+  let lastTrusted = null;
   const paint = () => {
     const entry = toolRuns.peek(spec.id);
+    const trusted = customTools.isTrusted(spec);
     const busy = toolRuns.isRunning(spec.id);
+    const blocker = scheduleBlocker(spec);
     refresh.disabled = busy;
     refresh.classList.toggle('spin', busy);
-    if (entry) renderScriptResult(out, entry.result);
-    else
-      out.innerHTML = `<div class="muted">${customTools.isTrusted(spec) ? 'No result yet. Run the tool once to fill this slot.' : 'Open the tool to review its script first.'}</div>`;
+    // Only re-render output HTML when the cached entry or trust state actually changes,
+    // so the 30s clock tick preserves selection and scroll position.
+    if (entry !== lastEntryRef || trusted !== lastTrusted) {
+      lastEntryRef = entry;
+      lastTrusted = trusted;
+      if (entry) renderScriptResult(out, entry.result);
+      else
+        out.innerHTML = `<div class="muted">${trusted ? 'No result yet. Run the tool once to fill this slot.' : 'Open the tool to review its script first.'}</div>`;
+      out.classList.toggle('is-scrollable', out.scrollHeight > out.clientHeight + 2);
+    }
+
+    const errMsg = entry?.lastError?.message || '';
+    const showBanner = Boolean(errMsg || blocker);
+    banner.hidden = !showBanner;
+    if (showBanner) {
+      const text = errMsg || blocker;
+      let actionHtml = '';
+      if (/offline/i.test(text) && Hub.connection?.canToggleOnline?.())
+        actionHtml = '<button type="button" class="btn sm ct-w-act" data-act="online">Go Online</button>';
+      else if (/locked/i.test(text))
+        actionHtml = '<button type="button" class="btn sm ct-w-act" data-act="unlock">Unlock</button>';
+      else if (/review/i.test(text))
+        actionHtml = '<button type="button" class="btn sm ct-w-act" data-act="review">Review</button>';
+      else if (/schedule/i.test(text) && Hub.openCustomize)
+        actionHtml = '<button type="button" class="btn sm ct-w-act" data-act="perms">Open permissions</button>';
+      banner.innerHTML = `<div class="msg warn row" style="gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><span style="flex:1;min-width:140px">${esc(text)}</span>${actionHtml}</div>`;
+      $('.ct-w-act', banner)?.addEventListener('click', async e => {
+        const act = e.currentTarget.dataset.act;
+        if (act === 'online') Hub.confirmGoOnline?.(() => toolRuns.run(spec, 'manual'));
+        else if (act === 'unlock') {
+          if (await promptUnlock()) toolRuns.run(spec, 'manual');
+        } else if (act === 'review') ctx.go(spec.id);
+        else if (act === 'perms') Hub.openCustomize?.('permissions');
+      });
+    }
+
     const parts = [];
     if (busy) parts.push('Running…');
     else if (entry) parts.push(`Updated ${ago(Date.now() - entry.at)}`);
     const sch = scheduleRequest(spec.permissions);
-    const blocker = scheduleBlocker(spec);
     if (sch && !blocker && entry && !busy) parts.push(`next in ${inMins(toolRuns.dueIn(spec))}`);
     meta.textContent = parts.join(' · ');
-    note.textContent = blocker;
-    note.hidden = !blocker;
+    note.textContent = '';
+    note.hidden = true;
   };
   refresh.addEventListener('click', () => {
     if (!customTools.isTrusted(spec)) return ctx.go(spec.id);
+    if (networkRequest(spec.permissions) && Hub.connection?.isOffline?.() && Hub.connection?.canToggleOnline?.()) {
+      Hub.confirmGoOnline?.(() => toolRuns.run(spec, 'manual'));
+      return;
+    }
     toolRuns.run(spec, 'manual');
   });
   $('.ct-w-open', slot).addEventListener('click', () => ctx.go(spec.id));

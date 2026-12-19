@@ -299,7 +299,10 @@ export const trustStore = {
     const before = (rec.hosts || []).length + (rec.userHosts || []).length;
     if (rec.hosts) rec.hosts = rec.hosts.filter(h => h !== pattern);
     if (rec.userHosts) rec.userHosts = rec.userHosts.filter(h => h !== pattern);
-    if ((rec.hosts || []).length + (rec.userHosts || []).length === before) return false;
+    const after = (rec.hosts || []).length + (rec.userHosts || []).length;
+    if (after === before) return false;
+    // Built-in tools have no declared script/secret/schedule grants, so drop empty ghost records.
+    if (rec.builtin && after === 0 && !(rec.secrets || []).length) delete map[trustKey('tool', toolId)];
     writeTrustMap(map);
     return true;
   },
@@ -334,16 +337,30 @@ export const trustStore = {
   },
 };
 
+/** Adds a declared host or secret back to a tool's grant (tree-shaken from builds without Permissions UI). */
+export function addToolGrantItem(toolId, key, val) {
+  const map = readTrustMap();
+  const rec = map[trustKey('tool', toolId)];
+  if (!rec || !val || (rec[key] || []).includes(val)) return false;
+  rec[key] = [...(rec[key] || []), val];
+  writeTrustMap(map);
+  return true;
+}
+
 export function renderCapabilityBadgesHtml(manifest) {
   if (!manifest?.capabilities?.length) return '';
   return `<div class="row" style="gap:6px;flex-wrap:wrap;margin:0 0 10px">${manifest.capabilities
-    .map(
-      c =>
-        `<span class="chip ${c.level === 'elevated' ? 'warn' : ''}" title="${esc(c.detail || c.label)}">${esc(
-          c.level === 'elevated' ? 'Elevated' : 'Standard',
-        )}: ${esc(c.label)}</span>`,
-    )
-    .join('')}</div>`;
+    .map(c => {
+      const prefix = c.level === 'elevated' ? 'Elevated' : 'Standard';
+      const tip = c.detail || c.label;
+      return `<span class="chip ${c.level === 'elevated' ? 'warn' : ''}" title="${esc(tip)}" aria-label="${esc(prefix)}: ${esc(c.label)} — ${esc(tip)}">${esc(prefix)}: ${esc(c.label)}</span>`;
+    })
+    .join(
+      '',
+    )}</div><ul class="cap-std-list faint" style="margin:0 0 10px;padding-left:18px;font-size:11px">${manifest.capabilities
+    .filter(c => c.detail)
+    .map(c => `<li><b>${esc(c.label)}:</b> ${esc(c.detail)}</li>`)
+    .join('')}</ul>`;
 }
 
 export function openCapabilityReview(
@@ -362,7 +379,7 @@ export function openCapabilityReview(
     <div class="dlg-head">
       <b>Review Capabilities in "${esc(manifest.name)}"</b>
       <div class="spacer"></div>
-      <button class="btn ghost sm icon" data-close>${icon('x')}</button>
+      <button type="button" class="btn ghost sm icon" data-close aria-label="Close">${icon('x')}</button>
     </div>
     <p class="muted" style="margin:0 0 10px">Inspect what this ${esc(kindLabel.toLowerCase())} requests before trusting its elevated capabilities.</p>
     ${renderCapabilityBadgesHtml(manifest)}
@@ -370,10 +387,11 @@ export function openCapabilityReview(
       .filter(c => c.preview)
       .map(
         c =>
-          `<div class="muted" style="font-size:12px;margin:0 0 4px">${esc(c.detail || c.label)}</div><pre class="code" style="max-height:180px;margin-bottom:12px">${esc(c.preview)}</pre>`,
+          `<div class="muted" style="font-size:11px;margin:0 0 4px">${esc(c.detail || c.label)}</div><pre class="code" style="max-height:180px;margin-bottom:12px">${esc(c.preview)}</pre>`,
       )
       .join('')}
     <div class="dlg-actions">
+      <div class="spacer"></div>
       ${onSafeAlternative ? `<button class="btn sm primary" id="cap-safe">${esc(safeLabel)}</button>` : ''}
       <button class="btn sm ${onSafeAlternative ? '' : 'primary'}" id="cap-trust">${esc(trustLabel)}</button>
     </div>
