@@ -617,7 +617,7 @@ DevHub.register({
         req.headers
           .map(
             ([k, v], i) =>
-              `<div class="cu-hrow"><input class="input sm mono" data-hk="${i}" value="${esc(k)}" placeholder="Header"><input class="input sm mono" data-hv="${i}" value="${esc(v)}" placeholder="Value"><button class="btn sm ghost icon" data-hx="${i}" title="Remove">${icon('x', 13)}</button></div>`,
+              `<div class="cu-hrow"><input class="input sm mono" data-hk="${i}" value="${esc(k)}" placeholder="Header"><input class="input sm mono" data-hv="${i}" value="${esc(v)}" placeholder="Value"><button class="btn sm ghost icon" data-hx="${i}" title="Remove" aria-label="Remove">${icon('x', 13)}</button></div>`,
           )
           .join('') || '<div class="faint" style="font-size:13px">No headers.</div>';
     }

@@ -77,7 +77,7 @@ DevHub.register({
       subEl.textContent = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
     }
     if (ctx && ctx.actions) {
-      ctx.actions.innerHTML = `<button type="button" class="btn sm ghost" id="hm-tb-cust">${icon('sliders', 14)} Layout</button>`;
+      ctx.actions.innerHTML = `<button type="button" class="btn sm ghost" id="hm-tb-cust">${icon('sliders', 14)} Workspace</button>`;
       $('#hm-tb-cust', ctx.actions).addEventListener(
         'click',
         () => DevHub.openCustomize && DevHub.openCustomize('layout'),
@@ -135,7 +135,7 @@ DevHub.register({
       box.innerHTML = `<div class="hm-stage">
         <div class="hm-stage-top">
           <div class="hm-stage-date">
-            <h2>${esc(dateStr)}</h2>
+            <h1>${esc(dateStr)}</h1>
             <span class="hm-clock" id="hm-clock">${esc(fmtClock(d))}</span>
           </div>
           <div class="hm-stage-meta">
@@ -232,12 +232,12 @@ DevHub.register({
             multi
               ? 'No visible tool recognises this text.'
               : hiddenHit
-                ? `${esc(hiddenHit.name)} is hidden, so search skips it. <button type="button" class="hsmart-more" data-unhide>Show tools in Workspace</button>`
+                ? `${esc(hiddenHit.name)} is hidden, so search skips it. <button type="button" class="hsmart-more" data-unhide>Show tools in Customize → Tools</button>`
                 : 'No tools, tickets or actions match.'
           }</div>`;
         }
         const more = results.length - shown.length;
-        html += `<div class="hsmart-foot"><span><span class="kbd">↵</span> open</span><span><span class="kbd">⇧</span><span class="kbd">↵</span> new line</span><span><span class="kbd">esc</span> clear</span>${more > 0 ? `<button type="button" class="hsmart-more" data-more>${more} more in Command Palette</button>` : ''}</div>`;
+        html += `<div class="hsmart-foot"><span><span class="kbd">↵</span> open</span><span><span class="kbd">Alt</span><span class="kbd">↵</span> split</span><span><span class="kbd">⇧</span><span class="kbd">↵</span> new line</span><span><span class="kbd">esc</span> clear</span>${more > 0 ? `<button type="button" class="hsmart-more" data-more>${more} more in Command Palette</button>` : ''}</div>`;
         so.innerHTML = html;
         sm.setAttribute('aria-expanded', shown.length ? 'true' : 'false');
         if (shown.length) sm.setAttribute('aria-activedescendant', 'hm-opt-' + sel);
@@ -264,14 +264,37 @@ DevHub.register({
         setTimeout(it.run, 0);
       };
 
+      const openSplitAt = i => {
+        const it = results[i];
+        if (!it) return;
+        if (it.tool && it.tool !== 'home' && DevHub.workbench) {
+          const text = it.detected ? sm.value.trim() : undefined;
+          sm.value = '';
+          smart();
+          DevHub.workbench.openSplit(it.tool, DevHub.current(), DevHub, text);
+          return;
+        }
+        runAt(i);
+      };
+
       sm.addEventListener('input', smart);
       sm.addEventListener('keydown', e => {
         const n = Math.min(results.length, MAX_ROWS);
-        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        const pos = sm.selectionStart ?? 0;
+        const onFirstLine = !sm.value.slice(0, pos).includes('\n');
+        const onLastLine = !sm.value.slice(sm.selectionEnd ?? pos).includes('\n');
+        if (e.key === 'Enter' && e.altKey && !e.isComposing) {
+          e.preventDefault();
+          openSplitAt(sel);
+        } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
           // Enter never adds a line here; Shift+Enter does.
           e.preventDefault();
           runAt(sel);
-        } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n && !/\n/.test(sm.value)) {
+        } else if (
+          (e.key === 'ArrowDown' || e.key === 'ArrowUp') &&
+          n &&
+          (e.altKey || !/\n/.test(sm.value) || (e.key === 'ArrowUp' ? onFirstLine : onLastLine))
+        ) {
           e.preventDefault();
           sel = e.key === 'ArrowDown' ? (sel + 1) % n : (sel - 1 + n) % n;
           paint();
@@ -302,7 +325,7 @@ DevHub.register({
           return;
         }
         if (e.target.closest('[data-unhide]')) {
-          if (DevHub.openCustomize) DevHub.openCustomize('layout');
+          if (DevHub.openCustomize) DevHub.openCustomize('tools');
           return;
         }
         if (e.target.closest('[data-more]')) {

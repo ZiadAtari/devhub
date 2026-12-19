@@ -48,7 +48,7 @@ DevHub.register({
         <div class="wc-now" id="wc-now"></div>
       </div>
       <div class="panel"><div class="panel-head"><h3>Meeting planner</h3><div class="spacer"></div>
-          <button class="btn sm icon" id="wc-prev" title="Previous day">‹</button><input class="input" type="date" id="wc-day"><button class="btn sm icon" id="wc-next" title="Next day">›</button>
+          <button class="btn sm icon" id="wc-prev" title="Previous day" aria-label="Previous day">‹</button><input class="input" type="date" id="wc-day"><button class="btn sm icon" id="wc-next" title="Next day" aria-label="Next day">›</button>
           <span class="faint" style="font-size:12.5px">Working hours</span><select class="input sm" id="wc-start"></select><span class="faint">to</span><select class="input sm" id="wc-end"></select></div>
         <div class="wc-grid-wrap"><div class="wc-grid" id="wc-grid"></div></div>
         <div class="wc-pick" id="wc-pick"></div>
@@ -77,7 +77,7 @@ DevHub.register({
             <div class="wc-t mono">${pad(p.h)}:${pad(p.mi)}</div>
             <div class="wc-n"><b>${esc(name(z))}</b>${z.label ? `<span class="faint"> · ${esc(cityOf(z.zone))}</span>` : ''}</div>
             <div class="faint wc-m">${esc(p.wd)}${dayNote ? ' · ' + dayNote : ''} · ${fmtOffset(offsetMinutes(z.zone, now))}${z.you ? '' : ' · ' + fmtDiff(diffMinutes(LOCAL, z.zone, now))}</div>
-            ${z.you ? '' : `<div class="wc-act"><button class="btn sm ghost icon" data-label="${i}" title="Name it (a teammate, an office)">${icon('tag', 13)}</button><button class="btn sm ghost icon" data-up="${i}" title="Move up">↑</button><button class="btn sm ghost icon" data-del="${i}" title="Remove">${icon('x', 13)}</button></div>`}
+            ${z.you ? '' : `<div class="wc-act"><button class="btn sm ghost icon" data-label="${i}" title="Name it (a teammate, an office)" aria-label="Name it">${icon('tag', 13)}</button><button class="btn sm ghost icon" data-up="${i}" title="Move up" aria-label="Move up">↑</button><button class="btn sm ghost icon" data-del="${i}" title="Remove" aria-label="Remove">${icon('x', 13)}</button></div>`}
           </div>`;
         })
         .join('');

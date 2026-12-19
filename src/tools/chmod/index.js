@@ -118,7 +118,7 @@ DevHub.register({
       $('#cm-cmd', el).innerHTML = cmds
         .map(
           ([k, v]) =>
-            `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}">${icon('copy', 13)}</button>`,
+            `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}" aria-label="Copy value">${icon('copy', 13)}</button>`,
         )
         .join('');
       const w = [];

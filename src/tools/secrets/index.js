@@ -38,7 +38,7 @@ DevHub.register({
             .join('')}</div>
           <input class="input sm mono" id="sk-prefix" placeholder="prefix, e.g. sk_live_" style="width:180px" spellcheck="false">
         </div>
-        <div class="out-row"><div class="out" id="sk-out"></div><button class="btn icon" id="sk-regen" title="Regenerate">${icon('refresh')}</button><button class="btn primary icon" data-copy="#sk-out" title="Copy">${icon('copy')}</button></div>
+        <div class="out-row"><div class="out" id="sk-out"></div><button class="btn icon" id="sk-regen" title="Regenerate" aria-label="Regenerate">${icon('refresh')}</button><button class="btn primary icon" data-copy="#sk-out" title="Copy" aria-label="Copy">${icon('copy')}</button></div>
         <div class="faint" id="sk-info" style="font-size:12.5px;margin-top:8px"></div>
       </div>
       <div class="panel"><div class="panel-head"><h3>UUID v4</h3><div class="spacer"></div>

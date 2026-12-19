@@ -34,8 +34,8 @@ describe('samples/tools', () => {
       const [tool] = res.tools;
       expect(tool.id).toBe(id);
       expect(tool.mode).toBe('script');
-      const src = readFileSync(join(root, id, `${id}.js`), 'utf8');
-      expect(tool.code).toBe(src);
+      const src = readFileSync(join(root, id, `${id}.js`), 'utf8').replace(/\r\n/g, '\n');
+      expect(tool.code.replace(/\r\n/g, '\n')).toBe(src);
       // the script body must at least compile as the function DevHub wraps it in
       expect(() => new Function('input', 'params', 'helpers', tool.code)).not.toThrow();
     });

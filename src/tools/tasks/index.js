@@ -100,8 +100,8 @@ function cardHTML(t) {
     (others ? `<span class="meta-i" title="Links and context">${icon('link', 12)} ${others}</span>` : '') +
     (notes ? `<span class="meta-i" title="Notes">${icon('note', 12)} ${notes}</span>` : '');
   return `<article class="card pr-${t.priority}${t.archived ? ' archived' : ''}${t.status === 'done' ? ' is-done' : ''}${working ? ' is-working' : ''}${blockers.length ? ' is-blocked' : ''}" draggable="true" data-id="${esc(t.id)}">
-    <div class="card-top"><span class="tid">${esc(t.id)}</span>${parent ? `<span class="card-parent" title="Subtask of ${esc(parent.id)}: ${esc(parent.title)}">↳ ${esc(parent.id)}</span>` : ''}${working ? '<span class="card-working"><span class="pulse"></span>Working</span>' : ''}${t.priority <= 2 ? `<span class="pri-badge">${PRI[t.priority]}</span>` : ''}</div>
-    <div class="card-title">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}</div>
+    <div class="card-top"><span class="pdot" aria-hidden="true"></span><span class="tid">${esc(t.id)}</span>${parent ? `<span class="card-parent" title="Subtask of ${esc(parent.id)}: ${esc(parent.title)}">↳ ${esc(parent.id)}</span>` : ''}${working ? '<span class="card-working"><span class="pulse"></span>Working</span>' : ''}${t.priority <= 2 ? `<span class="pri-badge">${PRI[t.priority]}</span>` : ''}</div>
+    <div class="card-title"><button type="button" class="card-open" data-open="${esc(t.id)}">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}</button></div>
     ${meta ? `<div class="card-meta">${meta}</div>` : ''}
   </article>`;
 }
@@ -237,15 +237,17 @@ DevHub.register({
     ctx.actions.innerHTML = `<span id="tk-storage"></span><button class="btn primary" id="tk-new">${icon('plus')} New ticket <span class="kbd">N</span></button>`;
     el.innerHTML = `<div id="tk-banner"></div>
       <div class="toolbar">
-        <div class="dh-search" style="--search-w:190px;--search-w-open:340px">${icon('search', 15)}<input class="input" id="tk-q" placeholder="Search tickets…" spellcheck="false" autocomplete="off"></div>
-        <select class="input" id="tk-pri"><option value="">All priorities</option>${Object.entries(PRI)
+        <div class="dh-search" style="--search-w:190px;--search-w-open:340px">${icon('search', 15)}<input class="input" id="tk-q" placeholder="Search tickets…" aria-label="Search tickets" spellcheck="false" autocomplete="off"></div>
+        <select class="input" id="tk-pri" aria-label="Filter by priority"><option value="">All priorities</option>${Object.entries(
+          PRI,
+        )
           .map(([k, v]) => `<option value="${k}">${v}</option>`)
           .join('')}</select>
-        <select class="input" id="tk-tag"></select>
+        <select class="input" id="tk-tag" aria-label="Filter by tag"></select>
         <label class="check"><input type="checkbox" id="tk-arch"> Show archived</label>
         <div class="spacer"></div>
         <div class="seg" id="tk-view"><button data-v="board">Board</button><button data-v="list">List</button></div>
-        <div class="menu-wrap"><button class="btn icon" id="tk-menu" title="Backup & data">${icon('more')}</button><div class="menu" id="tk-menu-pop" hidden></div></div>
+        <div class="menu-wrap"><button type="button" class="btn icon" id="tk-menu" title="Backup & data" aria-label="Backup & data" aria-haspopup="menu" aria-expanded="false">${icon('more')}</button><div class="menu" id="tk-menu-pop" role="menu" hidden></div></div>
       </div>
       <div id="tk-body"></div>`;
     const body = $('#tk-body', el);
@@ -310,7 +312,7 @@ DevHub.register({
           const items = tasks.filter(t => t.status === s.id).sort((a, b) => a.order - b.order);
           return `<section class="col" data-status="${s.id}"><header class="col-head"><span class="sdot s-${s.id}"></span>${s.name}<span class="col-count">${items.length}</span></header>
             <div class="col-body">${items.map(cardHTML).join('')}</div>
-            <form class="quick-add"><input class="input sm" placeholder="+ Add ticket" maxlength="300"></form></section>`;
+            <form class="quick-add"><input class="input sm" placeholder="+ Add ticket" aria-label="Add ticket to ${esc(s.name)}" maxlength="300"></form></section>`;
         }).join('')}</div></div>`;
     }
     const SORT = {
@@ -344,10 +346,10 @@ DevHub.register({
         ['updated', 'Updated'],
       ];
       body.innerHTML = tasks.length
-        ? `<table class="list"><thead><tr>${cols.map(([c, n]) => `<th data-k="${c}">${n}${c === k ? (dir > 0 ? ' ↑' : ' ↓') : ''}</th>`).join('')}</tr></thead><tbody>${tasks
+        ? `<table class="list"><thead><tr>${cols.map(([c, n]) => `<th data-k="${c}" aria-sort="${c === k ? (dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-sort">${n}${c === k ? (dir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead><tbody>${tasks
             .map(
               t => `<tr data-id="${esc(t.id)}" class="pr-${t.priority}${t.archived ? ' archived' : ''}" ${t.archived ? 'style="opacity:.55"' : ''}>
-        <td class="tid">${esc(t.id)}</td><td class="t-title">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}${listBadges(t)}</td>
+        <td class="tid">${esc(t.id)}</td><td class="t-title"><button type="button" class="t-title-btn">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}</button>${listBadges(t)}</td>
         <td><span class="row" style="gap:6px"><span class="sdot s-${t.status}"></span>${esc(statusName(t.status))}</span></td>
         <td><span class="pdot"></span>${PRI[t.priority]}</td>
         <td>${t.due ? `<span class="due ${t.status !== 'done' && t.due < today ? 'over' : t.status !== 'done' && t.due === today ? 'today' : ''}">${esc(fmtDue(t.due))}</span>` : '<span class="faint">·</span>'}</td>
@@ -470,16 +472,46 @@ DevHub.register({
           else toast('No done tickets to archive');
         },
         prefix: () => {
-          const p = prompt('Prefix for new ticket IDs (letters/digits, e.g. T, OPS, BUG):', DB.state.prefix);
-          if (p == null) return;
-          const c = p
-            .trim()
-            .toUpperCase()
-            .replace(/[^A-Z0-9]/g, '');
-          if (!c) return toast('Prefix must contain letters or digits', 'error');
-          DB.state.prefix = c;
-          DB.save();
-          toast('New tickets will be ' + c + '-' + (DB.state.seq + 1));
+          const pm = DevHub.modal({ cls: 'data-dlg', label: 'Ticket ID prefix' });
+          const sanitize = s =>
+            String(s || '')
+              .trim()
+              .toUpperCase()
+              .replace(/[^A-Z0-9]/g, '');
+          pm.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>Ticket ID prefix</b><div class="spacer"></div><button type="button" class="btn ghost sm icon" data-close title="Close" aria-label="Close">${icon('x')}</button></div>
+            <label class="lbl" for="tk-prefix-in">Letters or digits (e.g. T, OPS, BUG)</label>
+            <input class="input mono" id="tk-prefix-in" maxlength="12" value="${esc(DB.state.prefix)}" autocomplete="off" style="width:100%;margin-top:4px">
+            <div class="muted" id="tk-prefix-prev" style="font-size:12px;margin-top:8px"></div>
+            <div class="dlg-actions"><div class="spacer"></div><button type="button" class="btn sm" data-close>Cancel</button><button type="button" class="btn sm primary" id="tk-prefix-save">Save</button></div></div>`;
+          const inp = $('#tk-prefix-in', pm.box);
+          const prev = $('#tk-prefix-prev', pm.box);
+          const save = $('#tk-prefix-save', pm.box);
+          const sync = () => {
+            const c = sanitize(inp.value);
+            prev.textContent = c ? `Next ticket ID: ${c}-${DB.state.seq + 1}` : 'Enter at least one letter or digit.';
+            save.disabled = !c;
+          };
+          sync();
+          inp.addEventListener('input', sync);
+          const commit = () => {
+            const c = sanitize(inp.value);
+            if (!c) return;
+            DB.state.prefix = c;
+            DB.save();
+            pm.close();
+            toast('New tickets will be ' + c + '-' + (DB.state.seq + 1));
+          };
+          save.addEventListener('click', commit);
+          inp.addEventListener('keydown', ev => {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              commit();
+            }
+          });
+          setTimeout(() => {
+            inp.focus();
+            inp.select();
+          }, 0);
         },
       })[a.dataset.a]();
     });
@@ -634,7 +666,7 @@ function quickCapture(prefill) {
   if (!a) return toast('Start working on a ticket first', 'error');
   const t = a.t;
   const m = modal({ cls: 'qc-modal' });
-  m.box.innerHTML = `<div class="qc"><div class="row" style="gap:8px;margin-bottom:10px"><span class="pulse"></span><b class="tid" style="font-size:12.5px">${esc(t.id)}</b><b class="qc-t">${esc(t.title || 'Untitled')}</b><div class="spacer"></div><button class="btn ghost sm icon" data-close>${icon('x')}</button></div>
+  m.box.innerHTML = `<div class="qc"><div class="row" style="gap:8px;margin-bottom:10px"><span class="pulse"></span><b class="tid" style="font-size:12.5px">${esc(t.id)}</b><b class="qc-t">${esc(t.title || 'Untitled')}</b><div class="spacer"></div><button type="button" class="btn ghost sm icon" data-close aria-label="Close">${icon('x')}</button></div>
     <div id="qc-ed"></div>
     <div class="row" style="margin-top:10px;gap:6px"><span class="faint" style="font-size:12px">Ctrl+Enter adds it as a note</span><div class="spacer"></div>
       <button class="btn sm" id="qc-res">${icon('layers', 14)} Attach to context</button><button class="btn sm primary" id="qc-note">Add note</button></div></div>`;
@@ -685,7 +717,7 @@ function renderFocus() {
   if (!a) return;
   box.title = `Working on ${a.t.id}: ${a.t.title}. Click to open.`;
   box.innerHTML = `<span class="pulse"></span><span class="tkf-main"><span class="tid">${esc(a.t.id)}</span> <span class="tkf-t">${esc(a.t.title || 'Untitled')}</span><span class="tkf-time">${fmtDur(Date.now() - a.since)} this session</span></span>
-    <button class="btn ghost sm icon" data-f="note" title="Add a note or attach something (Ctrl+K: “note”)">${icon('plus', 14)}</button><button class="btn ghost sm icon" data-f="stop" title="Stop working">${icon('x', 14)}</button>`;
+    <button type="button" class="btn ghost sm icon" data-f="note" title="Add a note or attach something (Ctrl+K: “note”)" aria-label="Add note or attachment">${icon('plus', 14)}</button><button type="button" class="btn ghost sm icon" data-f="stop" title="Stop working" aria-label="Stop working">${icon('x', 14)}</button>`;
 }
 setInterval(renderFocus, 60000);
 

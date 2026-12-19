@@ -245,7 +245,9 @@ describe('Pack JSON Schema', () => {
   it('is generated from the validator option lists and committed up to date', () => {
     const schema = buildSchema();
     expect(schema.properties.components).toBeTruthy();
-    expect(readFileSync(resolve(process.cwd(), SCHEMA_PATH), 'utf8')).toBe(schemaText());
+    expect(readFileSync(resolve(process.cwd(), SCHEMA_PATH), 'utf8').replace(/\r\n/g, '\n')).toBe(
+      schemaText().replace(/\r\n/g, '\n'),
+    );
   });
 });
 
