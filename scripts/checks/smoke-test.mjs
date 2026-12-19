@@ -789,6 +789,8 @@ await sp.click('#ct-imp-trust');
 await sp.evaluate(() => {
   location.hash = '#/smoke-probe';
 });
+await sp.waitForSelector('.ct-run-btn');
+await sp.click('.ct-run-btn');
 await sp.waitForFunction(() => /granted host/.test(document.querySelector('.ct-scr-out')?.textContent || ''), null, {
   timeout: 15000,
 });
