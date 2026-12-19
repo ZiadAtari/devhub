@@ -1,7 +1,8 @@
 # Security policy
 
-DevHub handles sensitive things: it decodes JWTs, generates secrets, and can sync data to a GitHub Gist or
-a WebDAV/REST server with credentials you give it. We take reports about it seriously.
+DevHub handles sensitive things: it decodes JWTs, generates secrets, keeps API keys and tokens in an encrypted
+vault, lets tools make network requests with your permission, and can sync data to a GitHub Gist or a
+WebDAV/REST server with credentials you give it. We take reports about it seriously.
 
 ## Supported versions
 
@@ -26,6 +27,9 @@ For example:
 - A network request from an offline build, or one that gets past the runtime Offline guard.
 - Tool inputs, secrets or sync credentials ending up in backups, exports, sync files or anywhere outside the
   browser's local storage.
+- A script tool reaching the network or the page's storage without going through DevHub, a tool reaching a
+  host it wasn't granted, or a tool reading a saved secret's value or sending it to a host the secret isn't
+  bound to. [docs/network-and-secrets.md](docs/network-and-secrets.md) describes what should hold.
 - Weaknesses in generated passwords, secrets or keys.
 
 Problems that need someone to already control your computer or browser profile are out of scope.

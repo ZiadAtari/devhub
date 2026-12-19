@@ -14,7 +14,8 @@
    Tools never get values: they go through secret-ops.js.
    ============================================================================= */
 import { idb } from './storage.js';
-import { SECRET_KINDS, parseHostPattern } from './permissions.js';
+import { parseHostPattern } from './permissions.js';
+import { SECRET_KINDS } from './permission-secrets.js';
 
 export const VAULT_VERSION = 1;
 export const PBKDF2_ITERATIONS = 600000;

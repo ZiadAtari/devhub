@@ -14,14 +14,21 @@ export const LIVE_FRAME_TIMEOUT_MS = 1000;
 export const MAX_CANVAS_PX = 2048;
 
 const SANDBOX_PREFIX = `'use strict';
-for (const __k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'navigator']) {
-  try {
-    Object.defineProperty(self, __k, {
-      value: () => { throw new Error(__k + ' is disabled in DevHub script sandbox'); },
-      configurable: false,
-      writable: false,
-    });
-  } catch (_) {}
+// Every way a worker could reach the network or this page's storage on its own goes: requests go through
+// DevHub (helpers.net), which checks the tool's grants. Each name is replaced on the global and on every
+// prototype that defines it, so WorkerGlobalScope.prototype.fetch.call(self, ...) can't bring it back.
+// A nested Worker would start with a fresh global, IndexedDB holds the secret store, and WebTransport,
+// BroadcastChannel and caches reach past the sandbox too.
+for (const __k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'WebTransport', 'EventSource',
+  'importScripts', 'navigator', 'Worker', 'SharedWorker', 'indexedDB', 'caches', 'BroadcastChannel',
+  'webkitRequestFileSystem', 'webkitResolveLocalFileSystemURL']) {
+  const __off = () => { throw new Error(__k + ' is disabled in DevHub script sandbox'); };
+  for (let __o = self; __o; __o = Object.getPrototypeOf(__o)) {
+    if (__o !== self && !Object.prototype.hasOwnProperty.call(__o, __k)) continue;
+    try {
+      Object.defineProperty(__o, __k, { value: __off, configurable: false, writable: false });
+    } catch (_) {}
+  }
 }
 // Calls into DevHub (secrets today, the network broker later). DevHub checks every call against the
 // tool's granted permissions and answers with a 'host-result' message.

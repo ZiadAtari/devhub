@@ -7,7 +7,8 @@ import { resolve } from 'node:path';
 import prettier from 'prettier';
 import { validatePack } from '../../src/core/theme-schema.js';
 import { THEMES as CATALOG } from '../../src/kits/catalog.js';
-import { buildAll, contrast } from '../../scripts/themes/build.mjs';
+import { buildAll } from '../../scripts/themes/build.mjs';
+import { contrastRatio as contrast } from '../../src/core/color-engine.js';
 
 const ROOT = resolve(__dirname, '../..');
 const built = buildAll();

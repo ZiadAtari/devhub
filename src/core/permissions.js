@@ -14,33 +14,30 @@
    vault and the network broker) check grants through these helpers.
    ============================================================================= */
 
-export const SECRET_KINDS = ['api-key', 'bearer', 'basic', 'header', 'webhook-url', 'totp', 'signing-key', 'env'];
 export const MAX_PERMISSION_HOSTS = 20;
-export const MAX_PERMISSION_SECRETS = 20;
-// Permission kinds that only some builds include: schedule.js adds `schedule` with the custom tools
-// feature, so builds without runtime tools don't carry it. Each is
+// Permission kinds that only some builds include: permission-secrets.js adds `secrets` (with the secret
+// store) and schedule.js adds `schedule` (with runtime custom tools), so Minimal carries neither. Each is
 //   { normalize(raw, { allowNetwork }) -> { value } | { error }, canonical?(value), capability(value) -> { label, detail } }
 const extensions = new Map();
 export const definePermission = (key, ext) => void extensions.set(key, ext);
 /** The extra permissions a tool declares, as [key, value, extension] triples. */
 export const extraPermissions = perms =>
-  perms ? [...extensions].filter(([k]) => perms[k]).map(([k, ext]) => [k, perms[k], ext]) : [];
+  perms ? [...extensions].filter(([k, ext]) => perms[k] && !ext.core).map(([k, ext]) => [k, perms[k], ext]) : [];
 
-// A secret name, or a prefix ending in "*" for a family of secrets ("totp-*" = any secret named totp-...).
-const SECRET_ID_RE = /^[a-z][a-z0-9-]{0,39}\*?$/;
 // Secrets DevHub itself uses (sync credentials). Tools can never declare or reach them.
 export const RESERVED_SECRET_PREFIX = 'devhub-';
-const coversReserved = id =>
-  id.endsWith('*')
-    ? RESERVED_SECRET_PREFIX.startsWith(id.slice(0, -1)) || id.startsWith(RESERVED_SECRET_PREFIX)
-    : id.startsWith(RESERVED_SECRET_PREFIX);
+
 // An origin: scheme, host (optionally a leading "*." wildcard) and port. No path, query or bare "*".
 const ORIGIN_RE =
   /^(https?):\/\/(\*\.)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*)(?::(\d{1,5}))?$/;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 
-/** Parses a host pattern into its parts, or returns null when it isn't an allowed origin. */
-export function parseHostPattern(raw) {
+/**
+ * Parses a host pattern into its parts, or returns null when it isn't an allowed origin.
+ * Plain http is only for this machine, unless `anyHttp` is set (a build's own allowedHosts list,
+ * which the build config already checked).
+ */
+export function parseHostPattern(raw, { anyHttp = false } = {}) {
   const s = String(raw ?? '')
     .trim()
     .toLowerCase()
@@ -50,7 +47,7 @@ export function parseHostPattern(raw) {
   const [, scheme, wild, host, port] = m;
   if (port && (+port < 1 || +port > 65535)) return null;
   // Plain http only for this machine, matching the online CSP (http://localhost:* http://127.0.0.1:*).
-  if (scheme === 'http' && (wild || !LOCAL_HOSTS.has(host))) return null;
+  if (scheme === 'http' && !anyHttp && (wild || !LOCAL_HOSTS.has(host))) return null;
   // A wildcard needs at least a registrable-looking base ("*.example.com", not "*.com").
   if (wild && !host.includes('.')) return null;
   const defPort = scheme === 'https' ? '443' : '80';
@@ -78,13 +75,17 @@ export function originOf(rawUrl) {
   }
 }
 
-/** True when a URL (or origin) falls under a host pattern. "*.example.com" matches subdomains, not example.com. */
-export function hostMatches(pattern, rawUrl) {
-  const p = typeof pattern === 'string' ? parseHostPattern(pattern) : pattern;
+/**
+ * True when a URL (or origin) falls under a host pattern. "*.example.com" matches subdomains, not
+ * example.com, the same as a CSP source. Used for tool permissions, secrets, relays and the build's
+ * allowedHosts (connection.js), so every network check reads a pattern the same way.
+ */
+export function hostMatches(pattern, rawUrl, opts) {
+  const p = typeof pattern === 'string' ? parseHostPattern(pattern, opts) : pattern;
   if (!p) return false;
   const origin = originOf(rawUrl);
   if (!origin) return false;
-  const o = parseHostPattern(origin);
+  const o = parseHostPattern(origin, opts);
   if (!o || o.scheme !== p.scheme || o.port !== p.port) return false;
   if (!p.wildcard) return o.host === p.host;
   return o.host.endsWith('.' + p.host);
@@ -92,7 +93,7 @@ export function hostMatches(pattern, rawUrl) {
 
 export const matchesAnyHost = (patterns, rawUrl) => (patterns || []).some(p => hostMatches(p, rawUrl));
 
-function validateHostList(raw, label) {
+export function validateHostList(raw, label) {
   if (raw == null) return { ok: true, hosts: [] };
   if (!Array.isArray(raw)) return { ok: false, error: `${label} must be an array of origins` };
   if (raw.length > MAX_PERMISSION_HOSTS) {
@@ -139,55 +140,11 @@ export function normalizePermissions(raw, { allowNetwork = true } = {}) {
     out.network = { hosts: hRes.hosts, userHosts, stream: net.stream === true };
   }
 
-  if (raw.secrets != null) {
-    if (!Array.isArray(raw.secrets)) return { ok: false, error: 'permissions.secrets must be an array' };
-    if (raw.secrets.length > MAX_PERMISSION_SECRETS) {
-      return { ok: false, error: `permissions.secrets can list at most ${MAX_PERMISSION_SECRETS} secrets` };
-    }
-    const secrets = [];
-    const seen = new Set();
-    for (let i = 0; i < raw.secrets.length; i++) {
-      const s = raw.secrets[i];
-      if (!s || typeof s !== 'object') return { ok: false, error: `permissions.secrets[${i}] must be an object` };
-      const id = String(s.id || '').trim();
-      if (!SECRET_ID_RE.test(id)) {
-        return {
-          ok: false,
-          error: `permissions.secrets[${i}].id must be 1-40 lowercase letters, digits or dashes starting with a letter (a trailing * names a family)`,
-        };
-      }
-      if (coversReserved(id)) {
-        return {
-          ok: false,
-          error: `permissions.secrets[${i}].id: names starting with "${RESERVED_SECRET_PREFIX}" are reserved for DevHub`,
-        };
-      }
-      if (seen.has(id)) return { ok: false, error: `permissions.secrets: "${id}" is listed twice` };
-      seen.add(id);
-      const kind = String(s.kind || 'api-key').trim();
-      if (!SECRET_KINDS.includes(kind)) {
-        return { ok: false, error: `permissions.secrets "${id}": unknown kind "${kind}"` };
-      }
-      const hRes = validateHostList(s.hosts, `permissions.secrets "${id}".hosts`);
-      if (!hRes.ok) return hRes;
-      secrets.push({
-        id,
-        label:
-          String(s.label || id)
-            .trim()
-            .slice(0, 60) || id,
-        kind,
-        hosts: hRes.hosts,
-      });
-    }
-    if (secrets.length) out.secrets = secrets;
-  }
-
   for (const [key, ext] of extensions) {
     if (raw[key] == null || raw[key] === false) continue;
     const r = ext.normalize(raw[key], { allowNetwork });
     if (r.error) return { ok: false, error: r.error };
-    out[key] = r.value;
+    if (r.value !== undefined) out[key] = r.value;
   }
 
   const sendsSecrets = (out.secrets || []).some(s => s.hosts.length);
@@ -253,5 +210,13 @@ export function secretPatternMatches(pattern, id) {
 }
 
 /** The secret declaration in a tool's permissions that covers this saved secret name, or null. */
+/** Where a declared secret may be sent, in words: "sent to https://api.example.com". */
+export const secretUseNote = s =>
+  s.savedHosts
+    ? 'sent only where each secret allows'
+    : s.hosts?.length
+      ? 'sent to ' + s.hosts.join(', ')
+      : 'used offline only';
+
 export const findDeclaredSecret = (perms, id) =>
   (perms?.secrets || []).find(s => secretPatternMatches(s.id, id)) || null;

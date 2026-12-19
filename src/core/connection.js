@@ -7,6 +7,7 @@ import { BUILD } from './version.js';
 import { store, idb, data, parseDataFile } from './storage.js';
 import { mergeDocs } from './merge.js';
 import { toast } from './ui.js';
+import { hostMatches } from './permissions.js';
 
 const ACTIVE_KEY = 'sync-adapter';
 const OFFLINE_KEY = 'network-offline';
@@ -90,26 +91,6 @@ function policy() {
     allowedHosts: Array.isArray(c.allowedHosts) ? c.allowedHosts : [],
     adapters: Array.isArray(c.adapters) ? c.adapters : ['file'],
   };
-}
-
-function matchHostRule(urlObj, rule) {
-  let r;
-  try {
-    r = new URL(rule.replace('*.', 'wildcard-sub.'));
-  } catch (e) {
-    return false;
-  }
-  if (r.protocol !== urlObj.protocol) return false;
-  if (r.port && r.port !== urlObj.port) return false;
-  if (!r.port && urlObj.port) {
-    const def = urlObj.protocol === 'https:' ? '443' : '80';
-    if (urlObj.port !== def) return false;
-  }
-  if (rule.includes('://*.')) {
-    const base = r.hostname.replace(/^wildcard-sub\./, '');
-    return urlObj.hostname === base || urlObj.hostname.endsWith('.' + base);
-  }
-  return urlObj.hostname === r.hostname;
 }
 
 function emit() {
@@ -205,7 +186,7 @@ export const connection = {
         ? { ok: true }
         : { ok: false, reason: 'Online CSP only permits https:// or http://localhost / 127.0.0.1.' };
     }
-    const ok = p.allowedHosts.some(rule => matchHostRule(u, rule));
+    const ok = p.allowedHosts.some(rule => hostMatches(rule, u.href, { anyHttp: true }));
     return ok ? { ok: true } : { ok: false, reason: `Host "${u.origin}" is not in this build's allowedHosts list.` };
   },
 

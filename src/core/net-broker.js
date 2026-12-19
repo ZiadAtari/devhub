@@ -22,6 +22,7 @@
    address in an X-DevHub-Target header. DevHub ships no relay.
    ============================================================================= */
 import { connection } from './connection.js';
+import { bytesToB64, utf8enc } from './util.js';
 import { store } from './storage.js';
 import { trustStore } from './capabilities.js';
 import { vault } from './vault.js';
@@ -263,7 +264,7 @@ async function fillSecrets(tool, req, prompt = true) {
     if (!tool.builtin && !trustStore.isSecretGranted(tool.id, decl.id)) {
       throw new NetError(`${tool.name || tool.id} is not allowed to use "${decl.label}"`, 'secret-not-granted');
     }
-    if (!decl.hosts.length || !matchesAnyHost(decl.hosts, req.url)) {
+    if (!decl.savedHosts && (!decl.hosts.length || !matchesAnyHost(decl.hosts, req.url))) {
       throw new NetError(`"${decl.label}" can't be sent to ${originOf(req.url)}`, 'secret-host');
     }
     const meta = await vault.get(id);
@@ -275,6 +276,13 @@ async function fillSecrets(tool, req, prompt = true) {
       err.secret = decl;
       throw err;
     }
+    // hosts: "saved" declarations go only where the saved secret itself says, so it must say somewhere.
+    if (decl.savedHosts && !meta.hosts.length) {
+      throw new NetError(
+        `Set where "${meta.label}" may be sent ("Sent only to") in Customize > Secrets before using it here`,
+        'secret-host',
+      );
+    }
     if (meta.hosts.length && !matchesAnyHost(meta.hosts, req.url)) {
       throw new NetError(`"${meta.label}" is set to be sent only to ${meta.hosts.join(', ')}`, 'secret-host');
     }
@@ -282,7 +290,7 @@ async function fillSecrets(tool, req, prompt = true) {
   }
   const put = (s, wrap = v => v) =>
     typeof s === 'string'
-      ? s.replace(SECRET_REF, (_, id, b64) => wrap(b64 ? utf8ToBase64(values[id]) : values[id]))
+      ? s.replace(SECRET_REF, (_, id, b64) => wrap(b64 ? bytesToB64(utf8enc.encode(String(values[id]))) : values[id]))
       : s;
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) headers[k] = put(v);
@@ -295,13 +303,6 @@ function safeDecode(s) {
   } catch (e) {
     return s;
   }
-}
-
-function utf8ToBase64(s) {
-  const b = new TextEncoder().encode(String(s));
-  let o = '';
-  for (let i = 0; i < b.length; i += 0x8000) o += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
-  return btoa(o);
 }
 
 async function readCapped(res, signal) {
