@@ -314,7 +314,7 @@ DevHub.register({
             ]
               .map(
                 ([k, v]) =>
-                  `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}">${icon('copy', 13)}</button>`,
+                  `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}" aria-label="Copy value">${icon('copy', 13)}</button>`,
               )
               .join('')}
             ${c.ext.san ? `<div class="k">SANs (${c.ext.san.length})</div><div class="v"><div class="row" style="gap:4px">${c.ext.san.map(s => `<span class="chip mono">${esc(s)}</span>`).join('')}</div></div><span></span>` : ''}

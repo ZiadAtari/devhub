@@ -109,7 +109,7 @@ export function openDataDialog() {
   if (Hub.openCustomize) return Hub.openCustomize('connection');
   if (document.querySelector('.modal.about-dlg')) return;
   const m = modal({ cls: 'data-dlg about-dlg', label: 'Data and about' });
-  m.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>Where your data lives</b><div class="spacer"></div><button class="btn ghost sm icon" data-close title="Close (Esc)">${icon('x')}</button></div><div class="row">${statusHTML(false)}</div></div>`;
+  m.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>Where your data lives</b><div class="spacer"></div><button type="button" class="btn ghost sm icon" data-close title="Close (Esc)" aria-label="Close">${icon('x')}</button></div><div class="row">${statusHTML(false)}</div></div>`;
   return m;
 }
 

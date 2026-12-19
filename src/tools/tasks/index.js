@@ -101,7 +101,7 @@ function cardHTML(t) {
     (notes ? `<span class="meta-i" title="Notes">${icon('note', 12)} ${notes}</span>` : '');
   return `<article class="card pr-${t.priority}${t.archived ? ' archived' : ''}${t.status === 'done' ? ' is-done' : ''}${working ? ' is-working' : ''}${blockers.length ? ' is-blocked' : ''}" draggable="true" data-id="${esc(t.id)}">
     <div class="card-top"><span class="pdot" aria-hidden="true"></span><span class="tid">${esc(t.id)}</span>${parent ? `<span class="card-parent" title="Subtask of ${esc(parent.id)}: ${esc(parent.title)}">↳ ${esc(parent.id)}</span>` : ''}${working ? '<span class="card-working"><span class="pulse"></span>Working</span>' : ''}${t.priority <= 2 ? `<span class="pri-badge">${PRI[t.priority]}</span>` : ''}</div>
-    <div class="card-title">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}</div>
+    <div class="card-title"><button type="button" class="card-open" data-open="${esc(t.id)}">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}</button></div>
     ${meta ? `<div class="card-meta">${meta}</div>` : ''}
   </article>`;
 }
@@ -245,7 +245,7 @@ DevHub.register({
         <label class="check"><input type="checkbox" id="tk-arch"> Show archived</label>
         <div class="spacer"></div>
         <div class="seg" id="tk-view"><button data-v="board">Board</button><button data-v="list">List</button></div>
-        <div class="menu-wrap"><button class="btn icon" id="tk-menu" title="Backup & data">${icon('more')}</button><div class="menu" id="tk-menu-pop" hidden></div></div>
+        <div class="menu-wrap"><button class="btn icon" id="tk-menu" title="Backup & data" aria-label="Backup & data">${icon('more')}</button><div class="menu" id="tk-menu-pop" hidden></div></div>
       </div>
       <div id="tk-body"></div>`;
     const body = $('#tk-body', el);
@@ -344,10 +344,10 @@ DevHub.register({
         ['updated', 'Updated'],
       ];
       body.innerHTML = tasks.length
-        ? `<table class="list"><thead><tr>${cols.map(([c, n]) => `<th data-k="${c}">${n}${c === k ? (dir > 0 ? ' ↑' : ' ↓') : ''}</th>`).join('')}</tr></thead><tbody>${tasks
+        ? `<table class="list"><thead><tr>${cols.map(([c, n]) => `<th data-k="${c}" aria-sort="${c === k ? (dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-sort">${n}${c === k ? (dir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead><tbody>${tasks
             .map(
               t => `<tr data-id="${esc(t.id)}" class="pr-${t.priority}${t.archived ? ' archived' : ''}" ${t.archived ? 'style="opacity:.55"' : ''}>
-        <td class="tid">${esc(t.id)}</td><td class="t-title">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}${listBadges(t)}</td>
+        <td class="tid">${esc(t.id)}</td><td class="t-title"><button type="button" class="t-title-btn">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}</button>${listBadges(t)}</td>
         <td><span class="row" style="gap:6px"><span class="sdot s-${t.status}"></span>${esc(statusName(t.status))}</span></td>
         <td><span class="pdot"></span>${PRI[t.priority]}</td>
         <td>${t.due ? `<span class="due ${t.status !== 'done' && t.due < today ? 'over' : t.status !== 'done' && t.due === today ? 'today' : ''}">${esc(fmtDue(t.due))}</span>` : '<span class="faint">·</span>'}</td>
@@ -634,7 +634,7 @@ function quickCapture(prefill) {
   if (!a) return toast('Start working on a ticket first', 'error');
   const t = a.t;
   const m = modal({ cls: 'qc-modal' });
-  m.box.innerHTML = `<div class="qc"><div class="row" style="gap:8px;margin-bottom:10px"><span class="pulse"></span><b class="tid" style="font-size:12.5px">${esc(t.id)}</b><b class="qc-t">${esc(t.title || 'Untitled')}</b><div class="spacer"></div><button class="btn ghost sm icon" data-close>${icon('x')}</button></div>
+  m.box.innerHTML = `<div class="qc"><div class="row" style="gap:8px;margin-bottom:10px"><span class="pulse"></span><b class="tid" style="font-size:12.5px">${esc(t.id)}</b><b class="qc-t">${esc(t.title || 'Untitled')}</b><div class="spacer"></div><button type="button" class="btn ghost sm icon" data-close aria-label="Close">${icon('x')}</button></div>
     <div id="qc-ed"></div>
     <div class="row" style="margin-top:10px;gap:6px"><span class="faint" style="font-size:12px">Ctrl+Enter adds it as a note</span><div class="spacer"></div>
       <button class="btn sm" id="qc-res">${icon('layers', 14)} Attach to context</button><button class="btn sm primary" id="qc-note">Add note</button></div></div>`;
@@ -685,7 +685,7 @@ function renderFocus() {
   if (!a) return;
   box.title = `Working on ${a.t.id}: ${a.t.title}. Click to open.`;
   box.innerHTML = `<span class="pulse"></span><span class="tkf-main"><span class="tid">${esc(a.t.id)}</span> <span class="tkf-t">${esc(a.t.title || 'Untitled')}</span><span class="tkf-time">${fmtDur(Date.now() - a.since)} this session</span></span>
-    <button class="btn ghost sm icon" data-f="note" title="Add a note or attach something (Ctrl+K: “note”)">${icon('plus', 14)}</button><button class="btn ghost sm icon" data-f="stop" title="Stop working">${icon('x', 14)}</button>`;
+    <button type="button" class="btn ghost sm icon" data-f="note" title="Add a note or attach something (Ctrl+K: “note”)" aria-label="Add note or attachment">${icon('plus', 14)}</button><button type="button" class="btn ghost sm icon" data-f="stop" title="Stop working" aria-label="Stop working">${icon('x', 14)}</button>`;
 }
 setInterval(renderFocus, 60000);
 

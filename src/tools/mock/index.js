@@ -191,7 +191,7 @@ DevHub.register({
       <div><div class="panel"><div class="panel-head"><h3>Fields</h3><div class="spacer"></div><button class="btn sm ghost" id="mk-add">${icon('plus', 13)} Add field</button><button class="btn sm ghost" id="mk-reset">Reset</button></div><div id="mk-fields"></div>
         <div class="row" style="margin-top:12px;gap:10px"><label class="muted" style="font-size:13px">Rows <input class="input sm num" id="mk-n" type="number" min="1" max="10000"></label><label class="muted" style="font-size:13px">Seed <input class="input sm num" id="mk-seed" type="number"></label><button class="btn sm" id="mk-shuffle">${icon('dice', 13)} New seed</button></div></div>
         <div class="panel"><div class="panel-head"><h3>Lorem ipsum</h3><div class="spacer"></div><button class="btn sm" id="mk-lorem">${icon('refresh', 13)} Paragraphs</button><button class="btn sm" data-copy="#mk-lorem-out">${icon('copy', 13)}</button></div><div class="out" id="mk-lorem-out" style="font-family:var(--sans);max-height:180px;overflow:auto;word-break:normal"></div></div></div>
-      <div class="panel"><div class="panel-head"><div class="seg" id="mk-fmt">${['json', 'csv', 'sql', 'yaml', 'md'].map(f => `<button data-v="${f}">${FORMATS[f].name}</button>`).join('')}</div><input class="input sm mono" id="mk-table" style="width:100px" placeholder="table"><div class="spacer"></div><button class="btn sm" data-copy="#mk-out">${icon('copy', 13)} Copy</button><button class="btn sm ghost icon" id="mk-dl" title="Download">${icon('download', 13)}</button></div><pre class="code-out" id="mk-out" style="min-height:calc(100vh - 250px);max-height:calc(100vh - 250px)"></pre></div></div>`;
+      <div class="panel"><div class="panel-head"><div class="seg" id="mk-fmt">${['json', 'csv', 'sql', 'yaml', 'md'].map(f => `<button data-v="${f}">${FORMATS[f].name}</button>`).join('')}</div><input class="input sm mono" id="mk-table" style="width:100px" placeholder="table"><div class="spacer"></div><button class="btn sm" data-copy="#mk-out">${icon('copy', 13)} Copy</button><button class="btn sm ghost icon" id="mk-dl" title="Download" aria-label="Download">${icon('download', 13)}</button></div><pre class="code-out" id="mk-out" style="min-height:calc(100vh - 250px);max-height:calc(100vh - 250px)"></pre></div></div>`;
     function drawFields() {
       $('#mk-fields', el).innerHTML = o.fields
         .map(
@@ -202,7 +202,7 @@ DevHub.register({
               .map(([k, [l]]) => `<option value="${k}" ${k === t ? 'selected' : ''}>${l}</option>`)
               .join(
                 '',
-              )}</select><input class="input sm" data-a="${i}" value="${esc(a)}" placeholder="${t === 'enum' ? 'a, b, c' : /int|price/.test(t) ? '1-100' : ''}" ${/enum|int|price/.test(t) ? '' : 'disabled'}><button class="btn sm ghost icon" data-x="${i}">${icon('x', 13)}</button></div>`,
+              )}</select><input class="input sm" data-a="${i}" value="${esc(a)}" placeholder="${t === 'enum' ? 'a, b, c' : /int|price/.test(t) ? '1-100' : ''}" ${/enum|int|price/.test(t) ? '' : 'disabled'}><button class="btn sm ghost icon" data-x="${i}" aria-label="Remove">${icon('x', 13)}</button></div>`,
         )
         .join('');
     }

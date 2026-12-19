@@ -207,7 +207,7 @@ DevHub.register({
       }
       try {
         const rows = inspect(s, epoch);
-        out.innerHTML = `<div class="kv" style="grid-template-columns:150px 1fr auto">${rows.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v"${k === 'Note' ? ' style="font-family:var(--sans);color:var(--muted)"' : ''}>${esc(v)}</div>${k === 'Note' || k === 'Type' ? '<span></span>' : `<button class="btn sm ghost icon" data-copy-text="${esc(v.split('  ·  ')[0])}">${icon('copy', 13)}</button>`}`).join('')}</div>`;
+        out.innerHTML = `<div class="kv" style="grid-template-columns:150px 1fr auto">${rows.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v"${k === 'Note' ? ' style="font-family:var(--sans);color:var(--muted)"' : ''}>${esc(v)}</div>${k === 'Note' || k === 'Type' ? '<span></span>' : `<button class="btn sm ghost icon" data-copy-text="${esc(v.split('  ·  ')[0])}" aria-label="Copy value">${icon('copy', 13)}</button>`}`).join('')}</div>`;
         $('#id-ep', el).hidden = !/Snowflake/.test(rows[0][1]);
       } catch (e) {
         out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
@@ -224,7 +224,7 @@ DevHub.register({
       ]
         .map(
           ([k, v]) =>
-            `<div class="k">${k}</div><div class="v" style="cursor:pointer" data-try="${v}">${v}</div><button class="btn sm ghost icon" data-copy-text="${v}">${icon('copy', 13)}</button>`,
+            `<div class="k">${k}</div><div class="v" style="cursor:pointer" data-try="${v}">${v}</div><button class="btn sm ghost icon" data-copy-text="${v}" aria-label="Copy value">${icon('copy', 13)}</button>`,
         )
         .join('');
     };

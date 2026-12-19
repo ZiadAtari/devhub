@@ -124,7 +124,7 @@ DevHub.register({
         ['Binary mask', bin(c.mask)],
       ];
       $('#ci-out', el).innerHTML =
-        `<div class="kv" style="grid-template-columns:120px 1fr auto">${rows.map(([k, v]) => `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}">${icon('copy', 13)}</button>`).join('')}</div>${c.ip !== c.net && c.p < 32 ? `<div class="msg warn">${toIp(c.ip)} is a host inside ${toIp(c.net)}/${c.p}, not the network address. Most tools expect ${toIp(c.net)}/${c.p}.</div>` : ''}`;
+        `<div class="kv" style="grid-template-columns:120px 1fr auto">${rows.map(([k, v]) => `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}" aria-label="Copy value">${icon('copy', 13)}</button>`).join('')}</div>${c.ip !== c.net && c.p < 32 ? `<div class="msg warn">${toIp(c.ip)} is a host inside ${toIp(c.net)}/${c.p}, not the network address. Most tools expect ${toIp(c.net)}/${c.p}.</div>` : ''}`;
       const sp = $('#ci-split', el);
       if (!sp.value || +sp.value <= c.p) sp.value = Math.min(32, c.p + 2);
       split();

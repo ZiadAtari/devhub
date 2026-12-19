@@ -340,7 +340,7 @@ function renderCraftTab(compiled) {
       ${(compiled.fonts || [])
         .map(
           (f, i) =>
-            `<div class="st-field-row"><span class="chip">${esc(f.role)}: ${esc(f.family)} (${Math.round((f.dataUri.length * 0.75) / 1024)} KB)</span><button type="button" class="btn ghost sm icon" data-st-rm-font="${i}" title="Remove font">${icon('x', 13)}</button></div>`,
+            `<div class="st-field-row"><span class="chip">${esc(f.role)}: ${esc(f.family)} (${Math.round((f.dataUri.length * 0.75) / 1024)} KB)</span><button type="button" class="btn ghost sm icon" data-st-rm-font="${i}" title="Remove font" aria-label="Remove font">${icon('x', 13)}</button></div>`,
         )
         .join('')}
     </div>
@@ -446,12 +446,12 @@ function renderStudio() {
     <div class="st-head">
       ${icon('palette', 15)}
       <span class="st-head-title">${esc(compiled.packName)}</span>
-      <button type="button" class="btn ghost sm icon" id="st-scheme-flip" title="Preview ${scheme === 'dark' ? 'light' : 'dark'} scheme">${icon(scheme === 'dark' ? 'sun' : 'moon', 14)}</button>
-      <button type="button" class="btn ghost sm icon" id="st-undo" title="Undo" ${appearance.canUndo() ? '' : 'disabled'}>${icon('rotate-ccw', 13)}</button>
-      <button type="button" class="btn ghost sm icon" id="st-redo" title="Redo" ${appearance.canRedo() ? '' : 'disabled'}>${icon('repeat', 13)}</button>
-      <button type="button" class="btn ghost sm icon" id="st-compare" title="Hold or click to compare original" aria-pressed="${comparing}">${icon('eye', 14)}</button>
-      ${activeTheme ? `<button type="button" class="btn ghost sm icon danger" id="st-del-pack" data-st-del-pack="${esc(activeTheme.id)}" title="Delete pack">${icon('trash', 13)}</button>` : ''}
-      <button type="button" class="btn ghost sm icon" id="st-close" title="Close Style Studio">${icon('x', 14)}</button>
+      <button type="button" class="btn ghost sm icon" id="st-scheme-flip" title="Preview ${scheme === 'dark' ? 'light' : 'dark'} scheme" aria-label="Preview ${scheme === 'dark' ? 'light' : 'dark'} scheme">${icon(scheme === 'dark' ? 'sun' : 'moon', 14)}</button>
+      <button type="button" class="btn ghost sm icon" id="st-undo" title="Undo" aria-label="Undo" ${appearance.canUndo() ? '' : 'disabled'}>${icon('rotate-ccw', 13)}</button>
+      <button type="button" class="btn ghost sm icon" id="st-redo" title="Redo" aria-label="Redo" ${appearance.canRedo() ? '' : 'disabled'}>${icon('repeat', 13)}</button>
+      <button type="button" class="btn ghost sm icon" id="st-compare" title="Hold or click to compare original" aria-label="Compare with original" aria-pressed="${comparing}">${icon('eye', 14)}</button>
+      ${activeTheme ? `<button type="button" class="btn ghost sm icon danger" id="st-del-pack" data-st-del-pack="${esc(activeTheme.id)}" title="Delete pack" aria-label="Delete pack">${icon('trash', 13)}</button>` : ''}
+      <button type="button" class="btn ghost sm icon" id="st-close" title="Close Style Studio" aria-label="Close Style Studio">${icon('x', 14)}</button>
     </div>
     <div class="st-tabs">
       <button type="button" data-st-tab="packs" class="${studioTab === 'packs' ? 'on' : ''}">Packs &amp; Mix</button>

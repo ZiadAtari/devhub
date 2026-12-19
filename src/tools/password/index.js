@@ -58,7 +58,7 @@ DevHub.register({
     el.innerHTML = `<div class="narrow">
       <div class="panel">
         <div class="pw-out mono" id="pw-main"></div>
-        <div class="pw-top"><button class="btn primary" id="pw-copy">${icon('copy')} Copy</button><button class="btn" id="pw-regen">${icon('refresh')} Regenerate <span class="kbd">R</span></button><div class="spacer"></div><button class="btn ghost icon" id="pw-hide" title="Blur on screen">${icon('eye')}</button></div>
+        <div class="pw-top"><button class="btn primary" id="pw-copy">${icon('copy')} Copy</button><button class="btn" id="pw-regen">${icon('refresh')} Regenerate <span class="kbd">R</span></button><div class="spacer"></div><button class="btn ghost icon" id="pw-hide" title="Blur on screen" aria-label="Blur on screen">${icon('eye')}</button></div>
         <div class="meter"><div id="pw-bar"></div></div>
         <div class="pw-stats"><span id="pw-strength"></span><span class="muted" id="pw-bits"></span></div>
       </div>
@@ -108,7 +108,7 @@ DevHub.register({
         .filter(Boolean)
         .map(
           p =>
-            `<div class="out-row"><div class="out">${esc(p)}</div><button class="btn sm icon" data-copy-text="${esc(p)}" title="Copy">${icon('copy', 14)}</button></div>`,
+            `<div class="out-row"><div class="out">${esc(p)}</div><button class="btn sm icon" data-copy-text="${esc(p)}" title="Copy" aria-label="Copy">${icon('copy', 14)}</button></div>`,
         )
         .join('');
     }
