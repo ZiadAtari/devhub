@@ -165,15 +165,18 @@ export function matcher(q) {
     else if ((m = lw.match(/^(?:people|person):(.+)$/))) {
       const needle = m[1].replace(/^"|"$/g, '').trim();
       if (needle) tests.push(t => (t.people || []).some(p => p.toLowerCase().includes(needle)));
-    } else if ((m = lw.match(/^@([\w.-]+)$/)))
+    } else if ((m = lw.match(/^@([\w.-]+)$/))) {
+      const handle = m[1];
+      const mentionRe = new RegExp(
+        '(^|[^\\w@])@' + handle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w]|\\.\\w)',
+        'i',
+      );
       tests.push(
         t =>
-          (t.people || []).some(p => p.toLowerCase().includes(m[1])) ||
-          new RegExp('(^|[^\\w@])@' + m[1].replace(/[.]/g, '\\.') + '(?![\\w]|\\.\\w)', 'i').test(
-            t.desc + ' ' + t.log.map(l => l.text).join(' '),
-          ),
+          (t.people || []).some(p => p.toLowerCase().includes(handle)) ||
+          mentionRe.test(t.desc + ' ' + t.log.map(l => l.text).join(' ')),
       );
-    else if ((m = lw.match(/^#([\w-]+)$/)) && !DB.get(m[1])) tests.push(t => t.tags.includes(m[1]));
+    } else if ((m = lw.match(/^#([\w-]+)$/)) && !DB.get(m[1])) tests.push(t => t.tags.includes(m[1]));
     else words.push(lw.replace(/^#/, '').replace(/^"|"$/g, ''));
   });
   return t =>

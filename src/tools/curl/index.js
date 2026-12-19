@@ -394,9 +394,9 @@ const allHeaders = r => {
 const sq = s => "'" + s.replace(/'/g, "'\\''") + "'";
 const ps = s => "'" + s.replace(/'/g, "''") + "'";
 const nodeRead = r => (r.bodyFile ? "import { readFile } from 'node:fs/promises';\n\n" : '');
-const cmdq = s => '"' + s.replace(/"/g, '\\"').replace(/%/g, '%%') + '"';
+const cmdq = s => '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/%/g, '%%') + '"';
 
-const GEN = {
+export const GEN = {
   'curl-bash': {
     name: 'curl (bash)',
     gen: r =>
@@ -435,7 +435,7 @@ const GEN = {
         ...r.headers.map(([k, v]) => `-H ${ps(k + ': ' + v)}`),
         ...(r.auth ? [`-u ${ps(r.auth)}`] : []),
         ...(r.body
-          ? [`--data-raw ${ps(r.body.replace(/"/g, '\\"'))}`]
+          ? [`--data-raw ${ps(r.body.replace(/\\/g, '\\\\').replace(/"/g, '\\"'))}`]
           : r.bodyFile
             ? [`--data-binary ${ps('@' + r.bodyFile)}`]
             : []),
