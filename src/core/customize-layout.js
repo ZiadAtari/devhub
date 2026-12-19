@@ -10,7 +10,13 @@ export function renderLayoutSection(body, { rerender }) {
   const app = appearance.get(),
     mods = getHomeModules(),
     modIds = mods.map(m => m.id);
-  body.innerHTML = `<section class="settings-sec"><div class="settings-sec-head"><h3>Sidebar</h3></div><div class="app-opts"><div class="app-opt-row"><span class="app-opt-lbl">Width</span><div class="seg">${[
+  body.innerHTML = `<section class="settings-sec"><div class="settings-sec-head"><h3>Shell &amp; Sidebar</h3></div><div class="app-opts"><div class="app-opt-row"><span class="app-opt-lbl">Shell</span><div class="seg">${appearance
+    .listShells()
+    .map(
+      s =>
+        `<button type="button" data-shell-pick="${esc(s.id)}" class="${app.shell === s.id ? 'on' : ''}">${esc(s.name)}</button>`,
+    )
+    .join('')}</div></div><div class="app-opt-row"><span class="app-opt-lbl">Width</span><div class="seg">${[
     ['expanded', 'Expanded'],
     ['compact', 'Compact'],
     ['collapsed', 'Icon rail'],
@@ -45,6 +51,11 @@ export function renderLayoutSection(body, { rerender }) {
 
   body.onclick = e => {
     const t = e.target;
+    const sh = t.closest('[data-shell-pick]');
+    if (sh) {
+      appearance.set({ shell: sh.dataset.shellPick }, true);
+      return rerender();
+    }
     const sb = t.closest('[data-sb-mode]');
     if (sb) {
       appearance.set({ sidebar: sb.dataset.sbMode }, true);

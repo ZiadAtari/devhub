@@ -42,11 +42,19 @@ export function openCustomizeDialog(initialTab = 'themes') {
     modal: m,
   };
 
-  function render() {
-    const secs = Hub.settingsSections;
-    if (!secs.some(s => s.id === tab) && secs.length) tab = secs[0].id;
-    const cur = secs.find(s => s.id === tab) || secs[0];
-    m.box.innerHTML = `<div class="settings-shell"><aside class="settings-rail"><div class="settings-brand"><b>Customize DevHub</b></div><nav class="settings-nav" id="cu-tabs" aria-label="Customize sections">${secs.map(s => `<button type="button" data-tab="${esc(s.id)}" class="${tab === s.id ? 'on' : ''}">${icon(s.icon || 'sliders', 15)}<span>${esc(s.label)}</span></button>`).join('')}</nav></aside><div class="settings-main"><div class="settings-head"><h2>${esc(cur ? cur.label : 'Settings')}</h2><div class="spacer"></div><button type="button" class="btn ghost sm icon" data-close title="Close" aria-label="Close Customize">${icon('x')}</button></div><div class="settings-body" id="cu-body"></div></div></div>`;
+  function captureFocus(root) {
+    const a = document.activeElement;
+    if (!a || !root || !root.contains(a)) return null;
+    if (a.id) return `#${CSS.escape(a.id)}`;
+    for (const attr of ['data-tab', 'data-theme-id', 'data-theme-filter', 'data-cu-toggle', 'data-k', 'data-preset']) {
+      const val = a.getAttribute(attr);
+      if (val !== null) return `[${attr}="${CSS.escape(val)}"]`;
+    }
+    return null;
+  }
+
+  function mountShell() {
+    m.box.innerHTML = `<div class="settings-shell"><aside class="settings-rail"><div class="settings-brand"><b>Customize DevHub</b></div><nav class="settings-nav" id="cu-tabs" aria-label="Customize sections"></nav></aside><div class="settings-main"><div class="settings-head"><h2 id="cu-head-title"></h2><div class="spacer"></div><button type="button" class="btn ghost sm icon" data-close title="Close" aria-label="Close Customize">${icon('x')}</button></div><div class="settings-body" id="cu-body"></div></div></div>`;
     $('#cu-tabs', m.box).onclick = e => {
       const b = e.target.closest('[data-tab]');
       if (b) {
@@ -54,7 +62,29 @@ export function openCustomizeDialog(initialTab = 'themes') {
         render();
       }
     };
-    if (cur) cur.render($('#cu-body', m.box), ctx);
+  }
+  mountShell();
+
+  function render() {
+    const secs = Hub.settingsSections;
+    if (!secs.some(s => s.id === tab) && secs.length) tab = secs[0].id;
+    const cur = secs.find(s => s.id === tab) || secs[0];
+    const focusSel = captureFocus(m.box);
+    const tabsEl = $('#cu-tabs', m.box);
+    tabsEl.innerHTML = secs
+      .map(
+        s =>
+          `<button type="button" data-tab="${esc(s.id)}" class="${tab === s.id ? 'on' : ''}"${tab === s.id ? ' aria-current="page"' : ''}>${icon(s.icon || 'sliders', 15)}<span>${esc(s.label)}</span></button>`,
+      )
+      .join('');
+    $('#cu-head-title', m.box).textContent = cur ? cur.label : 'Settings';
+    const bodyEl = $('#cu-body', m.box);
+    bodyEl.innerHTML = '';
+    if (cur) cur.render(bodyEl, ctx);
+    if (focusSel) {
+      const nextEl = m.box.querySelector(focusSel);
+      if (nextEl && typeof nextEl.focus === 'function') nextEl.focus({ preventScroll: true });
+    }
   }
 
   render();

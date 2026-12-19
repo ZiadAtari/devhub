@@ -110,16 +110,16 @@ export function renderToolsSection(body, { rerender, getState, modal: m }) {
   const kitLabel = k => KIT_LABELS[k] || tools.find(t => t.kit === k)?.group || k;
   const removedBuiltins = Hub.removedBuiltinTools();
 
-  body.innerHTML = `<div class="cust-tools-top"><div class="input-ic cust-tl-search">${icon('search', 14)}<input class="input sm" id="cu-tl-q" placeholder="Filter tools…" aria-label="Filter tools" value="${esc(st.toolFilter)}"></div>${hasBuilder ? `<button type="button" class="btn sm ghost" id="cu-tool-imp" title="Add a single custom or exported tool (.json)">${icon('upload', 13)} Import tool</button><button type="button" class="btn sm primary" id="cu-tool-new">${icon('plus', 13)} New tool</button>` : ''}</div><div class="cust-tools-presets"><span class="cust-presets-lbl">Preset</span><select class="input sm" id="cu-preset-sel" aria-label="Tool visibility preset">${!matched || curSelId === '__custom__' ? `<option value="__custom__"${curSelId === '__custom__' ? ' selected' : ''}>Custom (${visibleIds.length})</option>` : ''}<optgroup label="Built-in">${bPresets.map(opt).join('')}</optgroup>${cPresets.length ? `<optgroup label="Saved">${cPresets.map(opt).join('')}</optgroup>` : ''}</select><button class="btn sm" id="cu-preset-apply" ${curSelId === '__custom__' ? 'disabled' : ''}>Apply</button><button class="btn sm" id="cu-preset-save">${icon('plus', 13)} Save</button>${curSelObj && !curSelObj.builtin ? `<button class="btn sm ghost danger icon" id="cu-preset-del" title="Delete preset" aria-label="Delete preset ${esc(curSelObj.name)}">${icon('trash', 13)}</button>` : ''}</div>${st.savingPreset ? `<div class="row" style="margin-bottom:8px;gap:6px"><input class="input sm" id="cu-preset-name" style="flex:1;min-width:160px" placeholder="Preset name…" aria-label="Preset name"><button class="btn sm primary" id="cu-preset-save-ok">Save</button><button class="btn sm ghost" id="cu-preset-save-cancel">Cancel</button></div>` : ''}${
+  const kitSelectHtml =
     kitsOrder.length > 1
-      ? `<div class="cust-kits"><button class="cust-kit${st.kitFilter === '' ? ' on' : ''}" data-kit-filter="">All</button>${kitsOrder
+      ? `<select class="input sm" id="cu-kit-sel" aria-label="Filter by kit"><option value=""${st.kitFilter === '' ? ' selected' : ''}>All kits (${tools.length})</option>${kitsOrder
           .map(k => {
             const inK = tools.filter(t => t.kit === k);
-            return `<button class="cust-kit${st.kitFilter === k ? ' on' : ''}" data-kit-filter="${esc(k)}">${esc(kitLabel(k))} <span>${inK.filter(t => !Hub.isHidden(t.id)).length}/${inK.length}</span></button>`;
+            return `<option value="${esc(k)}"${st.kitFilter === k ? ' selected' : ''}>${esc(kitLabel(k))} (${inK.filter(t => !Hub.isHidden(t.id)).length}/${inK.length})</option>`;
           })
-          .join('')}</div>`
-      : ''
-  }${
+          .join('')}</select>`
+      : '';
+  body.innerHTML = `<div class="cust-tools-top"><div class="input-ic cust-tl-search">${icon('search', 14)}<input class="input sm" id="cu-tl-q" placeholder="Filter tools…" aria-label="Filter tools" value="${esc(st.toolFilter)}"></div>${kitSelectHtml}${hasBuilder ? `<button type="button" class="btn sm ghost" id="cu-tool-imp" title="Add a single custom or exported tool (.json)">${icon('upload', 13)} Import tool</button><button type="button" class="btn sm primary" id="cu-tool-new">${icon('plus', 13)} New tool</button>` : ''}</div><div class="cust-tools-presets"><span class="cust-presets-lbl">Preset</span><select class="input sm" id="cu-preset-sel" aria-label="Tool visibility preset">${!matched || curSelId === '__custom__' ? `<option value="__custom__"${curSelId === '__custom__' ? ' selected' : ''}>Custom (${visibleIds.length})</option>` : ''}<optgroup label="Built-in">${bPresets.map(opt).join('')}</optgroup>${cPresets.length ? `<optgroup label="Saved">${cPresets.map(opt).join('')}</optgroup>` : ''}</select><button class="btn sm" id="cu-preset-apply" ${curSelId === '__custom__' ? 'disabled' : ''}>Apply</button><button class="btn sm" id="cu-preset-save">${icon('plus', 13)} Save</button>${curSelObj && !curSelObj.builtin ? `<button class="btn sm ghost danger icon" id="cu-preset-del" title="Delete preset" aria-label="Delete preset ${esc(curSelObj.name)}">${icon('trash', 13)}</button>` : ''}</div>${st.savingPreset ? `<div class="row" style="margin-bottom:8px;gap:6px"><input class="input sm" id="cu-preset-name" style="flex:1;min-width:160px" placeholder="Preset name…" aria-label="Preset name"><button class="btn sm primary" id="cu-preset-save-ok">Save</button><button class="btn sm ghost" id="cu-preset-save-cancel">Cancel</button></div>` : ''}${
     removedBuiltins.length
       ? `<div class="cust-restore-bar" id="cu-tl-restore-bar"><span class="muted">${removedBuiltins.length} built-in tool${removedBuiltins.length === 1 ? '' : 's'} deleted</span><button type="button" class="btn sm" id="cu-tl-restore-all" data-tl-restore-all>Restore built-ins</button></div>`
       : ''
@@ -138,6 +138,14 @@ export function renderToolsSection(body, { rerender, getState, modal: m }) {
       .join('') || '<div class="muted" style="padding:14px;text-align:center">No tools match.</div>'
   }</div><div class="settings-foot"><button class="btn sm" id="cu-pf-exp" title="Save theme, pins, layout & visible tools to restore in another browser">${icon('download', 13)} Export setup</button><button class="btn sm" id="cu-pf-imp" title="Restore a saved DevHub setup profile (.json) in this browser">${icon('upload', 13)} Restore setup…</button><div class="spacer"></div><span class="faint" style="font-size:11.5px">Setup profile: theme, pins &amp; visible tools</span></div><details class="cust-adv-build" id="cu-adv-build"${st.advBuildOpen ? ' open' : ''}><summary>Advanced: Custom HTML build (CLI)</summary><div class="cust-adv-build-body"><p class="muted"><b>Export setup</b> transfers your preferences between browsers. <b>Build config</b> (<code>devhub.config.json</code>) is for compiling a smaller standalone <code>DevHub.html</code> from source with only your chosen tools.</p><div class="row" style="gap:6px;flex-wrap:wrap"><button type="button" class="btn sm" id="cu-cfg-exp">${icon('code', 13)} Download devhub.config.json</button><code class="mono cust-cmd">npm run devhub -- build --config devhub.config.json</code><button type="button" class="btn ghost sm icon" id="cu-copy-cmd" title="Copy command" aria-label="Copy build command">${icon('copy', 12)}</button></div></div></details>`;
 
+  const kitSel = $('#cu-kit-sel', body);
+  if (kitSel) {
+    kitSel.value = st.kitFilter || '';
+    kitSel.onchange = () => {
+      st.kitFilter = kitSel.value || '';
+      rerender();
+    };
+  }
   const pSel = $('#cu-preset-sel', body);
   if (pSel) pSel.value = curSelId;
   const selAll = $('#cu-sel-all', body);
@@ -290,9 +298,21 @@ export function renderToolsSection(body, { rerender, getState, modal: m }) {
       return;
     }
     if (t.closest('#cu-preset-del') && curSelObj && !curSelObj.builtin) {
+      const removed = readCustomPresets().find(p => p.id === curSelObj.rawId);
       writeCustomPresets(readCustomPresets().filter(p => p.id !== curSelObj.rawId));
       st.selectedPreset = null;
-      toast('Deleted ' + curSelObj.name);
+      toast('Deleted ' + curSelObj.name, null, {
+        action: {
+          label: 'Undo',
+          run: () => {
+            if (!removed) return;
+            const list = readCustomPresets().filter(p => p.id !== removed.id);
+            list.push(removed);
+            writeCustomPresets(list);
+            rerender();
+          },
+        },
+      });
       return rerender();
     }
     if (t.closest('#cu-preset-save-ok')) return commitPreset();
@@ -333,20 +353,39 @@ export function renderToolsSection(body, { rerender, getState, modal: m }) {
     }
     if (t.closest('#cu-pf-exp')) {
       download(`devhub-profile-${todayStr()}.json`, Hub.exportProfile());
-      return toast('Profile exported');
+      return toast('Setup exported');
     }
     if (t.closest('#cu-pf-imp')) {
       const f = await pickFile('.json,application/json');
       if (!f) return;
-      try {
-        Hub.importProfile(f.text);
-        st.selectedPreset = null;
-        st.selectedTools.clear();
-        toast('Profile imported');
-        rerender();
-      } catch (err) {
-        toast(err.message, 'error');
-      }
+      confirmDialog({
+        title: 'Restore setup?',
+        message: `Replace your theme, pins, layout, and visible tools with ${f.name}? You can Undo right after restoring.`,
+        confirmLabel: 'Restore',
+        onConfirm: () => {
+          const prevProfile = Hub.exportProfile();
+          try {
+            Hub.importProfile(f.text);
+            st.selectedPreset = null;
+            st.selectedTools.clear();
+            toast('Setup restored', null, {
+              action: {
+                label: 'Undo',
+                run: () => {
+                  try {
+                    Hub.importProfile(prevProfile);
+                    toast('Setup restore undone');
+                    rerender();
+                  } catch (e) {}
+                },
+              },
+            });
+            rerender();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        },
+      });
       return;
     }
     if (t.closest('#cu-cfg-exp')) {

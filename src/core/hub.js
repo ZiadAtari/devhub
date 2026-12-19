@@ -757,7 +757,12 @@ Hub.toggleTheme = toggleTheme;
 Hub.paletteSources = []; // tools can push fn(query) => [{label, hint, icon, run, section}]
 Hub.search = createSearch(Hub);
 const openPalette = () =>
-  openCommandPalette({ search: Hub.search, hasTasks: Boolean(Hub.byId.tasks && !isHidden('tasks')), showKeys });
+  openCommandPalette({
+    search: Hub.search,
+    hasTasks: Boolean(Hub.byId.tasks && !isHidden('tasks')),
+    showKeys,
+    openSplit: (id, input) => workbench.openSplit(id, current, Hub, input),
+  });
 Hub.openPalette = openPalette;
 // Open the palette already filled in (used by "paste anywhere").
 Hub.openPaletteWith = text => {
@@ -770,7 +775,7 @@ Hub.openPaletteWith = text => {
 };
 
 /* ---- shortcuts help ---- */
-const showKeys = () => showShortcutsModal({ isMac });
+const showKeys = () => showShortcutsModal({ isMac, activeTool: current });
 Hub.showKeys = showKeys;
 
 /* ---- global keys ---- */

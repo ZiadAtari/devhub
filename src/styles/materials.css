@@ -17,6 +17,7 @@
     --bevel-lo: rgba(22, 24, 27, 0.18);
     --well-shadow: rgba(22, 24, 27, 0.13);
   }
+  .hm-stage-date h1,
   .hm-stage-date h2 {
     font-family: var(--display-font, var(--sans));
   }

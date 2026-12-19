@@ -107,8 +107,8 @@ export function openTicket(id, isNew, trail) {
       <span id="tk-parent"></span><span class="tid tk-id">${esc(t.id)}</span><span id="tk-arch-chip"></span>
       <div class="spacer"></div>
       <button class="btn tk-work" id="tk-work"></button>
-      <div class="menu-wrap"><button type="button" class="btn ghost sm icon" id="tk-copy-btn" title="Copy" aria-label="Copy ticket">${icon('copy', 15)}</button>
-        <div class="menu" id="tk-copy-pop" hidden>
+      <div class="menu-wrap"><button type="button" class="btn ghost sm icon" id="tk-copy-btn" title="Copy" aria-label="Copy ticket" aria-haspopup="menu" aria-expanded="false">${icon('copy', 15)}</button>
+        <div class="menu" id="tk-copy-pop" role="menu" hidden>
           <div class="menu-note">Copy with links, context and recent notes</div>
           <button data-c="md">${icon('text')} As Markdown</button>
           <button data-c="slack">${icon('send')} For Slack</button>
@@ -116,8 +116,8 @@ export function openTicket(id, isNew, trail) {
           <button data-c="id">${icon('tag')} ID and title</button>
           <button data-c="link">${icon('link')} Link to this ticket</button>
         </div></div>
-      <div class="menu-wrap"><button type="button" class="btn ghost sm icon" id="tk-more-btn" title="More" aria-label="More ticket actions">${icon('more', 15)}</button>
-        <div class="menu" id="tk-more-pop" hidden>
+      <div class="menu-wrap"><button type="button" class="btn ghost sm icon" id="tk-more-btn" title="More" aria-label="More ticket actions" aria-haspopup="menu" aria-expanded="false">${icon('more', 15)}</button>
+        <div class="menu" id="tk-more-pop" role="menu" hidden>
           <button id="tk-archive">${icon('archive')} <span></span></button>
           <button id="tk-delete" class="danger">${icon('trash')} Delete</button>
         </div></div>
@@ -265,13 +265,38 @@ export function openTicket(id, isNew, trail) {
     ['#tk-copy-btn', '#tk-copy-pop'],
     ['#tk-more-btn', '#tk-more-pop'],
   ];
+  const syncMenuAria = () => {
+    menus.forEach(([btn, pop]) => {
+      const b = $(btn, B),
+        p = $(pop, B);
+      if (b && p) b.setAttribute('aria-expanded', String(!p.hidden));
+    });
+  };
   B.addEventListener('click', e => {
     menus.forEach(([btn, pop]) => {
       const p = $(pop, B);
       if (e.target.closest(btn)) p.hidden = !p.hidden;
       else if (!e.target.closest(pop)) p.hidden = true;
     });
+    syncMenuAria();
   });
+  B.addEventListener(
+    'keydown',
+    e => {
+      if (e.key !== 'Escape') return;
+      const open = menus.find(([, pop]) => {
+        const p = $(pop, B);
+        return p && !p.hidden;
+      });
+      if (!open) return;
+      e.preventDefault();
+      e.stopPropagation();
+      $(open[1], B).hidden = true;
+      syncMenuAria();
+      $(open[0], B)?.focus();
+    },
+    true,
+  );
 
   /* ---- description ---- */
   const desc = createEditor(
@@ -295,6 +320,7 @@ export function openTicket(id, isNew, trail) {
     const b = e.target.closest('[data-c]');
     if (!b) return;
     $('#tk-copy-pop', B).hidden = true;
+    syncMenuAria();
     const c = b.dataset.c;
     if (c === 'id') DevHub.copy(`${t.id}: ${t.title}`);
     else if (c === 'link')

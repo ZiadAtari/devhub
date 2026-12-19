@@ -6,11 +6,11 @@ import { $, $$, esc } from './util.js';
 import { icon } from './icons.js';
 import { modal } from './ui.js';
 
-export function openCommandPalette({ search, hasTasks, showKeys }) {
+export function openCommandPalette({ search, hasTasks, showKeys, openSplit }) {
   if ($('.modal.palette')) return;
   const m = modal({ cls: 'palette', label: 'Jump to a tool' });
   const palHint = hasTasks ? 'Jump to a tool, run an action, or find a ticket' : 'Jump to a tool or run an action';
-  m.box.innerHTML = `<div class="pal-in">${icon('search', 18)}<input placeholder="${palHint}…" aria-label="${palHint}" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list"></div><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div><div class="pal-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> move</span><span><span class="kbd">↵</span> open</span><span><span class="kbd">esc</span> close</span><button type="button" class="pal-keys-btn" id="pal-keys-btn" title="All keyboard shortcuts"><span class="kbd">?</span> shortcuts</button></div>`;
+  m.box.innerHTML = `<div class="pal-in">${icon('search', 18)}<input placeholder="${palHint}…" aria-label="${palHint}" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="pal-list" aria-autocomplete="list"></div><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div><div class="pal-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> move</span><span><span class="kbd">↵</span> open</span><span><span class="kbd">Alt</span><span class="kbd">↵</span> split</span><span><span class="kbd">esc</span> close</span><button type="button" class="pal-keys-btn" id="pal-keys-btn" title="All keyboard shortcuts"><span class="kbd">?</span> shortcuts</button></div>`;
   const inp = $('input', m.box),
     list = $('.pal-list', m.box);
   let items = [],
@@ -21,7 +21,8 @@ export function openCommandPalette({ search, hasTasks, showKeys }) {
     sel = Math.min(sel, Math.max(0, items.length - 1));
     if (!items.length) {
       list.innerHTML = `<div class="pal-empty" role="option" aria-disabled="true">No matches</div>`;
-      inp.setAttribute('aria-activedescendant', '');
+      inp.setAttribute('aria-expanded', 'false');
+      inp.removeAttribute('aria-activedescendant');
       return;
     }
     let lastSec = null,
@@ -36,12 +37,18 @@ export function openCommandPalette({ search, hasTasks, showKeys }) {
     list.innerHTML = html;
     const s = $('.pal-item.sel', list);
     if (s) s.scrollIntoView({ block: 'nearest' });
+    inp.setAttribute('aria-expanded', 'true');
     inp.setAttribute('aria-activedescendant', 'pal-opt-' + sel);
   }
-  function run(i) {
+  function run(i, split = false) {
     const it = items[i];
     if (!it) return;
     m.close();
+    if (split && openSplit && it.tool && it.tool !== 'home') {
+      const payload = it.detected ? (full && inp.value === flat ? full : inp.value).trim() : undefined;
+      setTimeout(() => openSplit(it.tool, payload), 0);
+      return;
+    }
     setTimeout(it.run, 0);
   }
   let full = '',
@@ -65,17 +72,17 @@ export function openCommandPalette({ search, hasTasks, showKeys }) {
     render();
   });
   inp.addEventListener('keydown', e => {
-    if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown' && items.length) {
       e.preventDefault();
-      sel = Math.min(items.length - 1, sel + 1);
+      sel = (sel + 1) % items.length;
       render();
-    } else if (e.key === 'ArrowUp') {
+    } else if (e.key === 'ArrowUp' && items.length) {
       e.preventDefault();
-      sel = Math.max(0, sel - 1);
+      sel = (sel - 1 + items.length) % items.length;
       render();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      run(sel);
+      run(sel, e.altKey);
     }
   });
   list.addEventListener('mousemove', e => {

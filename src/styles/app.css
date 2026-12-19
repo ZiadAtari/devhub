@@ -786,8 +786,8 @@
     font-weight: 650;
   }
   .cust-kit span {
-    opacity: 0.72;
-    font-size: 10.5px;
+    color: var(--muted);
+    font-size: 11px;
     margin-left: 2px;
   }
   .cust-bulk {
@@ -826,7 +826,11 @@
     background: var(--hover);
   }
   .cust-tool.off {
-    opacity: 0.62;
+    background: var(--bg2);
+    color: var(--muted);
+  }
+  .cust-tool.off .cust-tool-info b {
+    color: var(--muted);
   }
   .cust-tool.sel {
     background: var(--accent-weak);
@@ -874,7 +878,7 @@
     flex: none;
   }
   .cust-row-acts .btn.icon {
-    opacity: 0.42;
+    opacity: 0.78;
     transition:
       opacity 0.12s,
       color 0.12s,
@@ -966,7 +970,8 @@
     background: var(--panel2);
   }
   .layout-mod-row.off {
-    opacity: 0.6;
+    background: var(--bg2);
+    color: var(--muted);
   }
   .layout-mod-info {
     flex: 1;

@@ -70,12 +70,26 @@ export function renderAppearanceSection(body, { rerender, getState, modal: m }) 
   const hasPackSurf = appearance.hasPackSurface();
   const activeSurf = appearance.activeSurface();
   const removedThemes = themes.removedBuiltinIds();
+  const tf = st.themeFilter || 'all';
+  const showDark = tf === 'all' || tf === 'dark';
+  const showLight = tf === 'all' || tf === 'light';
 
-  body.innerHTML = `<section class="settings-sec"><div class="settings-sec-head"><h3>Theme Packs</h3><div class="row" style="gap:6px">${canStudio ? `<button type="button" class="btn sm primary" id="cu-open-studio">${icon('palette', 13)} Open Style Studio</button>` : ''}<button class="btn sm${pref === 'system' ? ' primary' : ''}" id="cu-sys">${icon('sliders', 13)} ${esc(pref === 'system' ? `Following system (${resolved.name})` : 'Follow system')}</button></div></div><div class="cust-pair"><span class="faint" style="font-size:12px;font-weight:600">Toggle pair</span><label class="cust-pair-pick">${icon('moon', 13)} Dark ${selHtml('cu-pair-dark', 'dark', pair.dark)}</label><label class="cust-pair-pick">${icon('sun', 13)} Light ${selHtml('cu-pair-light', 'light', pair.light)}</label></div>${
+  body.innerHTML = `<section class="settings-sec"><div class="settings-sec-head"><h3>Theme Packs</h3><div class="row" style="gap:6px"><div class="seg" role="group" aria-label="Filter themes by scheme">${[
+    ['all', 'All'],
+    ['dark', 'Dark'],
+    ['light', 'Light'],
+  ]
+    .map(
+      ([v, lbl]) =>
+        `<button type="button" data-theme-filter="${v}" class="${tf === v ? 'on' : ''}" aria-pressed="${tf === v}">${lbl}</button>`,
+    )
+    .join(
+      '',
+    )}</div>${canStudio ? `<button type="button" class="btn sm primary" id="cu-open-studio">${icon('palette', 13)} Open Style Studio</button>` : ''}<button class="btn sm${pref === 'system' ? ' primary' : ''}" id="cu-sys">${icon('sliders', 13)} ${esc(pref === 'system' ? `Following system (${resolved.name})` : 'Follow system')}</button></div></div><div class="cust-pair"><span class="faint" style="font-size:12px;font-weight:600">Toggle pair</span><label class="cust-pair-pick">${icon('moon', 13)} Dark ${selHtml('cu-pair-dark', 'dark', pair.dark)}</label><label class="cust-pair-pick">${icon('sun', 13)} Light ${selHtml('cu-pair-light', 'light', pair.light)}</label></div>${
     removedThemes.length
       ? `<div class="cust-restore-bar" id="cu-th-restore-bar"><span class="muted">${removedThemes.length} built-in theme${removedThemes.length === 1 ? '' : 's'} deleted</span><button type="button" class="btn sm" id="cu-th-restore-all" data-theme-restore-all>Restore built-ins</button></div>`
       : ''
-  }${renderGroup('Dark', darkThemes)}${renderGroup('Light', lightThemes)}${renderGroup('Custom', customThemes)}</section><section class="settings-sec"><div class="settings-sec-head"><h3>Workspace Look</h3><button type="button" class="btn ghost sm" id="cu-app-reset">${icon('rotate-ccw', 13)} Reset</button></div><div class="app-opts"><div class="app-opt-row"><span class="app-opt-lbl">Layout</span><div class="seg">${appearance
+  }${showDark ? renderGroup('Dark', darkThemes) : ''}${showLight ? renderGroup('Light', lightThemes) : ''}${renderGroup('Custom', customThemes)}</section><section class="settings-sec"><div class="settings-sec-head"><h3>Workspace Look</h3><button type="button" class="btn ghost sm" id="cu-app-reset">${icon('rotate-ccw', 13)} Reset</button></div><div class="app-opts"><div class="app-opt-row"><span class="app-opt-lbl">Layout</span><div class="seg">${appearance
     .listShells()
     .map(
       s =>
@@ -136,6 +150,11 @@ export function renderAppearanceSection(body, { rerender, getState, modal: m }) 
   };
   body.onclick = async e => {
     const t = e.target;
+    const tFilter = t.closest('[data-theme-filter]');
+    if (tFilter) {
+      st.themeFilter = tFilter.dataset.themeFilter || 'all';
+      return rerender();
+    }
     if (t.closest('#cu-open-studio')) {
       m.close();
       Hub.openStyleStudio?.('craft');
