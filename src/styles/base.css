@@ -227,7 +227,6 @@
     display: grid;
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
     height: 100vh;
-    transition: grid-template-columns 0.16s ease;
   }
   #sidebar {
     background: var(--rail-bg, var(--bg2));
@@ -269,11 +268,10 @@
     height: 26px;
     border-radius: var(--radius-sm);
     background: var(--rail-text, var(--text));
-    border-bottom: 2px solid var(--accent);
     display: grid;
     place-items: center;
     color: var(--rail-bg, var(--bg));
-    font: 700 10.5px var(--mono);
+    font: 700 11px var(--mono);
     letter-spacing: -0.04em;
     flex: none;
   }
@@ -740,7 +738,7 @@
     color: var(--text);
   }
   .input.sm {
-    height: 30px;
+    height: var(--control-h-sm, 30px);
     font-size: 13px;
   }
   .input.num {

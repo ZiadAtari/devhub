@@ -140,7 +140,7 @@ DevHub.register({
         ]
           .map(k => {
             const v = semver.inc(base, k);
-            return `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}" title="Copy">${icon('copy', 13)}</button>`;
+            return `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}" title="Copy" aria-label="Copy">${icon('copy', 13)}</button>`;
           })
           .join(
             '',

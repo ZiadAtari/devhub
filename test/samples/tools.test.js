@@ -4,13 +4,26 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { validateToolPack } from '../../src/core/tool-schema.js';
+// lets the samples' secrets and schedule be checked too
+import '../../src/core/schedule.js';
+import '../../src/core/permission-secrets.js';
 
 const root = resolve(process.cwd(), 'samples/tools');
 const ids = existsSync(root) ? readdirSync(root).filter(d => existsSync(join(root, d, `devhub-tool-${d}.json`))) : [];
 
 describe('samples/tools', () => {
   it('has the showcase tools', () => {
-    expect(ids).toEqual(expect.arrayContaining(['easing-lab', 'flame-graph', 'pixel-inspector']));
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'easing-lab',
+        'flame-graph',
+        'pixel-inspector',
+        'totp',
+        'npm-latest',
+        'ask-llm',
+        'ci-status',
+      ]),
+    );
   });
 
   for (const id of ids) {
@@ -21,8 +34,8 @@ describe('samples/tools', () => {
       const [tool] = res.tools;
       expect(tool.id).toBe(id);
       expect(tool.mode).toBe('script');
-      const src = readFileSync(join(root, id, `${id}.js`), 'utf8');
-      expect(tool.code).toBe(src);
+      const src = readFileSync(join(root, id, `${id}.js`), 'utf8').replace(/\r\n/g, '\n');
+      expect(tool.code.replace(/\r\n/g, '\n')).toBe(src);
       // the script body must at least compile as the function DevHub wraps it in
       expect(() => new Function('input', 'params', 'helpers', tool.code)).not.toThrow();
     });

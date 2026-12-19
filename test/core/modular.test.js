@@ -143,6 +143,27 @@ describe('modular platform catalog & config', () => {
     ).toThrow(/Invalid allowedHosts/);
   });
 
+  it('bundles the tool network broker only where the build can reach the network', () => {
+    const resolve = (preset, extra = {}) => {
+      const raw = { ...loadConfig({ preset }).raw, ...extra };
+      return validateAndResolveConfig(raw, { presetName: preset });
+    };
+    for (const preset of ['minimal', 'web', 'node']) {
+      const r = resolve(preset);
+      expect(r.toolNetwork, preset).toBe(false);
+      expect(generateVirtualEntry(r)).not.toContain('net-ui.js');
+      // asking for it changes nothing: the offline CSP blocks the network anyway
+      expect(resolve(preset, { toolNetwork: true }).toolNetwork).toBe(false);
+    }
+    expect(resolve('full').toolNetwork).toBe(true);
+    expect(generateVirtualEntry(resolve('full'))).toContain('net-ui.js');
+    expect(resolve('connected-gist').toolNetwork).toBe(true);
+    expect(generateVirtualEntry(resolve('full', { toolNetwork: false }))).not.toContain('net-ui.js');
+    expect(loadConfig({ preset: 'full', toolNetwork: 'off' }).raw.toolNetwork).toBe(false);
+    expect(() => loadConfig({ preset: 'full', toolNetwork: 'maybe' })).toThrow(/on or off/);
+    expect(() => resolve('full', { toolNetwork: 'yes' })).toThrow(/toolNetwork must be a boolean/);
+  });
+
   it('sanitizes Schema v1 theme JSON', () => {
     expect(
       validateTheme({

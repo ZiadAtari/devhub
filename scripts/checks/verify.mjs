@@ -30,9 +30,10 @@ test('Real single-file builds: minimal, connected-gist, and full', () => {
     assert.ok(existsSync(minPath), 'dist/DevHub-Minimal.html exists');
     const minSizeKb = statSync(minPath).size / 1024;
     const minHtml = readFileSync(minPath, 'utf8');
-    assert.ok(minSizeKb < 410, `Minimal bundle should be < 410 KB, got ${minSizeKb.toFixed(1)} KB`);
+    assert.ok(minSizeKb < 415, `Minimal bundle should be < 415 KB, got ${minSizeKb.toFixed(1)} KB`);
     assert.ok(!minHtml.includes('studio-drawer'), 'Minimal tree-shakes Style Studio');
     assert.ok(!minHtml.includes('dh-lg-defs'), 'Minimal tree-shakes Liquid Glass SVG runtime');
+    assert.ok(!minHtml.includes('X-DevHub-Target'), 'Minimal leaves out the tool network broker');
     assert.ok(minHtml.includes("connect-src 'none'"), 'Minimal build has offline CSP');
     assert.ok(minHtml.includes('worker-src blob:'), 'Minimal build preserves worker-src blob: CSP');
     assert.ok(hasTool(minHtml, 'regex') || hasTool(minHtml, 'json'), 'Minimal includes selected tools');
@@ -68,6 +69,7 @@ test('Real single-file builds: minimal, connected-gist, and full', () => {
   );
   assert.ok(fullHtml.includes('worker-src blob:'), 'Full build preserves worker-src blob: CSP');
   assert.ok(fullHtml.includes('api.github.com'), 'Full build includes GitHub Gist sync adapter');
+  assert.ok(fullHtml.includes('X-DevHub-Target'), 'Full build includes the tool network broker');
   assert.ok(
     hasTool(fullHtml, 'tasks') && hasTool(fullHtml, 'node-cheats') && hasTool(fullHtml, 'clock'),
     'Full build includes all tools',

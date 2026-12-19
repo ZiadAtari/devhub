@@ -3,7 +3,7 @@ name: DevHub
 description: Anodized, track-mounted modular engineering workbench in a single self-contained HTML file.
 colors:
   signal-orange-dark: '#ff6b35'
-  signal-orange-light: '#c84214'
+  signal-orange-light: '#bf3d10'
   graphite-canvas: '#131518'
   iron-rail-dark: '#0a0b0d'
   graphite-panel: '#1a1d22'
@@ -41,6 +41,11 @@ typography:
     fontWeight: 700
     lineHeight: 1.2
     letterSpacing: '0.08em'
+  caption:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontSize: '12px'
+    fontWeight: 400
+    lineHeight: 1.35
 rounded:
   sm: '4px'
   md: '6px'
@@ -88,7 +93,7 @@ The visual system rejects generic SaaS card walls, gradient brand badges, and tr
 **Key Characteristics:**
 
 - **Command Stage & Asymmetric Track Grid:** Home opens straight into a bold date/clock stage, tactile Quick Paste deck, and single-row Quick Launch strip above an asymmetric 5 / 4 / 3 slot row (`Notes`, `Up Next`, `Standup`) and compact Tool Index.
-- **Equal 6 Dark / 6 Light Style Packs:** `DevHub Dark`, `Nord`, `Catppuccin Mocha`, `High Contrast`, `Wild Braun Dark`, `CRT Phosphor` paired with `DevHub Light`, `Polar Daylight`, `Catppuccin Latte`, `Solarized Light`, `Wild Braun Light`, and `Swiss Broadsheet`.
+- **Equal 7 Dark / 7 Light Style Packs:** `DevHub Dark`, `Nord`, `Catppuccin Mocha`, `Solarized Dark`, `High Contrast`, `Wild Braun Dark`, `CRT Phosphor` paired with `DevHub Light`, `Polar Daylight`, `Catppuccin Latte`, `Solarized Light`, `High Contrast Light`, `Wild Braun Light`, and `Swiss Broadsheet`.
 - **Parametric Materials & Live Style Studio:** Orthogonal `data-mat-*`, `data-type-*`, and `data-chrome-*` axes (enclosures, keycaps, wells, tabs, borders, indicators, pure-CSS zone textures, WOFF2 font bundling, OKLCH seed-to-ramp derivation, offline photo palette extraction, and live docked Style Studio drawer) replace rigid hardcoded skins while preserving zero-CLI portability. Workspace Look offers 3 base Surfaces (`Track`, `Modules`, `Frosted`) plus a `Pack` surface option whenever a Style Pack v2 defines its own materials.
 
 ## Colors
@@ -97,7 +102,7 @@ Restrained neutral surfaces carry 95% of the screen while Signal Orange owns act
 
 ### Primary
 
-- **Signal Orange (Dark / Light)** (`#ff6b35` / `#c84214`): Active workbench folder-tab cap, active navigation item accent, focus rings, slot index notches, and primary action buttons.
+- **Signal Orange (Dark / Light)** (`#ff6b35` / `#bf3d10`): Active workbench folder-tab cap, active navigation item accent, focus rings, slot index notches, and primary action buttons.
 
 ### Secondary
 
@@ -124,6 +129,7 @@ DevHub uses the platform's native sans-serif stack (`--sans`) for UI chrome and 
 - **Stage Heading** (`700`, `21px`, `-0.025em` tracking): Home Command Stage date headline.
 - **Body** (`400`, `14px`, `1.45` line-height): Standard UI copy, tool inputs, and descriptions.
 - **Monospace Data** (`500`, `13px`, `1.5` line-height): Code editors, Quick Paste input, tabular counters (`font-variant-numeric: tabular-nums`), and keyboard badges.
+- **Caption / Meta** (`400`, `12px`, `1.35` line-height): Secondary tool hints, metadata labels, and table subtitles.
 - **Slot & Section Headers** (`700`, `11px`, `0.08em` uppercase tracking): Slot titles (`NOTES`, `UP NEXT`, `STANDUP`, `TOOL INDEX`) and navigation group labels.
 
 ## Layout

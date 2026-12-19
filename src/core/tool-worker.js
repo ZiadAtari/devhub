@@ -4,7 +4,8 @@
    strict CSP without 'unsafe-eval' stays intact) and enforces a hard timeout.
    ============================================================================= */
 
-import { createSandbox } from './sandbox.js';
+import { answerHostCall, createSandbox } from './sandbox.js';
+import { makeStreamReader } from './net-stream.js';
 
 export const SCRIPT_TIMEOUT_MS = 2000;
 export const MAX_SCRIPT_INPUT_CHARS = 2000000;
@@ -13,16 +14,75 @@ export const LIVE_FRAME_TIMEOUT_MS = 1000;
 export const MAX_CANVAS_PX = 2048;
 
 const SANDBOX_PREFIX = `'use strict';
-for (const __k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'navigator']) {
-  try {
-    Object.defineProperty(self, __k, {
-      value: () => { throw new Error(__k + ' is disabled in DevHub script sandbox'); },
-      configurable: false,
-      writable: false,
-    });
-  } catch (_) {}
+// Every way a worker could reach the network or this page's storage on its own goes: requests go through
+// DevHub (helpers.net), which checks the tool's grants. Each name is replaced on the global and on every
+// prototype that defines it, so WorkerGlobalScope.prototype.fetch.call(self, ...) can't bring it back.
+// A nested Worker would start with a fresh global, IndexedDB holds the secret store, and WebTransport,
+// BroadcastChannel and caches reach past the sandbox too.
+for (const __k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'WebTransport', 'EventSource',
+  'importScripts', 'navigator', 'Worker', 'SharedWorker', 'indexedDB', 'caches', 'BroadcastChannel',
+  'webkitRequestFileSystem', 'webkitResolveLocalFileSystemURL']) {
+  const __off = () => { throw new Error(__k + ' is disabled in DevHub script sandbox'); };
+  for (let __o = self; __o; __o = Object.getPrototypeOf(__o)) {
+    if (__o !== self && !Object.prototype.hasOwnProperty.call(__o, __k)) continue;
+    try {
+      Object.defineProperty(__o, __k, { value: __off, configurable: false, writable: false });
+    } catch (_) {}
+  }
 }
+// Calls into DevHub (secrets today, the network broker later). DevHub checks every call against the
+// tool's granted permissions and answers with a 'host-result' message.
+let __callSeq = 0;
+const __calls = new Map();
+const __hostCall = (method, args) =>
+  new Promise((resolve, reject) => {
+    const id = ++__callSeq;
+    __calls.set(id, { resolve, reject });
+    self.postMessage({ type: 'host-call', id, method, args: args || [] });
+  });
+// A streamed response stays in DevHub; the worker pulls it piece by piece ('net.read').
+const __makeStreamReader = (${makeStreamReader.toString()});
+const __netRequest = async opts => {
+  const res = await __hostCall('net.request', [opts]);
+  if (!res || typeof res.stream !== 'number') return res;
+  const id = res.stream;
+  delete res.stream;
+  return Object.assign(
+    res,
+    __makeStreamReader(() => __hostCall('net.read', [id]), () => __hostCall('net.cancel', [id])),
+  );
+};
+// helpers.show(result): show a result now and keep running (progress, streamed text). Sent at most
+// once per animation frame or so; the last one before the script returns is replaced by its result.
+let __showTimer = null;
+let __showNext = undefined;
+const __show = res => {
+  __showNext = res;
+  if (__showTimer) return;
+  __showTimer = setTimeout(() => {
+    __showTimer = null;
+    const r = __showNext;
+    __showNext = undefined;
+    try {
+      self.postMessage({ type: 'partial', res: r });
+    } catch (e) {}
+  }, 50);
+};
 const __helpers = {
+  show: __show,
+  secrets: Object.freeze({
+    has: id => __hostCall('secrets.has', [id]),
+    list: () => __hostCall('secrets.list', []),
+    totp: (id, opts) => __hostCall('secrets.totp', [id, opts || {}]),
+    sign: opts => __hostCall('secrets.sign', [opts || {}]),
+    signJwt: opts => __hostCall('secrets.signJwt', [opts || {}]),
+    setup: id => __hostCall('secrets.setup', [id]),
+  }),
+  net: Object.freeze({
+    request: opts => __netRequest(opts),
+    get: (url, opts) => __netRequest(Object.assign({}, opts || {}, { url, method: 'GET' })),
+    post: (url, body, opts) => __netRequest(Object.assign({}, opts || {}, { url, method: 'POST', body })),
+  }),
   lines: s => String(s ?? '').split(/\\r?\\n/),
   parseJson: s => JSON.parse(String(s ?? '')),
   prettyJson: v => JSON.stringify(v, null, 2),
@@ -83,6 +143,15 @@ const __addFonts = async list => {
 const __errMsg = err => (err && err.message ? err.message : String(err));
 self.onmessage = async function(ev) {
   const msg = ev.data || {};
+  if (msg.type === 'host-result') {
+    const c = __calls.get(msg.id);
+    if (c) {
+      __calls.delete(msg.id);
+      if (msg.ok) c.resolve(msg.value);
+      else c.reject(new Error(msg.error || 'DevHub call failed'));
+    }
+    return;
+  }
   if (msg.type === 'attach') {
     try {
       __liveCtx = msg.canvas.getContext(__live.context === 'webgl' || __live.context === 'webgl2' ? __live.context : '2d');
@@ -123,6 +192,8 @@ self.onmessage = async function(ev) {
   const { input, params } = msg;
   try {
     let res = await __runUser(input, params || {}, __helpers);
+    clearTimeout(__showTimer);
+    __showTimer = null;
     if (__isCanvas(res)) res = { canvas: res };
     if (res && typeof res === 'object' && __isCanvas(res.canvas)) {
       const bitmap = res.canvas.transferToImageBitmap();
@@ -151,6 +222,8 @@ self.onmessage = async function(ev) {
     }
     self.postMessage({ ok: true, res });
   } catch (err) {
+    clearTimeout(__showTimer);
+    __showTimer = null;
     self.postMessage({ ok: false, error: __errMsg(err) });
   }
 };
@@ -197,7 +270,11 @@ export function normalizeScriptResult(res) {
           cols: res.table.cols.map(c => String(c)),
           rows: res.table.rows.map(r => (Array.isArray(r) ? r.map(c => String(c ?? '')) : [String(r ?? '')])),
         },
+        ...(typeof res.caption === 'string' && res.caption ? { caption: res.caption.slice(0, 300) } : {}),
       };
+    }
+    if (typeof res.markdown === 'string') {
+      return { kind: 'markdown', output: res.markdown };
     }
     if (Array.isArray(res.findings)) {
       return {
@@ -228,10 +305,12 @@ const isBlob = v => typeof Blob !== 'undefined' && v instanceof Blob;
 
 // Drives a live script tool: attach a transferred OffscreenCanvas, then ask for one frame at a time.
 // Only one request is in flight; a frame that overruns its budget stops the worker.
-export function createLiveSession(w, isCurrent, stopWorker, frameTimeoutMs = LIVE_FRAME_TIMEOUT_MS) {
+export function createLiveSession(w, isCurrent, stopWorker, frameTimeoutMs = LIVE_FRAME_TIMEOUT_MS, hostCall = null) {
   let pending = null;
   let dead = false;
   let watchdog = null;
+  let armWatchdog = null; // re-arms the current request's budget after a DevHub call returns
+  let hostCalls = 0;
   const settle = (fn, val) => {
     clearTimeout(watchdog);
     watchdog = null;
@@ -250,15 +329,19 @@ export function createLiveSession(w, isCurrent, stopWorker, frameTimeoutMs = LIV
     if (pending) return Promise.reject(new Error('A frame is already in flight'));
     return new Promise((resolve, reject) => {
       pending = { resolve, reject };
-      watchdog = setTimeout(
-        () =>
-          fail(
-            kind === 'attach'
-              ? `Live setup took longer than ${SCRIPT_TIMEOUT_MS} ms`
-              : `A frame took longer than ${frameTimeoutMs} ms, so the script was stopped`,
-          ),
-        kind === 'attach' ? SCRIPT_TIMEOUT_MS : frameTimeoutMs,
-      );
+      armWatchdog = () => {
+        clearTimeout(watchdog);
+        watchdog = setTimeout(
+          () =>
+            fail(
+              kind === 'attach'
+                ? `Live setup took longer than ${SCRIPT_TIMEOUT_MS} ms`
+                : `A frame took longer than ${frameTimeoutMs} ms, so the script was stopped`,
+            ),
+          kind === 'attach' ? SCRIPT_TIMEOUT_MS : frameTimeoutMs,
+        );
+      };
+      if (!hostCalls) armWatchdog();
       try {
         w.postMessage(message, transfer || []);
       } catch (e) {
@@ -269,6 +352,20 @@ export function createLiveSession(w, isCurrent, stopWorker, frameTimeoutMs = LIV
   w.onmessage = ev => {
     if (!isCurrent() || dead) return;
     const data = (ev && ev.data) || {};
+    if (data.type === 'host-call') {
+      answerHostCall(w, data, hostCall, {
+        isCurrent: () => isCurrent() && !dead,
+        onStart: () => {
+          hostCalls++;
+          clearTimeout(watchdog);
+          watchdog = null;
+        },
+        onEnd: () => {
+          if (--hostCalls === 0 && pending && !dead) armWatchdog?.();
+        },
+      });
+      return;
+    }
     if (data.type === 'live-error') fail(data.error || 'Live script failed');
     else if (data.type === 'attached') settle('resolve', {});
     else if (data.type === 'frame-done') {
@@ -314,12 +411,14 @@ export function createScriptRunner({
   timeoutMs = SCRIPT_TIMEOUT_MS,
   frameTimeoutMs = LIVE_FRAME_TIMEOUT_MS,
   workerFactory,
+  hostCall = null, // (method, args) => Promise: answers the script's helpers.secrets and helpers.net calls
 } = {}) {
   const box = createSandbox({ timeoutMs, workerFactory });
 
   return {
     cancel: () => box.cancel(),
-    run({ code, input, params }, done) {
+    // onPartial(result) gets what the script shows with helpers.show() before it finishes.
+    run({ code, input, params }, done, onPartial) {
       const text = String(input ?? '');
       if (text.length > MAX_SCRIPT_INPUT_CHARS) {
         done({
@@ -339,12 +438,21 @@ export function createScriptRunner({
         {
           source: buildWorkerSource(code),
           timeoutMs,
+          onHostCall: hostCall,
+          onPartial: res => {
+            const r = onPartial ? normalizeScriptResult(res) : null;
+            if (r && r.kind !== 'live' && r.kind !== 'image') onPartial({ ...r, partial: true });
+          },
           onUnavailable: () => done({ kind: 'error', error: 'Web Workers are unavailable in this environment', ms: 0 }),
           keepAlive: (data, { worker, isCurrent, stop }) => {
             if (!(data && data.ok && data.res && data.res.live)) return false;
             const res = normalizeScriptResult(data.res);
             if (res.kind !== 'live') return false;
-            done({ ...res, session: createLiveSession(worker, isCurrent, stop, frameTimeoutMs), ms: elapsed() });
+            done({
+              ...res,
+              session: createLiveSession(worker, isCurrent, stop, frameTimeoutMs, hostCall),
+              ms: elapsed(),
+            });
             return true;
           },
           onMessage: data => {

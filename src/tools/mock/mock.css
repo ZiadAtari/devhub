@@ -1,6 +1,8 @@
-.mk-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) auto;
-  gap: 6px;
-  margin-bottom: 6px;
+@layer tool {
+  .mk-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) auto;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
 }

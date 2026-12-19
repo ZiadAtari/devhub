@@ -43,12 +43,15 @@ export async function importBackup() {
     confirmLabel: 'Import backup',
     onConfirm: () => {
       const prevDoc = JSON.parse(JSON.stringify(data.doc));
+      const prevCustomPackIds = new Set(themes.list().map(t => t.id));
       data.replace(Object.assign({}, incoming, { savedAt: Date.now() }), true);
       let restoredPacks = 0;
+      const addedPackIds = [];
       if (Array.isArray(incoming.packs)) {
         for (const p of incoming.packs) {
           try {
-            themes.importTheme(p, false, { trustCustomCss: false });
+            const imported = themes.importTheme(p, false, { trustCustomCss: false });
+            if (imported?.id && !prevCustomPackIds.has(imported.id)) addedPackIds.push(imported.id);
             restoredPacks++;
           } catch (e) {}
         }
@@ -64,6 +67,11 @@ export async function importBackup() {
             label: 'Undo',
             run: () => {
               data.replace(prevDoc, false);
+              for (const id of addedPackIds) {
+                try {
+                  themes.removeCustom(id);
+                } catch (e) {}
+              }
               dataFile.queueWrite();
               toast('Backup import undone');
             },
@@ -109,7 +117,7 @@ export function openDataDialog() {
   if (Hub.openCustomize) return Hub.openCustomize('connection');
   if (document.querySelector('.modal.about-dlg')) return;
   const m = modal({ cls: 'data-dlg about-dlg', label: 'Data and about' });
-  m.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>Where your data lives</b><div class="spacer"></div><button class="btn ghost sm icon" data-close title="Close (Esc)">${icon('x')}</button></div><div class="row">${statusHTML(false)}</div></div>`;
+  m.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>Where your data lives</b><div class="spacer"></div><button type="button" class="btn ghost sm icon" data-close title="Close (Esc)" aria-label="Close">${icon('x')}</button></div><div class="row">${statusHTML(false)}</div></div>`;
   return m;
 }
 

@@ -67,8 +67,7 @@ DevHub.register({
         .split(/\s+/)
         .filter(Boolean);
       const exact = qi.value.trim().toLowerCase();
-      let html = '',
-        total = 0;
+      let html = '';
       for (const [k, c] of Object.entries(CATS)) {
         if (cat !== 'all' && cat !== k) continue;
         let rows = c.rows.filter(
@@ -77,7 +76,6 @@ DevHub.register({
         // a pure number like 137: show exact code matches first
         rows.sort((a, b) => (b[0].toLowerCase() === exact) - (a[0].toLowerCase() === exact));
         if (!rows.length) continue;
-        total += rows.length;
         html += `<div class="panel" style="padding:12px 14px"><div class="panel-head" style="margin-bottom:6px"><h3>${esc(c.name)}</h3><span class="faint" style="font-size:12px">${rows.length}</span></div><div class="cd-rows">${rows.map(r => `<div class="cd-row${r[0].toLowerCase() === exact ? ' hit' : ''}${k === 'http' ? ' h' + r[0][0] : ''}"><code>${esc(r[0])}</code><b>${esc(r[1])}</b><span>${esc(r[2])}</span></div>`).join('')}</div></div>`;
       }
       out.innerHTML =

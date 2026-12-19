@@ -20,6 +20,7 @@ export function toast(msg, type, opts) {
   };
   if (action) {
     const b = document.createElement('button');
+    b.type = 'button';
     b.className = 'toast-btn';
     b.textContent = action.label;
     b.addEventListener('click', () => {
@@ -27,9 +28,28 @@ export function toast(msg, type, opts) {
       action.run();
     });
     t.appendChild(b);
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'toast-x';
+    x.setAttribute('aria-label', 'Dismiss notification');
+    x.textContent = '×';
+    x.addEventListener('click', close);
+    t.appendChild(x);
   }
   $('#toasts').appendChild(t);
-  setTimeout(hide, action ? 8000 : type === 'error' ? 3800 : 1800);
+  const baseMs = action ? 8000 : type === 'error' ? 3800 : 1800;
+  let timer = setTimeout(hide, baseMs);
+  if (action) {
+    const pause = () => clearTimeout(timer);
+    const resume = () => {
+      clearTimeout(timer);
+      timer = setTimeout(hide, 3500);
+    };
+    t.addEventListener('mouseenter', pause);
+    t.addEventListener('focusin', pause);
+    t.addEventListener('mouseleave', resume);
+    t.addEventListener('focusout', resume);
+  }
   return { el: t, close };
 }
 
@@ -114,12 +134,17 @@ export function visibleFocusables(root) {
 
 export function modal(opts) {
   opts = opts || {};
+  const cls = String(opts.cls || '');
   const ov = document.createElement('div');
-  ov.className = 'overlay';
-  ov.innerHTML = `<div class="modal ${opts.cls || ''}" role="dialog" aria-modal="true"${opts.label ? ` aria-label="${String(opts.label).replace(/"/g, '&quot;')}"` : ''} tabindex="-1"></div>`;
+  ov.className = cls.includes('dh-safe-overlay') ? 'overlay dh-safe-overlay' : 'overlay';
+  ov.innerHTML = `<div class="modal ${cls}" role="dialog" aria-modal="true"${opts.label ? ` aria-label="${String(opts.label).replace(/"/g, '&quot;')}"` : ''} tabindex="-1"></div>`;
   const opener = document.activeElement;
   const appEl = $('#app');
+  const prevTop = modalStack[modalStack.length - 1];
+  const prevOv = prevTop?.box?.closest?.('.overlay') || null;
   if (!modalStack.length && appEl) appEl.inert = true;
+  if (prevOv) prevOv.inert = true;
+  if (modalStack.length) ov.style.zIndex = String(50 + modalStack.length);
   document.body.appendChild(ov);
   const box = ov.firstChild;
   let closed = false;
@@ -129,6 +154,7 @@ export function modal(opts) {
       if (closed) return;
       closed = true;
       ov.remove();
+      if (prevOv && prevOv.isConnected) prevOv.inert = false;
       const i = modalStack.indexOf(api);
       if (i >= 0) modalStack.splice(i, 1);
       if (!modalStack.length) {

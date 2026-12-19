@@ -3,6 +3,7 @@
    ============================================================================= */
 import { $, esc } from './util.js';
 import { icon } from './icons.js';
+import { toast } from './ui.js';
 import { store } from './storage.js';
 import { appearance, SHELLS } from './appearance.js';
 
@@ -407,6 +408,7 @@ export const workbench = {
         arg: '',
         input: inputText,
         actions: $('#wb-split-actions', head),
+        net: Hub.toolNet(t),
         onKey: fn => {
           splitKeyHandler = typeof fn === 'function' ? fn : null;
         },
@@ -437,7 +439,8 @@ export const workbench = {
     const bar = $('#tabbar');
     if (!bar || !Hub) return;
     const tabs = readTabs(Hub);
-    const splitOn = !!readSplit(Hub);
+    const splitId = readSplit(Hub);
+    const splitOn = !!splitId;
     const app = appearance.get();
     const shellObj = SHELLS.find(s => s.id === app.shell) || SHELLS[0];
 
@@ -445,7 +448,7 @@ export const workbench = {
     const sig = JSON.stringify([
       tabs,
       tabs.map(id => [Hub.byId[id]?.name || '', Hub.byId[id]?.icon || '']),
-      splitOn,
+      splitId,
       shellObj.name,
       icon('home', 14),
     ]);
@@ -469,8 +472,9 @@ export const workbench = {
               const t = Hub.byId[id];
               if (!t) return '';
               const on = id === primaryId;
-              return `<div class="wb-tab${on ? ' on' : ''}">
-                <button type="button" class="wb-tab-go" data-wb-go="${esc(id)}" role="tab" aria-selected="${on}" tabindex="${on ? '0' : '-1'}" title="${esc(t.name)}">${icon(t.icon, 13)}<span>${esc(t.name)}</span></button>
+              const inSplit = id === splitId;
+              return `<div class="wb-tab${on ? ' on' : ''}${inSplit ? ' is-split-tab' : ''}">
+                <button type="button" class="wb-tab-go" data-wb-go="${esc(id)}" role="tab" aria-selected="${on}" tabindex="${on ? '0' : '-1'}" title="${esc(t.name)}${inSplit ? ' (open in split pane)' : ''}">${icon(t.icon, 13)}<span>${esc(t.name)}</span></button>
                 <button type="button" class="wb-tab-x" data-wb-close="${esc(id)}" aria-label="Close ${esc(t.name)}" title="Close tab">${icon('x', 11)}</button>
               </div>`;
             })
@@ -481,7 +485,6 @@ export const workbench = {
           <div class="wb-tools-sec">
             ${tabs.length >= 2 ? `<button type="button" class="btn ghost sm wb-close-all" id="wb-close-all" title="Close all tabs (${tabs.length})">Close all</button>` : ''}
             <button type="button" class="btn ghost sm wb-shell-btn" id="wb-shell-btn" title="Switch between Workbench &amp; Side Dock" aria-label="Switch between Workbench and Side Dock">${icon('layout', 13)}<span>${esc(shellObj.name)}</span></button>
-            <button type="button" class="btn ghost sm icon" id="wb-studio-btn" title="Customize Appearance" aria-label="Customize appearance">${icon('palette', 14)}</button>
           </div>
           <button type="button" class="btn ghost sm icon${splitOn ? ' on' : ''}" id="wb-split-btn" title="${splitOn ? 'Close split pane (Alt+S)' : 'Open split pane (Alt+S)'}" aria-label="${splitOn ? 'Close split pane' : 'Open split pane'}" aria-pressed="${splitOn}">${icon('columns', 14)}</button>
           <div class="menu-wrap wb-more-wrap">
@@ -542,6 +545,19 @@ export const workbench = {
       });
     }
 
+    const activateTab = targetId => {
+      if (targetId && targetId === readSplit(Hub)) {
+        if (primaryId && primaryId !== 'home') {
+          this.swapPanes(primaryId, Hub);
+        } else {
+          this.setActivePane('split');
+          $('#view-split')?.focus?.({ preventScroll: true });
+        }
+        return;
+      }
+      Hub.go(targetId);
+    };
+
     bar.onclick = e => {
       if (e.target.closest('#wb-mob-nav')) {
         Hub.toggleMobileNav?.();
@@ -572,17 +588,7 @@ export const workbench = {
       }
       const goBtn = e.target.closest('[data-wb-go]');
       if (goBtn) {
-        const targetId = goBtn.dataset.wbGo;
-        if (targetId && targetId === readSplit(Hub)) {
-          if (primaryId && primaryId !== 'home') {
-            this.swapPanes(primaryId, Hub);
-          } else {
-            this.setActivePane('split');
-            $('#view-split')?.focus?.({ preventScroll: true });
-          }
-          return;
-        }
-        Hub.go(targetId);
+        activateTab(goBtn.dataset.wbGo);
         return;
       }
       if (e.target.closest('#wb-close-all')) {
@@ -595,11 +601,14 @@ export const workbench = {
         return;
       }
       if (e.target.closest('#wb-shell-btn')) {
+        const prev = appearance.get().shell;
         appearance.cycleShell();
+        if (prev === 'workbench' && appearance.get().shell !== 'workbench') {
+          toast('Switched to Side Dock', 'info', {
+            action: { label: 'Undo', run: () => appearance.set({ shell: 'workbench' }) },
+          });
+        }
         return;
-      }
-      if (e.target.closest('#wb-studio-btn')) {
-        if (Hub.openCustomize) Hub.openCustomize('themes');
       }
     };
 
@@ -622,7 +631,7 @@ export const workbench = {
       }
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault();
-      Hub.go(tabBtn.dataset.wbGo);
+      activateTab(tabBtn.dataset.wbGo);
     };
 
     bar.onauxclick = e => {
