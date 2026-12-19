@@ -85,6 +85,7 @@ for (const id of ids) {
 
 // 3. Creating a ticket persists across reloads.
 await page.goto(url + '#/tasks');
+await page.locator('.card', { hasText: 'Legacy ticket' }).waitFor();
 await page.keyboard.press('n');
 await page.fill('.tk-title', 'Smoke test ticket');
 await page.keyboard.press('Escape');
