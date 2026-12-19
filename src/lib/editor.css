@@ -1,4 +1,4 @@
-@layer tool {
+@layer primitives {
   /* ---------- rich-text editor ---------- */
   .rx {
     position: relative;

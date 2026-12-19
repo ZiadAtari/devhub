@@ -1,4 +1,4 @@
-@layer tool {
+@layer primitives {
   /* Shared by the Node tools: findings list, two-pane layout, small helpers */
   .fd {
     margin-bottom: 6px;

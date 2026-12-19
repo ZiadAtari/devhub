@@ -1,4 +1,4 @@
-@layer tool {
+@layer primitives {
   .cs-ph {
     display: flex;
     gap: 6px;
