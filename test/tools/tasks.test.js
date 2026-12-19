@@ -81,6 +81,18 @@ describe('tasks search matcher (people)', () => {
     expect(ids('chen')).toEqual([a.id]);
     expect(ids('people:clara')).toEqual([b.id]);
   });
+
+  it('escapes regex metacharacters in @handle mentions', () => {
+    const a = DB.create({ title: 'Literal dot', desc: 'ask @alice.smith about it' });
+    DB.create({ title: 'Non-match', desc: 'ask @aliceXsmith about it' });
+
+    const ids = q =>
+      DB.all()
+        .filter(matcher(q))
+        .map(t => t.id);
+
+    expect(ids('@alice.smith')).toEqual([a.id]);
+  });
 });
 
 describe('context guessing', () => {
