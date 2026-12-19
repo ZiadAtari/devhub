@@ -344,4 +344,30 @@ export const vault = {
     await persist();
     bumpIdle();
   },
+  async changePassphrase(newPassphrase, { idleMinutes } = {}) {
+    if (!newPassphrase || String(newPassphrase).length < 8)
+      throw new Error('Use a passphrase of at least 8 characters');
+    const r = await load();
+    if (r.mode !== 'passphrase') throw new Error('No passphrase is set');
+    if (!memKey) throw new Error('Unlock the vault first');
+    const values = {};
+    for (const [id, it] of Object.entries(r.items)) values[id] = await decryptWith(memKey, it.box);
+    const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    const key = await deriveKey(newPassphrase, salt);
+    for (const [id, it] of Object.entries(r.items)) it.box = await encryptWith(key, values[id]);
+    r.salt = salt;
+    r.check = await encryptWith(key, CHECK_TEXT);
+    if (idleMinutes) r.idleMinutes = Math.max(1, Math.min(1440, Number(idleMinutes) || DEFAULT_IDLE_MINUTES));
+    memKey = key;
+    await persist();
+    bumpIdle();
+  },
+  /** Erases all saved secrets and returns the vault to device mode (recovery for a forgotten passphrase). */
+  async reset() {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+    memKey = null;
+    record = emptyRecord();
+    await persist();
+  },
 };

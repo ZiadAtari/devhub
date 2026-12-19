@@ -438,4 +438,26 @@ describe('streamed responses', () => {
     // Every call answers with a promise, cancel included.
     await expect(host.call('net.cancel', [res.stream])).resolves.toBe(true);
   });
+
+  it('distinguishes dismiss from explicit deny and allows clearDenied', async () => {
+    netBroker._reset({ fetch: async () => new Response('ok', { status: 200 }) });
+    const userTool = {
+      id: 'ask-test',
+      name: 'Ask Test',
+      permissions: { network: { userHosts: true } },
+    };
+    const answers = ['dismiss', false, true];
+    let asked = 0;
+    netBroker.setApprovalPrompt(async () => answers[asked++]);
+    await expect(request(userTool, { url: 'https://retry.example.com/a' })).rejects.toMatchObject({ code: 'denied' });
+    // Dismiss does not block retry for the session.
+    await expect(request(userTool, { url: 'https://retry.example.com/a' })).rejects.toMatchObject({ code: 'denied' });
+    expect(asked).toBe(2);
+    // Explicit false blocks until clearDenied is called.
+    await expect(request(userTool, { url: 'https://retry.example.com/a' })).rejects.toMatchObject({ code: 'denied' });
+    expect(asked).toBe(2);
+    netBroker.clearDenied('ask-test', 'https://retry.example.com');
+    await expect(request(userTool, { url: 'https://retry.example.com/a' })).resolves.toMatchObject({ status: 200 });
+    expect(asked).toBe(3);
+  });
 });

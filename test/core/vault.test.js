@@ -98,4 +98,19 @@ describe('vault (passphrase mode)', () => {
     expect(await vault.reveal('a')).toBe('alpha');
     expect(asked).toBe(1);
   });
+
+  it('changes passphrase and resets the vault cleanly', async () => {
+    await vault.save({ id: 'a', value: 'alpha' });
+    await vault.enablePassphrase('correct horse');
+    await vault.changePassphrase('new battery staple', { idleMinutes: 60 });
+    expect(vault.state().idleMinutes).toBe(60);
+    vault.lock();
+    expect(await vault.unlock('correct horse')).toBe(false);
+    expect(await vault.unlock('new battery staple')).toBe(true);
+    expect(await vault.reveal('a')).toBe('alpha');
+
+    await vault.reset();
+    expect(vault.state()).toMatchObject({ mode: 'device', locked: false });
+    expect(await vault.list()).toEqual([]);
+  });
 });

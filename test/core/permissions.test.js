@@ -249,4 +249,27 @@ describe('Customize > Permissions section', () => {
     expect(trustStore.get('tool', 'llm-chat')).toBeNull();
     expect(body.textContent).toContain('No tool has been given access yet');
   });
+
+  it('re-grants a removed declared host or secret via addToolGrantItem', async () => {
+    const { addToolGrantItem } = await import('../../src/core/capabilities.js');
+    const tool = validateCustomTool(scriptTool(netPerms)).tool;
+    trustStore.grant('tool', tool);
+    trustStore.removeHost('llm-chat', 'https://*.example.com');
+    trustStore.removeSecret('llm-chat', 'llm-key');
+    expect(trustStore.isHostGranted('llm-chat', 'https://b.example.com/')).toBe(false);
+    expect(trustStore.isSecretGranted('llm-chat', 'llm-key')).toBe(false);
+
+    expect(addToolGrantItem('llm-chat', 'hosts', 'https://*.example.com')).toBe(true);
+    expect(addToolGrantItem('llm-chat', 'secrets', 'llm-key')).toBe(true);
+    expect(trustStore.isHostGranted('llm-chat', 'https://b.example.com/')).toBe(true);
+    expect(trustStore.isSecretGranted('llm-chat', 'llm-key')).toBe(true);
+  });
+
+  it('drops empty built-in grant records when the last user host is removed', () => {
+    trustStore.grantBuiltin('jwt');
+    trustStore.addUserHost('jwt', 'https://issuer.example.com/keys');
+    expect(trustStore.get('tool', 'jwt')).not.toBeNull();
+    expect(trustStore.removeHost('jwt', 'https://issuer.example.com')).toBe(true);
+    expect(trustStore.get('tool', 'jwt')).toBeNull();
+  });
 });

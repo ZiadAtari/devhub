@@ -30,6 +30,7 @@
     * {
       transition-duration: 0.01ms !important;
       animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
     }
   }
   /* Image brand logo from a pack's `brand.logo: "asset:<name>"`. */

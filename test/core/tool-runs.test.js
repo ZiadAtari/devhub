@@ -186,6 +186,20 @@ describe('tool runs', () => {
   it('does not run an untrusted script', async () => {
     expect(await toolRuns.run(spec)).toBeNull();
   });
+
+  it('preserves last valid result in cache when a later run fails', async () => {
+    await toolRuns.record('keep-ok', { kind: 'text', output: 'healthy', ms: 10 }, 'manual');
+    await toolRuns.record('keep-ok', { kind: 'error', error: 'Offline' }, 'manual');
+    const afterErr = toolRuns.peek('keep-ok');
+    expect(afterErr.result).toEqual({ kind: 'text', output: 'healthy' });
+    expect(afterErr.lastError?.message).toBe('Offline');
+
+    await toolRuns.record('keep-ok', { kind: 'text', output: 'still healthy', ms: 12 }, 'manual');
+    const afterOk = toolRuns.peek('keep-ok');
+    expect(afterOk.result).toEqual({ kind: 'text', output: 'still healthy' });
+    expect(afterOk.lastError).toBeUndefined();
+    await toolRuns.forget('keep-ok');
+  });
 });
 
 describe('Customize > Permissions schedule row', () => {

@@ -146,10 +146,25 @@ export const toolRuns = {
   async record(id, res, reason = 'manual') {
     const result = storableResult(res);
     if (!result) return;
-    const entry = { result, at: Date.now(), ms: typeof res.ms === 'number' ? res.ms : null, reason };
+    const prev = cache.get(id);
+    let entry;
+    // Preserve the last valid non-error result when a refresh/scheduled run fails so the Home slot never blanks out.
+    if (result.kind === 'error' && prev && prev.result && prev.result.kind !== 'error') {
+      entry = {
+        ...prev,
+        lastError: { message: result.error || 'Run failed', at: Date.now(), reason },
+      };
+    } else {
+      entry = { result, at: Date.now(), ms: typeof res.ms === 'number' ? res.ms : null, reason };
+    }
     cache.set(id, entry);
     await writeScoped(latestKey(id), entry);
     emit(id);
+  },
+  async clearSettings(id) {
+    try {
+      await idb.delScoped('tool', settingsKey(id));
+    } catch (e) {}
   },
   async forget(id) {
     cache.delete(id);

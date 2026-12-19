@@ -1,10 +1,12 @@
 /* Generic Custom HTTP / WebDAV JSON sync adapter.
    The Authorization value is kept encrypted in the secret vault (Customize > Secrets),
    bound to the endpoint's origin. It is never written to localStorage, data backups or sync. */
+import Hub from '../core/hub.js';
 import { $, esc } from '../core/util.js';
 import { store } from '../core/storage.js';
-import { toast } from '../core/ui.js';
+import { toast, confirmDialog } from '../core/ui.js';
 import { connection } from '../core/connection.js';
+import { passwordWrapHtml, wireEyeToggle } from '../core/secrets-ui.js';
 import { credentialSlot } from './credential.js';
 
 const CFG_KEY = 'sync-rest-cfg';
@@ -95,45 +97,74 @@ export const restAdapter = {
 
   configure(el, { onDone } = {}) {
     const c = getCfg();
-    el.innerHTML = `<div class="kv" style="grid-template-columns:130px 1fr;gap:8px 12px;margin-top:8px">
-      <div class="k">Endpoint URL</div><input class="input sm mono" id="rs-url" placeholder="https://example.com/dav/devhub-data.json" value="${esc(c.url)}">
-      <div class="k">Authorization</div><input class="input sm mono" id="rs-auth" type="password" autocomplete="off" placeholder="${auth.has(c) ? 'Saved in Secrets (leave empty to keep)' : 'Optional: Bearer … or Basic …'}">
-      <div class="k">Write method</div><select class="input sm" id="rs-method"><option value="PUT"${c.method !== 'POST' ? ' selected' : ''}>PUT (WebDAV / S3 / REST)</option><option value="POST"${c.method === 'POST' ? ' selected' : ''}>POST</option></select>
+    const autoOnline = connection.isOffline() && connection.canToggleOnline();
+    el.innerHTML = `${autoOnline ? '<div class="cust-gist-tip">Saving asks to switch DevHub to Online mode so it can reach this endpoint.</div>' : ''}<div class="kv" style="grid-template-columns:130px 1fr;gap:8px 12px;margin-top:8px">
+      <label class="k" for="rs-url">Endpoint URL</label><input class="input sm mono" id="rs-url" placeholder="https://example.com/dav/devhub-data.json" value="${esc(c.url)}">
+      <label class="k" for="rs-auth">Authorization</label>${passwordWrapHtml(`<input class="input sm mono" id="rs-auth" type="password" autocomplete="off" placeholder="${auth.has(c) ? 'Saved in Secrets (leave empty to keep)' : 'Optional: Bearer … or Basic …'}">`, 'rs-auth-eye')}
+      <label class="k" for="rs-method">Write method</label><select class="input sm" id="rs-method"><option value="PUT"${c.method !== 'POST' ? ' selected' : ''}>PUT (WebDAV / S3 / REST)</option><option value="POST"${c.method === 'POST' ? ' selected' : ''}>POST</option></select>
     </div>
     <div class="row" style="margin-top:10px">
       <button class="btn sm primary" id="rs-save">Save &amp; connect</button>
       ${c.url ? '<button class="btn sm ghost" id="rs-clear">Clear settings</button>' : ''}
     </div>`;
+    wireEyeToggle($('#rs-auth-eye', el), () => $('#rs-auth', el));
     const methodSel = $('#rs-method', el);
     if (methodSel) methodSel.value = c.method === 'POST' ? 'POST' : 'PUT';
-    $('#rs-save', el).onclick = async () => {
+    const saveBtn = $('#rs-save', el);
+    saveBtn.onclick = async () => {
       const url = $('#rs-url', el).value.trim();
-      const wasOffline = connection.isOffline();
-      if (wasOffline && connection.canToggleOnline()) connection.setOffline(false, false);
-      const check = connection.isHostAllowed(url);
-      if (!check.ok) {
-        if (wasOffline) connection.setOffline(true, false);
-        return toast(check.reason, 'error');
+      if (!url) return toast('Endpoint URL is missing', 'error');
+      try {
+        new URL(url);
+      } catch (e) {
+        return toast('Enter a valid endpoint URL', 'error');
       }
       const typed = $('#rs-auth', el).value.trim();
-      try {
-        if (typed) await auth.save(typed, { hostUrl: url });
-        else if (auth.has() && url !== getCfg().url) await auth.rebind(url);
-      } catch (e) {
-        if (wasOffline) connection.setOffline(true, false);
-        return toast(e.message, 'error');
+      const method = $('#rs-method', el).value;
+      const finishSave = async () => {
+        const check = connection.isHostAllowed(url);
+        if (!check.ok) return toast(check.reason, 'error');
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Connecting…';
+        try {
+          if (typed) await auth.save(typed, { hostUrl: url });
+          else if (auth.has() && url !== getCfg().url) await auth.rebind(url);
+          setCfg({ ...getCfg(), url, method, lastError: '' });
+          connection.setActiveAdapter('rest');
+          await connection.syncNow(true);
+          if (onDone) onDone();
+        } catch (e) {
+          return toast(e.message, 'error');
+        } finally {
+          if (saveBtn.isConnected) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save & connect';
+          }
+        }
+      };
+      if (connection.isOffline() && connection.canToggleOnline()) {
+        Hub.confirmGoOnline(finishSave, {
+          title: 'Switch to Online mode for Custom URL sync?',
+          message:
+            'Custom URL sync sends your workspace data to the endpoint you configured. Sensitive tool inputs and secrets stay local.',
+        });
+        return;
       }
-      setCfg({ ...getCfg(), url, method: $('#rs-method', el).value, lastError: '' });
-      connection.setActiveAdapter('rest');
-      await connection.syncNow(true);
-      if (onDone) onDone();
+      await finishSave();
     };
     const clr = $('#rs-clear', el);
     if (clr)
       clr.onclick = () => {
-        this.disconnect();
-        toast('Endpoint cleared');
-        if (onDone) onDone();
+        confirmDialog({
+          title: 'Clear Custom URL sync settings?',
+          message: 'Removes the endpoint URL and saved Authorization header from the secret vault.',
+          confirmLabel: 'Clear',
+          onConfirm: () => {
+            this.disconnect();
+            toast('Endpoint cleared');
+            if (onDone) onDone();
+          },
+        });
       };
   },
 };

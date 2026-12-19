@@ -183,7 +183,7 @@ function logCall(entry) {
 /* ---------- checks ---------- */
 const askKey = (toolId, origin) => `${toolId} ${origin}`;
 
-async function ensureHost(tool, url, prompt = true) {
+async function ensureHost(tool, url, prompt = true, method = 'GET') {
   const toolId = tool.id;
   const perms = tool.permissions || null;
   if (trustStore.isHostGranted(toolId, url)) return;
@@ -210,11 +210,13 @@ async function ensureHost(tool, url, prompt = true) {
   }
   let p = pendingAsks.get(key);
   if (!p) {
-    p = Promise.resolve(approvalPrompt({ tool, origin, url })).finally(() => pendingAsks.delete(key));
+    p = Promise.resolve(approvalPrompt({ tool, origin, url, method })).finally(() => pendingAsks.delete(key));
     pendingAsks.set(key, p);
   }
-  if (!(await p)) {
-    deniedThisSession.add(key);
+  const answer = await p;
+  if (answer !== true) {
+    // Only record an explicit refusal for the session; dismissing via Esc/Close lets the user retry.
+    if (answer !== 'dismiss') deniedThisSession.add(key);
     throw new NetError(`You didn't allow ${tool.name || toolId} to reach ${origin}`, 'denied');
   }
   if (tool.builtin && !trustStore.get('tool', toolId)) trustStore.grantBuiltin(toolId);
@@ -381,7 +383,7 @@ export async function request(tool, opts, { signal, prompt = true } = {}) {
       'blocked',
     );
   }
-  await ensureHost(tool, req.url, prompt);
+  await ensureHost(tool, req.url, prompt, req.method);
   // Logged as written by the tool, so a secret placed in the path shows as {{secret:id}}, never its value.
   const target = new URL(req.url);
   const filled = await fillSecrets(tool, req, prompt);
@@ -654,6 +656,14 @@ export const netBroker = {
   },
   setApprovalPrompt(fn) {
     approvalPrompt = typeof fn === 'function' ? fn : null;
+  },
+  clearDenied(toolId, origin) {
+    if (origin) deniedThisSession.delete(askKey(toolId, origin));
+    else this.clearAllDenied(toolId);
+  },
+  clearAllDenied(toolId) {
+    const prefix = `${toolId} `;
+    for (const k of [...deniedThisSession]) if (k.startsWith(prefix)) deniedThisSession.delete(k);
   },
   /** Tests only. */
   _reset({ fetch } = {}) {
