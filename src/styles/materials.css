@@ -17,6 +17,7 @@
     --bevel-lo: rgba(22, 24, 27, 0.18);
     --well-shadow: rgba(22, 24, 27, 0.13);
   }
+  .hm-stage-date h1,
   .hm-stage-date h2 {
     font-family: var(--display-font, var(--sans));
   }
@@ -27,9 +28,16 @@
     font-size: var(--code-font-size, 13px);
   }
   @media (prefers-reduced-motion: reduce) {
-    * {
-      transition-duration: 0.01ms !important;
-      animation-duration: 0.01ms !important;
+    #sidebar,
+    .mob-nav-btn,
+    .dh-chev {
+      transition: none;
+    }
+    .pulse,
+    .ct-ms.is-running::before,
+    .ct-w-refresh.spin svg {
+      animation: none;
+      opacity: 1;
     }
   }
   /* Image brand logo from a pack's `brand.logo: "asset:<name>"`. */

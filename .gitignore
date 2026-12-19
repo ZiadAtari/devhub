@@ -1,15 +1,34 @@
+# Dependencies and build output
 node_modules/
 dist/
 *.local
+
+# Personal build config and build-time tools (see docs/building-tools.md)
 devhub.config.json
 custom-tools/
-.DS_Store
 
-# Old single-file prototype, kept locally for reference
-Prototype/
+# Check output (npm run visual / visual:compare / perf)
 test/visual-baselines/
 visual-report/
 perf-results/
 
 # Sample pack generators cache Fontsource downloads here
 samples/packs/.cache/
+
+# Local AI agent tooling: skills, rules and caches stay on your machine.
+# Shared agent context (AGENTS.md, PRODUCT.md, DESIGN.md) stays at the root, where skills look for it.
+.agents/
+.antigravity/
+.claude/
+.codex/
+.cursor/
+.gemini/
+.github/skills/
+CLAUDE.local.md
+
+# Old single-file prototype, kept locally for reference
+Prototype/
+
+# OS and editor files
+.DS_Store
+Thumbs.db

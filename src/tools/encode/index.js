@@ -44,6 +44,7 @@ const CODECS = {
 };
 DevHub.register({
   id: 'encode',
+  permissions: { network: 'never' },
   order: 32,
   name: 'Encode / Decode',
   group: 'Transform',

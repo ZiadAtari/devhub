@@ -285,4 +285,9 @@
     border: 1px solid var(--border2);
     box-shadow: var(--shadow);
   }
+  @media (prefers-reduced-motion: reduce) {
+    .studio-drawer {
+      transition: none;
+    }
+  }
 }

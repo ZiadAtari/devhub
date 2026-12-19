@@ -2,6 +2,7 @@
    JWT: decode, verify (HS/RS/PS/ES), create HS tokens
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { savedKeyField } from '../../core/secret-picker.js';
 import './jwt.css';
 
 const { $, esc, icon, utf8enc, bytesToB64, b64ToBytes, b64url, bytesToText, hlJSON, relTime } = DevHub;
@@ -38,6 +39,16 @@ const ASYM = Object.assign(Object.create(null), {
 });
 const TIME_CLAIMS = { exp: 'Expires', iat: 'Issued at', nbf: 'Not before', auth_time: 'Authenticated' };
 const encPart = o => b64url(bytesToB64(utf8enc.encode(JSON.stringify(o))));
+// The token's issuer as an https origin + path, for key discovery ('' when it isn't one).
+const issuerUrl = p => {
+  const iss = p && typeof p.iss === 'string' ? p.iss.trim() : '';
+  try {
+    const u = new URL(iss);
+    return u.protocol === 'https:' ? u.href.replace(/\/+$/, '') : '';
+  } catch (e) {
+    return '';
+  }
+};
 const secretBytes = (s, isB64) => (isB64 ? b64ToBytes(s.trim()) : utf8enc.encode(s));
 async function hmac(hash, key, data) {
   if (!key.length) throw new Error('Enter a secret');
@@ -75,6 +86,8 @@ DevHub.register({
   group: 'Inspect',
   icon: 'badge',
   kit: 'inspect',
+  // Only used by "Fetch keys from issuer": each issuer host is approved by the user on first use.
+  permissions: { network: { userHosts: true } },
   desc: 'Decode, verify and create JSON Web Tokens',
   keywords: 'jwt token bearer jws oauth claims decode verify sign',
   detect: {
@@ -85,13 +98,13 @@ DevHub.register({
   render(el, ctx) {
     el.innerHTML = `<div style="max-width:1100px">
       <div class="panel"><div class="panel-head"><h3>Token</h3><div class="spacer"></div><span id="jw-status"></span></div>
-        <textarea class="input mono" id="jw-in" rows="4" style="width:100%" placeholder="Paste a JWT (with or without “Bearer ”)" spellcheck="false"></textarea>
+        <textarea class="input mono" id="jw-in" rows="4" style="width:100%" aria-label="Encoded JWT" placeholder="Paste a JWT (with or without “Bearer ”)" spellcheck="false"></textarea>
         <div id="jw-err"></div>
         <div class="jwt-raw" id="jw-raw" style="margin-top:10px"></div></div>
       <div id="jw-parts" hidden>
         <div class="grid2">
-          <div class="panel"><div class="panel-head"><h3>Header</h3><div class="spacer"></div><button class="btn sm ghost" data-copy="#jw-h">${icon('copy', 14)}</button></div><pre class="code" id="jw-h"></pre></div>
-          <div class="panel"><div class="panel-head"><h3>Payload</h3><div class="spacer"></div><button class="btn sm ghost" data-copy="#jw-p">${icon('copy', 14)}</button></div><pre class="code" id="jw-p"></pre></div>
+          <div class="panel"><div class="panel-head"><h3>Header</h3><div class="spacer"></div><button type="button" class="btn sm ghost" data-copy="#jw-h" aria-label="Copy JWT header" title="Copy JWT header">${icon('copy', 14)}</button></div><pre class="code" id="jw-h"></pre></div>
+          <div class="panel"><div class="panel-head"><h3>Payload</h3><div class="spacer"></div><button type="button" class="btn sm ghost" data-copy="#jw-p" aria-label="Copy JWT payload" title="Copy JWT payload">${icon('copy', 14)}</button></div><pre class="code" id="jw-p"></pre></div>
         </div>
         <div class="grid2">
           <div class="panel"><div class="panel-head"><h3>Claims</h3></div><table class="claims" id="jw-claims"></table></div>
@@ -101,16 +114,17 @@ DevHub.register({
       </div>
       <details class="panel" id="jw-create"><summary style="cursor:pointer;font-weight:650">Create a test token (HS256 / HS384 / HS512)</summary>
         <div class="grid2" style="margin-top:14px">
-          <div><div class="lbl">Header</div><textarea class="input mono" id="jc-h" rows="4" style="width:100%" spellcheck="false">{\n  "alg": "HS256",\n  "typ": "JWT"\n}</textarea></div>
-          <div><div class="lbl">Payload</div><textarea class="input mono" id="jc-p" rows="8" style="width:100%" spellcheck="false"></textarea>
-            <div class="row" style="margin-top:6px"><button class="btn sm" data-exp="3600">exp +1h</button><button class="btn sm" data-exp="86400">exp +1d</button><button class="btn sm" data-exp="-60">expired</button><button class="btn sm" id="jc-iat">iat = now</button></div></div>
+          <div><label class="lbl" for="jc-h">Header</label><textarea class="input mono" id="jc-h" rows="4" style="width:100%" spellcheck="false">{\n  "alg": "HS256",\n  "typ": "JWT"\n}</textarea></div>
+          <div><label class="lbl" for="jc-p">Payload</label><textarea class="input mono" id="jc-p" rows="8" style="width:100%" spellcheck="false"></textarea>
+            <div class="row" style="margin-top:6px"><button type="button" class="btn sm" data-exp="3600">exp +1h</button><button type="button" class="btn sm" data-exp="86400">exp +1d</button><button type="button" class="btn sm" data-exp="-60">expired</button><button type="button" class="btn sm" id="jc-iat">iat = now</button></div></div>
         </div>
-        <div class="row" style="margin-top:12px"><input class="input mono" id="jc-s" placeholder="Secret" style="flex:1" spellcheck="false"><label class="check"><input type="checkbox" id="jc-b64"> Secret is Base64</label><button class="btn primary" id="jc-go">Sign</button></div>
+        <div class="row sec-key-row" style="margin-top:12px"><input class="input mono" id="jc-s" placeholder="Secret" aria-label="Signing secret" spellcheck="false"><label class="check"><input type="checkbox" id="jc-b64"> Secret is Base64</label><button type="button" class="btn primary" id="jc-go">Sign</button></div>
         <div id="jc-err"></div>
-        <div class="out-row" style="margin-top:12px"><div class="out" id="jc-out"></div><button class="btn icon" data-copy="#jc-out" title="Copy">${icon('copy')}</button><button class="btn" id="jc-use">Decode it</button></div>
+        <div class="out-row" style="margin-top:12px"><div class="out" id="jc-out"></div><button type="button" class="btn icon" data-copy="#jc-out" title="Copy" aria-label="Copy signed token">${icon('copy')}</button><button type="button" class="btn" id="jc-use">Decode it</button></div>
       </details></div>`;
     const inp = $('#jw-in', el);
     let cur = null;
+    let verifyKey = null;
     function decode() {
       $('#jw-err', el).innerHTML = '';
       $('#jw-raw', el).innerHTML = '';
@@ -191,15 +205,58 @@ DevHub.register({
       $('#jw-alg', el).textContent = alg;
       if (HS[alg])
         $('#jw-vbox', el).innerHTML =
-          `<div class="row"><input class="input mono" id="jv-s" placeholder="Shared secret" style="flex:1" spellcheck="false"><label class="check"><input type="checkbox" id="jv-b64"> Base64</label><button class="btn" id="jv-go">Verify</button></div>`;
+          `<div class="row sec-key-row"><input class="input mono" id="jv-s" placeholder="Shared secret" aria-label="Shared secret" spellcheck="false"><label class="check"><input type="checkbox" id="jv-b64"> Base64</label><button type="button" class="btn" id="jv-go">Verify</button></div>`;
       else if (ASYM[alg])
         $('#jw-vbox', el).innerHTML =
-          `<textarea class="input mono" id="jv-k" rows="5" style="width:100%" placeholder="Public key: PEM (-----BEGIN PUBLIC KEY-----), JWK or JWKS JSON" spellcheck="false"></textarea><div class="row" style="margin-top:8px"><button class="btn" id="jv-go">Verify</button>${cur.header.kid ? `<span class="faint mono" style="font-size:12px">kid: ${esc(cur.header.kid)}</span>` : ''}</div>`;
+          `<textarea class="input mono" id="jv-k" rows="5" style="width:100%" aria-label="Public key PEM, JWK, or JWKS" placeholder="Public key: PEM (-----BEGIN PUBLIC KEY-----), JWK or JWKS JSON" spellcheck="false"></textarea><div class="row" style="margin-top:8px"><button type="button" class="btn" id="jv-go">Verify</button>${issuerUrl(cur.payload) && ctx.net?.available() ? `<button type="button" class="btn" id="jv-fetch" title="Download the issuer's public keys (JWKS)">${icon('download', 14)} Fetch keys from issuer</button>` : ''}${cur.header.kid ? `<span class="faint mono" style="font-size:11px">kid: ${esc(cur.header.kid)}</span>` : ''}</div>`;
       else
         $('#jw-vbox', el).innerHTML =
           `<div class="muted">${alg === 'none' ? 'Unsigned token (alg: none). There is nothing to verify.' : 'Verification is not supported for ' + esc(alg) + '.'}</div>`;
+      verifyKey = $('#jv-s', el) ? savedKeyField($('#jv-s', el)) : null;
       const go = $('#jv-go', el);
       if (go) go.addEventListener('click', verify);
+      $('#jv-fetch', el)?.addEventListener('click', fetchKeys);
+    }
+    // Finds the issuer's JWKS (OpenID discovery, then /.well-known/jwks.json) and verifies with it.
+    async function fetchKeys() {
+      const res = $('#jw-vres', el);
+      const btn = $('#jv-fetch', el);
+      const iss = issuerUrl(cur.payload);
+      res.innerHTML = `<div class="muted">Fetching keys from ${esc(iss)}…</div>`;
+      btn.disabled = true;
+      try {
+        let jwksUri = '';
+        try {
+          const d = await ctx.net.request({ url: iss + '/.well-known/openid-configuration', responseType: 'json' });
+          if (d.ok && d.body && typeof d.body.jwks_uri === 'string') jwksUri = d.body.jwks_uri;
+        } catch (e) {
+          if (e.code === 'denied' || e.code === 'blocked') throw e;
+        }
+        const r = await ctx.net.request({ url: jwksUri || iss + '/.well-known/jwks.json', responseType: 'json' });
+        if (!r.ok || !r.body || !Array.isArray(r.body.keys))
+          throw new Error(`No key set found at ${r.url} (HTTP ${r.status})`);
+        $('#jv-k', el).value = JSON.stringify(r.body, null, 2);
+        await verify();
+      } catch (e) {
+        const canGoOnline =
+          e.code === 'blocked' && DevHub.connection?.isOffline?.() && DevHub.connection?.canToggleOnline?.();
+        const canAskAgain = e.code === 'denied' && DevHub.net?.clearDenied;
+        let actionHtml = '';
+        if (canGoOnline)
+          actionHtml =
+            ' <button type="button" class="btn sm" id="jw-go-online" style="margin-left:8px">Go Online &amp; retry</button>';
+        else if (canAskAgain)
+          actionHtml =
+            ' <button type="button" class="btn sm" id="jw-ask-again" style="margin-left:8px">Ask again</button>';
+        res.innerHTML = `<div class="msg err">${esc(e.message || String(e))}${actionHtml}</div>`;
+        $('#jw-go-online', el)?.addEventListener('click', () => DevHub.confirmGoOnline?.(() => fetchKeys()));
+        $('#jw-ask-again', el)?.addEventListener('click', () => {
+          DevHub.net.clearDenied('jwt');
+          fetchKeys();
+        });
+      } finally {
+        if (btn.isConnected) btn.disabled = false;
+      }
     }
     async function verify() {
       const res = $('#jw-vres', el);
@@ -211,7 +268,7 @@ DevHub.register({
           sig = b64ToBytes(cur.parts[2]);
         let ok;
         if (HS[alg]) {
-          const mac = await hmac(HS[alg], secretBytes($('#jv-s', el).value, $('#jv-b64', el).checked), data);
+          const mac = await hmac(HS[alg], secretBytes(await verifyKey.value(), $('#jv-b64', el).checked), data);
           ok = b64url(bytesToB64(mac)) === b64url(bytesToB64(sig));
         } else {
           const txt = $('#jv-k', el).value;
@@ -227,6 +284,7 @@ DevHub.register({
       }
     }
     // create
+    const signKey = savedKeyField($('#jc-s', el));
     const now = () => Math.floor(Date.now() / 1000);
     $('#jc-p', el).value = JSON.stringify(
       { sub: 'user-123', name: 'Test User', iat: now(), exp: now() + 3600 },
@@ -273,7 +331,7 @@ DevHub.register({
         const input = encPart(h) + '.' + encPart(p);
         const mac = await hmac(
           HS[h.alg],
-          secretBytes($('#jc-s', el).value, $('#jc-b64', el).checked),
+          secretBytes(await signKey.value(), $('#jc-b64', el).checked),
           utf8enc.encode(input),
         );
         $('#jc-out', el).textContent = input + '.' + b64url(bytesToB64(mac));

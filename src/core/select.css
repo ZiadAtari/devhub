@@ -90,6 +90,9 @@
     max-height: 290px;
     overflow-y: auto;
     overscroll-behavior: contain;
+    background: var(--panel);
+    backdrop-filter: none;
+    z-index: 80;
     pointer-events: auto;
     z-index: 75;
     padding: 5px;

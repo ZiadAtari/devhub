@@ -1,7 +1,9 @@
 /* Lockfile parsers: package-lock.json (v1, v2, v3), yarn.lock (v1 and Berry), pnpm-lock.yaml (v5 to v9).
    Each returns a graph: { kind, nodes: Map(key → node), roots: [{ name, range, key, dev }], notes: [] }
    node: { key, name, version, deps: [{ name, range, key }], dev, optional, license, script, resolved } */
-import yaml from 'js-yaml';
+import { load, CORE_SCHEMA, mergeTag } from 'js-yaml';
+
+const LOCK_SCHEMA = CORE_SCHEMA.withTags(mergeTag);
 
 const nameFromNpmKey = k => {
   const i = k.lastIndexOf('node_modules/');
@@ -292,7 +294,7 @@ export function parseLockfile(text) {
   }
   if (/^# yarn lockfile v1/m.test(t) || (/^"?[@\w][^\n]*@[^\n]*:\s*$/m.test(t) && /^\s{2}version "/m.test(t)))
     return yarnV1(t);
-  const doc = yaml.load(t);
+  const doc = load(t, { schema: LOCK_SCHEMA });
   if (doc && doc.__metadata) return yarnBerry(doc);
   if (doc && doc.lockfileVersion != null) return pnpm(doc);
   throw new Error('Not a recognised lockfile. Paste package-lock.json, yarn.lock or pnpm-lock.yaml.');

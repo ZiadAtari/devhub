@@ -1,0 +1,116 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { vault } from '../../src/core/vault.js';
+
+// An in-memory stand-in for IndexedDB (values are kept by reference, CryptoKeys included).
+const memoryBackend = () => {
+  let v;
+  return { get: async () => v, set: async x => void (v = x), peek: () => v };
+};
+
+let mem;
+beforeEach(() => {
+  mem = memoryBackend();
+  vault._useBackend(mem, { pbkdf2Iterations: 1000 });
+  vault.setUnlockPrompt(null);
+});
+afterEach(() => vault._useBackend(null));
+
+describe('vault (device mode)', () => {
+  it('saves, lists without values and reveals', async () => {
+    const meta = await vault.save({ id: 'gh-token', label: 'GitHub', kind: 'bearer', value: 'ghp_abcdefghijkl1234' });
+    expect(meta).toMatchObject({ id: 'gh-token', label: 'GitHub', kind: 'bearer', last4: '1234' });
+    expect(JSON.stringify(await vault.list())).not.toContain('ghp_');
+    expect(await vault.reveal('gh-token')).toBe('ghp_abcdefghijkl1234');
+    expect((await vault.get('gh-token')).lastUsed).toBeGreaterThan(0);
+  });
+
+  it('never stores the value in clear', async () => {
+    await vault.save({ id: 'k', value: 'super-secret-value' });
+    const rec = mem.peek();
+    expect(rec.mode).toBe('device');
+    expect(JSON.stringify(rec.items)).not.toContain('super-secret-value');
+    expect(rec.items.k.box.ct).toBeInstanceOf(Uint8Array);
+  });
+
+  it('hides the last 4 characters of short values', async () => {
+    expect((await vault.save({ id: 'pin', value: '123456' })).last4).toBe('');
+    expect((await vault.save({ id: 'seed', kind: 'totp', value: 'otpauth://totp/x?secret=ABCDEFGH' })).last4).toBe('');
+  });
+
+  it('validates names, kinds, values and hosts', async () => {
+    await expect(vault.save({ id: 'Bad Name', value: 'x' })).rejects.toThrow(/lowercase/);
+    await expect(vault.save({ id: 'a', kind: 'nope', value: 'x' })).rejects.toThrow(/kind/);
+    await expect(vault.save({ id: 'a' })).rejects.toThrow(/value/);
+    await expect(vault.save({ id: 'a', value: 'x', hosts: ['http://example.com'] })).rejects.toThrow(/host/);
+    const m = await vault.save({ id: 'a', value: 'x', hosts: ['https://API.example.com/', 'https://api.example.com'] });
+    expect(m.hosts).toEqual(['https://api.example.com']);
+  });
+
+  it('keeps the stored value when an edit leaves it empty', async () => {
+    await vault.save({ id: 'a', label: 'Old', value: 'one' });
+    await vault.save({ id: 'a', label: 'New', value: '' });
+    expect((await vault.get('a')).label).toBe('New');
+    expect(await vault.reveal('a')).toBe('one');
+  });
+
+  it('removes secrets', async () => {
+    await vault.save({ id: 'a', value: 'x' });
+    expect(await vault.remove('a')).toBe(true);
+    expect(await vault.has('a')).toBe(false);
+    await expect(vault.reveal('a')).rejects.toThrow(/No saved secret/);
+  });
+});
+
+describe('vault (passphrase mode)', () => {
+  it('re-encrypts, locks, unlocks and goes back to device mode', async () => {
+    await vault.save({ id: 'a', value: 'alpha' });
+    await expect(vault.enablePassphrase('short')).rejects.toThrow(/8 characters/);
+    await vault.enablePassphrase('correct horse');
+    expect(mem.peek().deviceKey).toBeUndefined();
+    expect(vault.state()).toMatchObject({ mode: 'passphrase', locked: false });
+    expect(await vault.reveal('a')).toBe('alpha');
+
+    vault.lock();
+    expect(vault.isLocked()).toBe(true);
+    await expect(vault.reveal('a', { prompt: false })).rejects.toThrow(/locked/);
+    expect(await vault.unlock('wrong pass')).toBe(false);
+    expect(await vault.unlock('correct horse')).toBe(true);
+    expect(await vault.reveal('a')).toBe('alpha');
+
+    // a fresh load (new page) starts locked
+    vault._reset();
+    await vault.load();
+    expect(vault.isLocked()).toBe(true);
+    await vault.disablePassphrase('correct horse');
+    expect(vault.state().mode).toBe('device');
+    expect(await vault.reveal('a')).toBe('alpha');
+  });
+
+  it('asks the registered prompt to unlock', async () => {
+    await vault.save({ id: 'a', value: 'alpha' });
+    await vault.enablePassphrase('correct horse');
+    vault.lock();
+    let asked = 0;
+    vault.setUnlockPrompt(async () => {
+      asked++;
+      return vault.unlock('correct horse');
+    });
+    expect(await vault.reveal('a')).toBe('alpha');
+    expect(asked).toBe(1);
+  });
+
+  it('changes passphrase and resets the vault cleanly', async () => {
+    await vault.save({ id: 'a', value: 'alpha' });
+    await vault.enablePassphrase('correct horse');
+    await vault.changePassphrase('new battery staple', { idleMinutes: 60 });
+    expect(vault.state().idleMinutes).toBe(60);
+    vault.lock();
+    expect(await vault.unlock('correct horse')).toBe(false);
+    expect(await vault.unlock('new battery staple')).toBe(true);
+    expect(await vault.reveal('a')).toBe('alpha');
+
+    await vault.reset();
+    expect(vault.state()).toMatchObject({ mode: 'device', locked: false });
+    expect(await vault.list()).toEqual([]);
+  });
+});

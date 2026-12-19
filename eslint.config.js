@@ -2,7 +2,25 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['dist/', 'node_modules/', 'custom-tools/'] },
+  {
+    ignores: [
+      'dist/',
+      'node_modules/',
+      'custom-tools/',
+      'visual-report/',
+      'perf-results/',
+      'samples/packs/.cache/',
+      'Prototype/',
+      // Local AI agent tooling (gitignored), so `npm run lint` works in any checkout.
+      '.agents/',
+      '.antigravity/',
+      '.claude/',
+      '.codex/',
+      '.cursor/',
+      '.gemini/',
+      '.github/skills/',
+    ],
+  },
   js.configs.recommended,
   {
     languageOptions: {
@@ -23,7 +41,7 @@ export default [
     },
   },
   {
-    files: ['scripts/**', 'templates/**', 'test/**', 'vite.config.js', 'eslint.config.js'],
+    files: ['scripts/**', 'test/**', 'vite.config.js', 'eslint.config.js'],
     languageOptions: { globals: { ...globals.node } },
   },
   // samples/: build scripts run in Node; tool scripts are the body of function(input, params, helpers)
@@ -34,9 +52,9 @@ export default [
     languageOptions: {
       sourceType: 'script',
       parserOptions: { ecmaFeatures: { globalReturn: true } },
-      globals: { ...globals.worker },
+      globals: { ...globals.worker, input: 'readonly', params: 'readonly', helpers: 'readonly' },
     },
   },
   // The smoke test passes functions to page.evaluate, which run in the page.
-  { files: ['scripts/smoke-test.mjs'], languageOptions: { globals: { DevHub: 'readonly' } } },
+  { files: ['scripts/checks/smoke-test.mjs'], languageOptions: { globals: { DevHub: 'readonly' } } },
 ];

@@ -4,6 +4,7 @@
    ============================================================================= */
 
 import { HEX6_RE as HEX_COLOR_RE, isObj, isSafeSvgFragment } from './lib/guards.js';
+import { normalizePermissions } from './permissions.js';
 
 // Live script tools are whole little apps (Paint, Neon Lab), so their source gets real room.
 export const MAX_SCRIPT_CODE_CHARS = 262144;
@@ -305,6 +306,10 @@ export function validateCustomTool(raw, opts = {}) {
   const detectRes = normalizeDetect(obj.detect);
   if (!detectRes.ok) return detectRes;
 
+  // Only script tools run code, so only they may ask for hosts or secrets. Any mode may declare network: 'never'.
+  const permRes = normalizePermissions(obj.permissions, { allowNetwork: mode === 'script' });
+  if (!permRes.ok) return permRes;
+
   const base = {
     schemaVersion: TOOL_SCHEMA_VERSION,
     id,
@@ -323,6 +328,7 @@ export function validateCustomTool(raw, opts = {}) {
     mode,
     updated: Number.isFinite(+obj.updated) ? +obj.updated : Date.now(),
     ...(detectRes.detect ? { detect: detectRes.detect } : {}),
+    ...(permRes.permissions ? { permissions: permRes.permissions } : {}),
   };
 
   if (mode === 'template') {
@@ -433,18 +439,33 @@ export function validateCustomTool(raw, opts = {}) {
     if (code.length > MAX_SCRIPT_CODE_CHARS) return { ok: false, error: 'Script code exceeds 256 KB limit' };
     const pRes = validateFields(obj.params, 20, 'params');
     if (!pRes.ok) return pRes;
+    const wRes = normalizeWidget(obj.widget);
+    if (!wRes.ok) return wRes;
     return {
       ok: true,
       tool: {
         ...base,
         code,
         params: pRes.fields,
+        ...(wRes.widget ? { widget: wRes.widget } : {}),
         sampleInput: typeof obj.sampleInput === 'string' ? obj.sampleInput.slice(0, 50000) : '',
       },
     };
   }
 
   return { ok: false, error: 'Invalid tool definition' };
+}
+
+// A Home slot that shows the tool's latest result: true, or { span }.
+export const WIDGET_SPANS = ['third', 'half', 'full'];
+function normalizeWidget(raw) {
+  if (raw == null || raw === false) return { ok: true, widget: null };
+  if (raw === true) return { ok: true, widget: { span: 'third' } };
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'widget must be true or { span }' };
+  const span = raw.span == null ? 'third' : String(raw.span);
+  if (!WIDGET_SPANS.includes(span))
+    return { ok: false, error: `widget.span must be one of ${WIDGET_SPANS.join(', ')}` };
+  return { ok: true, widget: { span } };
 }
 
 export function validateToolPack(raw, opts = {}) {

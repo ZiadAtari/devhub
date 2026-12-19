@@ -80,6 +80,7 @@ export function loadConfig(overrides = {}, env = process.env, rootDir = ROOT) {
     runtimeCustomTools: raw.runtimeCustomTools !== false,
     styleStudio: raw.styleStudio !== false,
     liquidGlass: raw.liquidGlass !== false,
+    toolNetwork: raw.toolNetwork !== false,
     connection: {
       mode: raw.connection?.mode || 'offline',
       adapters: Array.isArray(raw.connection?.adapters) ? raw.connection.adapters.slice() : ['file'],
@@ -109,6 +110,8 @@ export function loadConfig(overrides = {}, env = process.env, rootDir = ROOT) {
     next.connection.adapters = splitCsv(overrides.adapters ?? env.DEVHUB_ADAPTERS);
   if (overrides.hosts !== undefined || env.DEVHUB_HOSTS !== undefined)
     next.connection.allowedHosts = splitCsv(overrides.hosts ?? env.DEVHUB_HOSTS);
+  const toolNet = overrides.toolNetwork ?? env.DEVHUB_TOOL_NETWORK;
+  if (toolNet !== undefined && toolNet !== '') next.toolNetwork = parseOnOff(toolNet, 'tool-network');
   if (overrides.out ?? env.DEVHUB_OUT) next.output.filename = String(overrides.out ?? env.DEVHUB_OUT);
 
   if (raw.schemaVersion !== undefined && raw.schemaVersion !== 1) {
@@ -116,6 +119,14 @@ export function loadConfig(overrides = {}, env = process.env, rootDir = ROOT) {
   }
 
   return { raw: next, sourceLabel, presetName };
+}
+
+function parseOnOff(v, label) {
+  if (v === true || v === false) return v;
+  const s = String(v).trim().toLowerCase();
+  if (['on', 'true', '1', 'yes'].includes(s)) return true;
+  if (['off', 'false', '0', 'no'].includes(s)) return false;
+  throw new Error(`--${label} must be on or off`);
 }
 
 export function validateAndResolveConfig(rawConfig, meta = {}) {
@@ -241,6 +252,11 @@ export function validateAndResolveConfig(rawConfig, meta = {}) {
     throw new Error('liquidGlass must be a boolean');
   }
   const liquidGlass = rawConfig.liquidGlass !== false;
+  if (rawConfig.toolNetwork !== undefined && typeof rawConfig.toolNetwork !== 'boolean') {
+    throw new Error('toolNetwork must be a boolean');
+  }
+  // Tools can only use the network in builds whose CSP lets anything out at all.
+  const toolNetwork = rawConfig.toolNetwork !== false && mode !== 'offline';
 
   if (!FILENAME_RE.test(filename)) {
     throw new Error(`Invalid output.filename "${filename}". Must be a safe .html filename without directories.`);
@@ -259,6 +275,7 @@ export function validateAndResolveConfig(rawConfig, meta = {}) {
     runtimeCustomTools,
     styleStudio,
     liquidGlass,
+    toolNetwork,
     connection: {
       mode,
       adapters: [...adapterSet],
@@ -319,6 +336,11 @@ export function generateVirtualEntry(resolved) {
   if (resolved.liquidGlass !== false) {
     lines.push("import { initLiquidGlassFeature } from '/src/core/liquid-glass.js';");
     lines.push('initLiquidGlassFeature();');
+  }
+
+  if (resolved.toolNetwork) {
+    lines.push("import { initToolNetwork } from '/src/core/net-ui.js';");
+    lines.push('initToolNetwork();');
   }
 
   lines.push("import { initPointerLightFeature } from '/src/core/pointer-light.js';");

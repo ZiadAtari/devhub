@@ -438,11 +438,23 @@ export const THEMES = {
     colorScheme: 'light',
     entry: '/src/themes/solarized-light.json',
   },
+  'solarized-dark': {
+    id: 'solarized-dark',
+    name: 'Solarized Dark',
+    colorScheme: 'dark',
+    entry: '/src/themes/solarized-dark.json',
+  },
   'high-contrast': {
     id: 'high-contrast',
     name: 'High Contrast',
     colorScheme: 'dark',
     entry: '/src/themes/high-contrast.json',
+  },
+  'high-contrast-light': {
+    id: 'high-contrast-light',
+    name: 'High Contrast Light',
+    colorScheme: 'light',
+    entry: '/src/themes/high-contrast-light.json',
   },
   'braun-dark': {
     id: 'braun-dark',

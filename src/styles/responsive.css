@@ -95,7 +95,7 @@
   @media (max-width: 760px) {
     :root {
       --control-h: 44px;
-      --control-h-sm: 40px;
+      --control-h-sm: 44px;
     }
     #app {
       grid-template-columns: minmax(0, 1fr);
@@ -314,7 +314,8 @@
     .hm-launch-go {
       min-height: 44px;
     }
-    .btn.sm.icon {
+    .btn.sm.icon,
+    .perm-x {
       min-width: 44px;
       min-height: 44px;
     }

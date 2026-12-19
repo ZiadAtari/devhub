@@ -133,7 +133,7 @@ DevHub.register({
         ['Relative', relTime(r.ms), false],
       ];
       $('#t-out', el).innerHTML =
-        `<div class="kv">${rows.map(([k, v, c]) => `<div class="k">${k}</div><div class="v">${esc(v)}</div>${c === false ? '<span></span>' : `<button class="btn sm ghost icon" data-copy-text="${esc(v)}" title="Copy">${icon('copy', 14)}</button>`}`).join('')}</div>`;
+        `<div class="kv">${rows.map(([k, v, c]) => `<div class="k">${k}</div><div class="v">${esc(v)}</div>${c === false ? '<span></span>' : `<button class="btn sm ghost icon" data-copy-text="${esc(v)}" title="Copy" aria-label="Copy">${icon('copy', 14)}</button>`}`).join('')}</div>`;
     }
     $('#t-in', el).addEventListener('input', conv);
     $('#t-dt', el).addEventListener('input', e => {

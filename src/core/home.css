@@ -113,6 +113,7 @@
     align-items: baseline;
     gap: 10px;
   }
+  .hm-stage-date h1,
   .hm-stage-date h2 {
     margin: 0;
     font-size: 21px;
@@ -201,37 +202,96 @@
   }
   .hsmart-out {
     display: flex;
-    gap: 8px;
-    align-items: center;
-    flex-wrap: wrap;
-    font-size: 12.5px;
+    flex-direction: column;
+    gap: 1px;
+    font-size: 13px;
   }
   .hsmart-out:not(:empty) {
     margin-top: 10px;
-    padding-top: 10px;
+    padding-top: 6px;
     border-top: 1px solid var(--border);
   }
-  .hm-detect-tag {
-    display: inline-flex;
+  .hsmart-sec {
+    display: flex;
     align-items: center;
-    gap: 6px;
-    padding-right: 4px;
+    gap: 8px;
+    padding: 6px 8px 2px;
+    font: 600 11px var(--sans);
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
   }
-  .hm-detect-what {
-    font-size: 12px;
-    font-weight: 650;
+  .hsmart-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    padding: 2px 4px 2px 8px;
+    border-radius: var(--radius);
+    cursor: pointer;
     color: var(--text);
+  }
+  .hsmart-item .ic {
+    color: var(--muted);
+    flex: none;
+  }
+  .hsmart-item.sel {
+    background: var(--hover);
+  }
+  .hsmart-item.sel .ic {
+    color: var(--accent);
+  }
+  .hsmart-lbl {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hsmart-item .hint {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .hsmart-item:not(.sel) .smart-split {
+    visibility: hidden;
+  }
+  .hsmart-empty {
+    padding: 8px;
+    color: var(--muted);
+  }
+  .hsmart-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 8px 0;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .hsmart-foot .kbd + .kbd {
+    margin-left: 2px;
+  }
+  .hsmart-more {
+    margin-left: auto;
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .hsmart-empty .hsmart-more {
+    margin-left: 6px;
+  }
+  .hsmart-more:hover {
+    text-decoration: underline;
   }
   .hm-detect-meta {
     font: 600 11px var(--mono);
     color: var(--muted);
     text-transform: uppercase;
     letter-spacing: 0.04em;
-  }
-  .smart-chip-grp {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
   }
   .smart-split {
     color: var(--faint);

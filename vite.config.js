@@ -103,6 +103,10 @@ export default defineConfig({
   ],
   build: {
     target: 'es2020',
+    // Vite 8 minifies CSS with Lightning CSS by default, which drops `backdrop-filter: none !important`
+    // when `-webkit-backdrop-filter` sits next to it, so Low graphics stopped turning blur off.
+    // esbuild (as in Vite 7) keeps both. Needs the esbuild dev dependency.
+    cssMinify: 'esbuild',
     outDir: 'dist',
     emptyOutDir: process.env.DEVHUB_EMPTY_OUT !== '0',
     reportCompressedSize: false,

@@ -209,7 +209,7 @@ DevHub.register({
     const inp = $('#nb-in', el);
     let val = null;
     const row = (k, v, copy = true) =>
-      `<div class="k">${k}</div><div class="v">${esc(v)}</div>${copy ? `<button class="btn sm ghost icon" data-copy-text="${esc(v)}" title="Copy">${icon('copy', 13)}</button>` : '<span></span>'}`;
+      `<div class="k">${k}</div><div class="v">${esc(v)}</div>${copy ? `<button class="btn sm ghost icon" data-copy-text="${esc(v)}" title="Copy" aria-label="Copy">${icon('copy', 13)}</button>` : '<span></span>'}`;
     function calc() {
       [...$('#nb-w', el).children].forEach(b => b.classList.toggle('on', +b.dataset.v === width));
       $('#nb-err', el).innerHTML = '';

@@ -7,6 +7,16 @@ import { icon } from './icons.js';
 import { modal } from './ui.js';
 import { store } from './storage.js';
 import { sha256Hex } from './tool-schema.js';
+import {
+  canonicalPermissions,
+  isOfflineOnly,
+  matchesAnyHost,
+  networkRequest,
+  originOf,
+  parseHostPattern,
+  extraPermissions,
+  secretUseNote,
+} from './permissions.js';
 
 export const CAPABILITY_TRUST_KEY = 'capability-trust';
 
@@ -67,6 +77,14 @@ export function inspectPackCapabilities(pack) {
   };
 }
 
+// Script code plus, when the tool asks for hosts or secrets, its permissions: changing either asks again.
+export function toolTrustDigest(tool) {
+  if (!tool || tool.mode !== 'script') return '';
+  const code = String(tool.code || '');
+  const perms = canonicalPermissions(tool.permissions);
+  return sha256Hex(perms ? `${code}\n/* devhub-permissions */\n${perms}` : code);
+}
+
 export function inspectToolCapabilities(tool) {
   if (!tool || typeof tool === 'string') {
     const id = typeof tool === 'string' ? tool : '';
@@ -74,15 +92,26 @@ export function inspectToolCapabilities(tool) {
   }
   const caps = [];
   let digest = '';
+  const perms = tool.permissions || null;
+  if (isOfflineOnly(perms)) {
+    caps.push(
+      capEntry(
+        'offline-only',
+        'Offline only',
+        'standard',
+        'Declares it never uses the network; DevHub blocks any request',
+      ),
+    );
+  }
   if (tool.mode === 'script') {
     const code = String(tool.code || '');
-    digest = sha256Hex(code);
+    digest = toolTrustDigest(tool);
     caps.push(
       capEntry(
         'script',
         'Sandboxed Script Worker',
         'elevated',
-        'Executes inside an isolated blob: Worker with no DOM, storage, or network access',
+        'Executes inside an isolated blob: Worker with no direct DOM, storage, or network access',
         code,
       ),
     );
@@ -92,6 +121,35 @@ export function inspectToolCapabilities(tool) {
         capEntry('kept-storage', 'Kept Output Storage', 'standard', 'Persists canvas output in scoped IndexedDB'),
       );
     }
+    const net = networkRequest(perms);
+    if (net) {
+      const lines = [...net.hosts];
+      if (net.userHosts) lines.push('(plus addresses you type in the tool, each approved on first use)');
+      caps.push(
+        capEntry(
+          'network',
+          'Network Access',
+          'elevated',
+          `Can send requests${net.stream ? ' and stream responses' : ''} to these hosts while DevHub is Online`,
+          lines.join('\n'),
+        ),
+      );
+    }
+    if (perms?.secrets?.length) {
+      caps.push(
+        capEntry(
+          'secrets',
+          'Saved Secrets',
+          'elevated',
+          'Can use these saved secrets without seeing their values',
+          perms.secrets.map(s => `${s.label} (${s.kind}), ${secretUseNote(s)}`).join('\n'),
+        ),
+      );
+    }
+    for (const [key, value, ext] of extraPermissions(perms)) {
+      const c = ext.capability(value);
+      caps.push(capEntry(key, c.label, 'elevated', c.detail));
+    }
   }
   return {
     kind: 'tool',
@@ -100,6 +158,11 @@ export function inspectToolCapabilities(tool) {
     capabilities: caps,
     elevated: caps.filter(c => c.level === 'elevated'),
     digest,
+    ...(networkRequest(perms) ? { hosts: [...networkRequest(perms).hosts] } : {}),
+    ...(perms?.secrets?.length ? { secrets: perms.secrets.map(s => s.id) } : {}),
+    ...(tool.mode === 'script' && extraPermissions(perms).length
+      ? { extras: extraPermissions(perms).map(([k]) => k) }
+      : {}),
   };
 }
 
@@ -134,7 +197,8 @@ export const trustStore = {
     return rec.digest === '*' || rec.digest === manifest.digest;
   },
 
-  grant(kind, item) {
+  // opts.hosts / opts.secrets: the subset the user approved (default: everything the item asks for).
+  grant(kind, item, opts = {}) {
     if (!item) return null;
     const map = readTrustMap();
     if (typeof item === 'string') {
@@ -145,14 +209,37 @@ export const trustStore = {
     }
     const manifest = inspectCapabilities(kind, item);
     if (!manifest.id) return null;
+    const pick = (asked, chosen) => (Array.isArray(chosen) ? asked.filter(x => chosen.includes(x)) : [...asked]);
     const rec = {
       kind,
       id: manifest.id,
       digest: manifest.digest || '*',
       capabilities: manifest.elevated.map(c => c.id),
       grantedAt: Date.now(),
+      ...(manifest.hosts ? { hosts: pick(manifest.hosts, opts.hosts) } : {}),
+      ...(manifest.secrets ? { secrets: pick(manifest.secrets, opts.secrets) } : {}),
+      // Extra permissions (a schedule...) are on unless the user unticked them: opts[key] === false.
+      ...Object.fromEntries((manifest.extras || []).filter(k => opts[k] !== false).map(k => [k, true])),
     };
     map[trustKey(kind, manifest.id)] = rec;
+    writeTrustMap(map);
+    return rec;
+  },
+
+  /** Starts an empty network grant for a built-in tool; hosts are added as the user approves them. */
+  grantBuiltin(toolId) {
+    if (!toolId) return null;
+    const map = readTrustMap();
+    const rec = {
+      kind: 'tool',
+      id: toolId,
+      builtin: true,
+      digest: '*',
+      capabilities: [],
+      grantedAt: Date.now(),
+      hosts: [],
+    };
+    map[trustKey('tool', toolId)] = rec;
     writeTrustMap(map);
     return rec;
   },
@@ -171,21 +258,105 @@ export const trustStore = {
     return Object.values(readTrustMap());
   },
 
+  get(kind, id) {
+    return readTrustMap()[trustKey(kind, id)] || null;
+  },
+
+  /** True when a trusted tool was granted the host this URL points at (declared or added by the user). */
+  isHostGranted(toolId, url) {
+    const rec = this.get('tool', toolId);
+    if (!rec) return false;
+    return matchesAnyHost([...(rec.hosts || []), ...(rec.userHosts || [])], url);
+  },
+
+  isSecretGranted(toolId, secretId) {
+    const rec = this.get('tool', toolId);
+    return Boolean(rec && (rec.secrets || []).includes(secretId));
+  },
+
+  /** Records an address the user approved for a tool that declares userHosts. */
+  addUserHost(toolId, url) {
+    const origin = originOf(url);
+    const p = origin && parseHostPattern(origin);
+    const map = readTrustMap();
+    const rec = map[trustKey('tool', toolId)];
+    if (!p || !rec) return false;
+    const list = rec.userHosts || [];
+    if (!list.includes(p.pattern)) rec.userHosts = [...list, p.pattern];
+    writeTrustMap(map);
+    return true;
+  },
+
+  /** Removes one host (declared or user-added) from a tool's grant, keeping the rest. */
+  removeHost(toolId, pattern) {
+    const map = readTrustMap();
+    const rec = map[trustKey('tool', toolId)];
+    if (!rec) return false;
+    const before = (rec.hosts || []).length + (rec.userHosts || []).length;
+    if (rec.hosts) rec.hosts = rec.hosts.filter(h => h !== pattern);
+    if (rec.userHosts) rec.userHosts = rec.userHosts.filter(h => h !== pattern);
+    const after = (rec.hosts || []).length + (rec.userHosts || []).length;
+    if (after === before) return false;
+    // Built-in tools have no declared script/secret/schedule grants, so drop empty ghost records.
+    if (rec.builtin && after === 0 && !(rec.secrets || []).length) delete map[trustKey('tool', toolId)];
+    writeTrustMap(map);
+    return true;
+  },
+
+  /** True when a tool holds an extra permission (see definePermission), e.g. 'schedule'. */
+  isGranted(toolId, key) {
+    return this.get('tool', toolId)?.[key] === true;
+  },
+
+  /** Turns an extra permission of a trusted tool on or off, keeping its other grants. */
+  setGrant(toolId, key, on) {
+    const map = readTrustMap();
+    const rec = map[trustKey('tool', toolId)];
+    if (!rec || (rec[key] === true) === Boolean(on)) return false;
+    if (on) rec[key] = true;
+    else delete rec[key];
+    writeTrustMap(map);
+    return true;
+  },
+
+  removeSecret(toolId, secretId) {
+    const map = readTrustMap();
+    const rec = map[trustKey('tool', toolId)];
+    if (!rec || !(rec.secrets || []).includes(secretId)) return false;
+    rec.secrets = rec.secrets.filter(x => x !== secretId);
+    writeTrustMap(map);
+    return true;
+  },
+
   clear() {
     writeTrustMap({});
   },
 };
 
+/** Adds a declared host or secret back to a tool's grant (tree-shaken from builds without Permissions UI). */
+export function addToolGrantItem(toolId, key, val) {
+  const map = readTrustMap();
+  const rec = map[trustKey('tool', toolId)];
+  if (!rec || !val || (rec[key] || []).includes(val)) return false;
+  rec[key] = [...(rec[key] || []), val];
+  writeTrustMap(map);
+  return true;
+}
+
 export function renderCapabilityBadgesHtml(manifest) {
   if (!manifest?.capabilities?.length) return '';
   return `<div class="row" style="gap:6px;flex-wrap:wrap;margin:0 0 10px">${manifest.capabilities
-    .map(
-      c =>
-        `<span class="chip ${c.level === 'elevated' ? 'warn' : ''}" title="${esc(c.detail || c.label)}">${esc(
-          c.level === 'elevated' ? 'Elevated' : 'Standard',
-        )}: ${esc(c.label)}</span>`,
-    )
-    .join('')}</div>`;
+    .map(c => {
+      const prefix = c.level === 'elevated' ? 'Elevated' : 'Standard';
+      const tip = c.detail || c.label;
+      return `<span class="chip ${c.level === 'elevated' ? 'warn' : ''}" title="${esc(tip)}" aria-label="${esc(prefix)}: ${esc(c.label)} — ${esc(tip)}">${esc(prefix)}: ${esc(c.label)}</span>`;
+    })
+    .join(
+      '',
+    )}</div><ul class="cap-std-list faint" style="margin:0 0 10px;padding-left:18px;font-size:11px">${manifest.capabilities
+    .filter(c => c.detail)
+    .map(c => `<li><b>${esc(c.label)}:</b> ${esc(c.detail)}</li>`)
+    .join('')}</ul>`;
 }
 
 export function openCapabilityReview(
@@ -204,7 +375,7 @@ export function openCapabilityReview(
     <div class="dlg-head">
       <b>Review Capabilities in "${esc(manifest.name)}"</b>
       <div class="spacer"></div>
-      <button class="btn ghost sm icon" data-close>${icon('x')}</button>
+      <button type="button" class="btn ghost sm icon" data-close aria-label="Close">${icon('x')}</button>
     </div>
     <p class="muted" style="margin:0 0 10px">Inspect what this ${esc(kindLabel.toLowerCase())} requests before trusting its elevated capabilities.</p>
     ${renderCapabilityBadgesHtml(manifest)}
@@ -212,10 +383,11 @@ export function openCapabilityReview(
       .filter(c => c.preview)
       .map(
         c =>
-          `<div class="muted" style="font-size:12px;margin:0 0 4px">${esc(c.detail || c.label)}</div><pre class="code" style="max-height:180px;margin-bottom:12px">${esc(c.preview)}</pre>`,
+          `<div class="muted" style="font-size:11px;margin:0 0 4px">${esc(c.detail || c.label)}</div><pre class="code" style="max-height:180px;margin-bottom:12px">${esc(c.preview)}</pre>`,
       )
       .join('')}
     <div class="dlg-actions">
+      <div class="spacer"></div>
       ${onSafeAlternative ? `<button class="btn sm primary" id="cap-safe">${esc(safeLabel)}</button>` : ''}
       <button class="btn sm ${onSafeAlternative ? '' : 'primary'}" id="cap-trust">${esc(trustLabel)}</button>
     </div>
