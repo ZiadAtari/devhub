@@ -29,7 +29,7 @@ flowchart LR
   PN --> T4["<style id='dh-pack-v3'> (@layer pack zones/components/motion)"]
   PN --> T5["<style id='dh-pack-effects'> (@layer effects CSS vars & rules)"]
   PN --> T6["<style id='dh-pack-custom-css'> (@layer user @scope)"]
-  PN --> RT["syncEffectRuntimes() -> Liquid Glass lenses"]
+  PN --> RT["syncEffectRuntimes() -> Liquid Glass lenses & Pointer light"]
   PN --> HK["paintHooks -> Brand logo/name update"]
 ```
 
@@ -55,7 +55,7 @@ Generate or verify the JSON Schema at [`schema/devhub-pack.schema.json`](../sche
 
 | Version  | Target Use Case                         | Key Capabilities                                                                                                                                                                                                                                                                                                    |
 | -------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`v1`** | Simple light/dark color palettes        | Top-level `tokens` + `colorScheme: 'dark'                                                                                                                                                                                                                                                                           | 'light'`. Normalized internally to `{ schemes: { [colorScheme]: { tokens } } }`. |
+| **`v1`** | Simple light/dark color palettes        | Top-level `tokens` + `colorScheme: 'dark' \| 'light'`. Normalized internally to `{ schemes: { [colorScheme]: { tokens } } }`.                                                                                                                                                                                       |
 | **`v2`** | Parametric hardware / tactile looks     | Adds `schemes.dark`/`light` (`seed`, `tokens`, `overrides`), `materials`, `textures`, `typography`, `chrome`, `dynamic`, `appearance`, `fonts`, `extends`, and optional `customCss`.                                                                                                                                |
 | **`v3`** | Full theme packs with zero CSS required | Adds `palette` + OKLab expressions (`mix`, `alpha`, `lighten`, `darken`), `assets`, `backgrounds` (10 zones × 4 layers), `components` (41 parts + `"tool:<id>"` × 5 states × 24 props), `effects` (including Liquid Glass), `motion` (7 keyframes), `brand`, `workspace`, and per-scheme overrides for every block. |
 
@@ -109,7 +109,7 @@ In `schemes.dark.seed` / `schemes.light.seed`, supply as little as:
 
 `deriveTokensFromSeed()` automatically generates perceptually balanced `panel2`, `hover`, `border`, `border2`, `muted`, `faint`, `accent-weak`, `on-accent` (WCAG AA contrast-picked), semantic colors (`--ok`, `--warn`, `--err`), priority scale (`--p1..--p4`), JSON syntax colors (`--j-k/s/n/l`), and `--accent-1..4`. Explicit `tokens` / `overrides` override derived values cleanly.
 
-### 3.4 All 90 Allowed CSS Tokens (`ALLOWED_TOKENS`)
+### 3.4 All 91 Allowed CSS Tokens (`ALLOWED_TOKENS`)
 
 Token values must be `<= 300` chars without `[;{}<>]|url(|expression(|@import`:
 
@@ -177,7 +177,7 @@ Style **41 built-in parts** or any specific tool via `"tool:<id>"` (targets `[da
 
 **Tones.** `chip`, `badge`, `alert` and `stat` elements with a tone class (`err`, `warn`, `ok`, `info`, `acc`) keep their meaning colours: the part's `background`, `color` and `textShadow` apply only to untoned elements, while everything else applies to all.
 
-**5 States:** `hover`, `active`, `focus`, `on` (`nav.item`, `tab`, `segment`), `disabled` — written either as `"button:hover": { ... }` or nested `{ "button": { "hover": { ... } } }`.
+**5 States:** `hover`, `active`, `focus`, `on` (`nav.item`, `tab`, `segment`, `menu.item`, `select`, `stat`), `disabled` — written either as `"button:hover": { ... }` or nested `{ "button": { "hover": { ... } } }`.
 
 **24 Whitelisted Component Properties:**
 `background` (1–4 paint layers), `color`, `border`, `borderTop`, `borderRight`, `borderBottom`, `borderLeft` (`"none"` or `"<0..12px> <solid|dashed|dotted|double|none> <color>"`), `radius` (1–4 nums `0..999`), `shadow` (`"none"` or 1–6 box shadows), `textShadow` (`"none"` or 1–6 text shadows), `font` (`sans|mono|display`), `weight` (`100..900` rounded to nearest 50), `size` (`8..64`), `case` (`upper|lower|capitalize|none`), `tracking` (`-0.1..0.4` em), `italic`, `underline`, `padding` (1–4 nums `0..64`), `height` (`12..160`), `opacity` (`0..1`), `blur` (`0..40` px backdrop blur), `lift` (`-12..12` px `translateY`), `effect` (`glow|bloom|none`), `animation` (name or `{ name, duration, delay, iterations }`).
@@ -205,7 +205,7 @@ Each zone accepts a single paint value or an array of **up to 4 layers** `{ colo
 5. **`backdrop`:** `{ targets, blur (0..40), saturate (0.5..2) }` — CSS backdrop filter.
 6. **`glass` (Liquid Glass Refraction, `src/core/liquid-glass.js`):**
    - Settings: `targets` (defaults `['modal', 'menu']`), `refraction` (`0..120`, default `48`), `aberration` (`0..24`, default `6`), `bevel` (`2..64`, default `18`), `frost` (`0..12`, default `0.5`), `saturate` (`0.5..3`, default `1.8`), `brightness` (`0.5..1.5`, default `1.02`), `specular` (`0..1`, default `0.5`), `fallbackBlur` (`0..40`, default `20`), `opaque` (fill under `prefers-reduced-transparency: reduce`), `scrim` (overlay color when `'modal'` targeted), `refract` (`'overlays'` [default `modal`/`menu`/`toast`] | `'all'` | part list), `parts` (per-part overrides).
-   - **Which targets refract (`refract`):** every target gets frosted glass, but only the ones named by `refract` get a real lens. The default, `'overlays'`, bends only `modal`, `menu` and `toast`, so a pack that lists `sidebar` or `card` in `targets` without `refract` shows them as plain frost (this changed in 2.0). Use `'all'` to bend every target, or a list to pick some, for example `"refract": ["sidebar", "slot", "card", "smart-input", "modal", "menu", "toast"]`. Every entry must also be in `targets`. Leave small or opaque parts (chips, a solid primary button) out: a lens there costs a filter pass and shows nothing.
+   - **Which targets refract (`refract`):** every target gets frosted glass, but only the ones named by `refract` get a real lens. The default, `'overlays'`, bends only `modal`, `menu` and `toast`, so a pack that lists `sidebar` or `card` in `targets` without `refract` shows them as plain frost. Use `'all'` to bend every target, or a list to pick some, for example `"refract": ["sidebar", "slot", "card", "smart-input", "modal", "menu", "toast"]`. Every entry must also be in `targets`. Leave small or opaque parts (chips, a solid primary button) out: a lens there costs a filter pass and shows nothing.
    - **Budget:** lenses go only to surfaces on screen (or within 200 px of it), up to 48 at once, overlays first and then in `targets` order. Surfaces off screen or over the budget keep the frost rule until they scroll into view. Elements of the same size share one lens, so a grid of equal cards costs one displacement map.
    - **Runtime Modes:** Generates Snell's-law SVG displacement lenses (`#dh-lg-defs`, cached by geometry) on Chromium (`refract`), degrades gracefully to `backdrop-filter: blur(...)` (`frost`) elsewhere, and solidifies under `prefers-reduced-transparency` or **Low graphics** (`opaque` colour) and turns off in Safe Mode (`off`).
    - **Text on glass:** `toast` defaults to inverted colours (`--text` on `--bg`). If a pack gives toasts a light glass background, also set `"toast": { "color": "{ink}" }` (or similar) or the text disappears. Error toasts (`.toast.error`) keep their red background and white text whatever the pack sets.

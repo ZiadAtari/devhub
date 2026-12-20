@@ -6,7 +6,7 @@ import as-is, plus the script that generates it, so you can read how it's built 
 - **Style Packs** change how DevHub looks and moves. Import one from **Customize → Themes → Import pack…**.
 - **Custom tools** add new tools to the sidebar. Import one from **Customize → Tools → Import tool**.
 
-Both are plain JSON. Packs with custom CSS and tools with scripts ask for your consent on import, and every sample except npm Latest and Ask an LLM works offline.
+Both are plain JSON. Packs with custom CSS and tools with scripts ask for your consent on import, and every sample except npm Latest, Ask an LLM and CI Status works offline.
 
 ## Style Packs
 

@@ -87,7 +87,7 @@ Go through every change since the last release and answer these in order. **The 
 | Data file `format: 3` that 1.x builds can't open                                       | Major | Old builds break on new files                    |
 | Remove the Mock data tool                                                              | Major | Removes something users may rely on              |
 | Rename tool id `encode` to `codec` with no redirect                                    | Major | Breaks `#/encode` links and custom build configs |
-| Custom tool scripts lose access to `ctx.copy()`                                        | Major | Breaks existing shared tools                     |
+| Custom tool scripts lose access to `helpers.net.request()` or `helpers.secrets.totp()` | Major | Breaks existing shared tools                     |
 | Change `Alt+S` from split pane to save                                                 | Major | Changes a shortcut people already use            |
 | Style Pack `schemaVersion: 1` packs no longer import                                   | Major | Breaks existing packs                            |
 

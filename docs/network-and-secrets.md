@@ -24,7 +24,7 @@ Secrets are encrypted with AES-GCM in this browser's IndexedDB. By default the k
 | ---------------------------------- | ---------------------------------------------------------------- | ------------------- |
 | Secret values                      | IndexedDB, encrypted (AES-GCM)                                   | Never               |
 | Secret names, labels, hosts        | IndexedDB, next to the values                                    | Never               |
-| Grants (hosts, secrets, schedules) | `localStorage` `capability-trust`                                | Never               |
+| Grants (hosts, secrets, schedules) | `localStorage` `capability-trust` (per-file on `file://`)        | Never               |
 | Request log (last 200)             | `localStorage` `tool-net-log`, no headers, queries or bodies     | Never               |
 | HTTP builder environments          | `localStorage` `curl-envs` (plain text, so keep keys in Secrets) | Never               |
 
@@ -69,7 +69,7 @@ Secret operations that don't need the network (`helpers.secrets.totp`, `sign`, `
 
 Script tools run in a `blob:` Web Worker. Before the tool's code runs, DevHub replaces these on the worker's global **and on every prototype that defines them**, so they can't be recovered with `WorkerGlobalScope.prototype.fetch.call(self, ...)`:
 
-`fetch`, `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport`, `EventSource`, `importScripts`, `navigator`, `Worker`, `SharedWorker`, `indexedDB`, `caches`, `BroadcastChannel`.
+`fetch`, `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport`, `EventSource`, `importScripts`, `navigator`, `Worker`, `SharedWorker`, `indexedDB`, `caches`, `BroadcastChannel`, `webkitRequestFileSystem`, `webkitResolveLocalFileSystemURL`.
 
 - `Worker` is gone because a nested worker starts with a fresh global, including a working `fetch`.
 - `indexedDB` is gone because it holds the secret store and the device key.
@@ -85,6 +85,8 @@ The smoke test (`npm run smoke`, section 12) imports a probe tool that tries eac
 | Requests per minute, per tool | 60                                         |
 | Timeout                       | 60 s by default, up to 120 s               |
 | Request or response size      | 10 MB                                      |
+| Request headers               | 50                                         |
+| Secret value size             | 64 KB                                      |
 | Streamed response             | 10 MB and 10 minutes in all                |
 | Schedule                      | Every 1 minute to once a day               |
 | Script time                   | 2 s, paused while a DevHub call is pending |

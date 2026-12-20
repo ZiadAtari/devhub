@@ -15,7 +15,7 @@ Paste an error, log, JWT, curl command, TLS certificate, or data blob anywhere a
 | [**Storage, Sync & Security**](docs/storage-sync-security.md) | File-scoped `localStorage`, IndexedDB `'kv'` schema, `DevHub.data` format v2, three-way merge (`mergeDocs`), CSP & runtime Offline guard, Sync Adapters (`file`, `gist`, `rest`), SHA-256 capability trust, and sandbox isolation. |
 | [**Network Access & Secrets**](docs/network-and-secrets.md) | How tools reach the internet only with your permission, the encrypted secret vault, scheduled tools, what the sandbox blocks, limits, and how to turn it all off. |
 | [**Building Tools**](docs/building-tools.md) | Complete guide to **Zero-CLI Custom Tools** (`template`, `reference`, `pipeline`, `script` + Live `2d`/`webgl`/`webgl2` Canvas API) and **Platform API v1** (`DevHub.register`, `new-tool`, `customTools`, `homeWidgets`, `detect`, `palette`, 10 shared `src/lib/` primitives). |
-| [**Building Themes & Style Packs**](docs/building-themes.md) | CSS `@layer` cascade, Design lowering & CSSOM painter, Schema v1/v2/v3 (`palette`, OKLCH `seed`, 90 CSS tokens, materials, textures, 32+ components, 10 zones, WOFF2 fonts & assets, Liquid Glass & effects, motion), Live Style Studio, and plugin APIs. |
+| [**Building Themes & Style Packs**](docs/building-themes.md) | CSS `@layer` cascade, Design lowering & CSSOM painter, Schema v1/v2/v3 (`palette`, OKLCH `seed`, 91 CSS tokens, materials, textures, 32+ components, 10 zones, WOFF2 fonts & assets, Liquid Glass & effects, motion), Live Style Studio, and plugin APIs. |
 | [**Development, Testing & Release**](docs/development-and-testing.md) | `devhub` CLI, Vitest (`happy-dom`), `verify`, Playwright `smoke` / `perf` / `visual` harnesses, Windows formatting guardrails, and CI auto-releases. |
 | [**Versioning & Releases**](docs/versioning.md) | How to tell a patch from a minor or major release (DevHub-specific checklist and examples), and how changelog notes become a release. |
 
@@ -48,17 +48,17 @@ Paste an error, log, JWT, curl command, TLS certificate, or data blob anywhere a
 | `debug` | Error lens (JS, Python, Java, .NET, Go, Rust, Ruby, PHP + Node `ERR_*`), Log analyzer, Text inspector (zero-width, confusables, mojibake), Diff, Regex tester (worker-isolated anti-ReDoS), Error & status codes |
 | `transform` | JSON (formatter, lossless tree, JSONPath/jq query), Convert data (JSON/YAML/XML/CSV/TSV/.env/Query/Markdown/SQL), Encode/Decode, SQL format & lint, JSON → types (TS, Zod, Go, Python, C#, Java, Kotlin, Rust, JSON Schema), Text tools, Numbers & bits, Timestamps, Markdown preview |
 | `inspect` | JWT, Hash & HMAC, ID inspector (UUID v1–v7, ULID, ObjectId, KSUID, Snowflake) |
-| `web` | HTTP request builder (curl ⇄ 10 languages), URL inspector, Subnet calculator, Certificate decoder, Colour |
-| `generate` | Passwords, Secrets & keys, Mock data |
+| `web` | HTTP request builder (curl ⇄ 8 languages & tools, Send, Environments & secrets), URL inspector, Subnet calculator, Certificate decoder, Colour |
+| `generate` | Password generator, Secrets & IDs, Mock data |
 | `reference` | Cron, chmod, Cheat sheets, World clock |
 | `node` | `package.json` doctor, Semver playground, Lockfile inspector (npm/Yarn/pnpm), `.env` tools, npm scripts, Route mapper (Express/Fastify/Koa/Hono/NestJS), Profile viewer (`.cpuprofile` & heap snapshots), `tsconfig` explainer, Node cheat sheets |
 
 ### Custom Tools & Style Packs
 
-- **Zero-CLI Custom Tools:** Build and share `Template Form`, `Cheat Sheet / Lookup`, `Text Pipeline`, and `Sandboxed JS Script` tools directly inside `DevHub.html`. Script tools support static outputs, `OffscreenCanvas` graphics, and **Live `2d`/`webgl`/`webgl2` animations** with pointer/pressure/keyboard/image-drop input, synced theme & font snapshots, and SHA-256 consent pinning.
+- **Zero-CLI Custom Tools:** Build and share `Template Form`, `Cheat Sheet / Lookup`, `Text Pipeline`, and `Sandboxed JS Script` tools directly inside `DevHub.html`. Script tools support static, Markdown (`{ markdown }`), streamed/live (`helpers.show`), and `OffscreenCanvas` outputs, **Live `2d`/`webgl`/`webgl2` animations** with pointer/pressure/keyboard/image-drop input, declared network/secret permissions, scheduled Home slots (`widget`, `permissions.schedule`), synced theme & font snapshots, and SHA-256 consent pinning.
 - **Themes & Style Packs (`v1` / `v2` / `v3`):** Ships **14 built-in packs** (7 Dark, 7 Light) plus runtime JSON import/export backed by [`schema/devhub-pack.schema.json`](schema/devhub-pack.schema.json), **Live Style Studio** (OKLCH ramps, WCAG AA contrast auto-fix, Layer Mixer, photo palette extraction, WOFF2 font bundling), layered textures/backgrounds, 32+ component targets, motion keyframes, and Chromium **Liquid Glass** SVG displacement refraction.
 - **Tool network access & secrets:** Tools reach the internet only through DevHub, only to hosts you allowed, and only while DevHub is Online. API keys and tokens live in an encrypted vault (**Customize → Secrets**) that tools can use but never read. See [Privacy](#privacy).
-- **Privacy, Offline Guard & Sync:** Build-time CSP (`offline`, `allowlist`, `online`) paired with an active runtime **Offline** guard on boot, `DevHub.data` separation (secrets & prefs never leave `localStorage`), and three-way merging (`mergeDocs`) across local files, GitHub Gist, or WebDAV/REST.
+- **Privacy, Offline Guard & Sync:** Build-time CSP (`offline`, `allowlist`, `online`) paired with an active runtime **Offline** guard on boot, `DevHub.data` separation (prefs stay in `localStorage` and encrypted secrets stay in IndexedDB; neither enters `DevHub.data` or exports), and three-way merging (`mergeDocs`) across local files, GitHub Gist, or WebDAV/REST.
 
 ---
 

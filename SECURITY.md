@@ -25,8 +25,8 @@ For example:
 - A way for pasted or imported content (a Style Pack, custom tool, backup or synced data file) to run script
   outside its sandbox or without the consent prompt.
 - A network request from an offline build, or one that gets past the runtime Offline guard.
-- Tool inputs, secrets or sync credentials ending up in backups, exports, sync files or anywhere outside the
-  browser's local storage.
+- Tool inputs, secrets or sync credentials ending up in backups, exports, sync files or anywhere outside
+  this browser's storage (`localStorage` / IndexedDB).
 - A script tool reaching the network or the page's storage without going through DevHub, a tool reaching a
   host it wasn't granted, or a tool reading a saved secret's value or sending it to a host the secret isn't
   bound to. [docs/network-and-secrets.md](docs/network-and-secrets.md) describes what should hold.

@@ -4,8 +4,8 @@ DevHub supports **three levels of tool authoring**, letting you choose between z
 
 ```mermaid
 flowchart TD
-  Q1{"Need full DOM, third-party npm libs,\nor custom Home Widgets?"}
-  Q1 -- "No (forms, runbooks, pipelines,\nsandboxed JS, 2D/WebGL graphics)" --> ZC["Option A: Zero-CLI Custom Tool\n(Tool Pack v1 JSON)\nStored in DevHub.data & synced"]
+  Q1{"Need full DOM, third-party npm libs,\nor custom DOM Home Widgets?"}
+  Q1 -- "No (forms, runbooks, pipelines,\nsandboxed JS, Home slots, 2D/WebGL graphics)" --> ZC["Option A: Zero-CLI Custom Tool\n(Tool Pack v1 JSON)\nStored in DevHub.data & synced"]
   Q1 -- "Yes" --> Q2{"Private local tool or\nupstream contribution?"}
   Q2 -- "Private / Team" --> BT["Option B: Build-Time Custom Tool\n(custom-tools/<id>/index.js)\nBundled via customTools[]"]
   Q2 -- "Open-Source Built-in" --> BI["Option C: Built-in Tool\n(src/tools/<id>/index.js)\nRegistered in src/kits/catalog.js"]
@@ -21,7 +21,7 @@ Zero-CLI custom tools live inside `DevHub.data['custom-tools']` (`{ items: [...]
 
 ### 1.1 Envelope & Common Tool Schema
 
-`validateToolPack(raw)` accepts three JSON shapes:
+**Import tool** accepts three JSON shapes (the first two validated by `validateToolPack(raw)`, the third parsed by `parseBuiltinToolRef()`):
 
 1. **Single tool export (`kind: 'devhub-tool'` or bare tool object):** Must include `schemaVersion: 1`, `id`, `name`, `mode`, etc.
 2. **Pack export (`kind: 'devhub-tool-pack'` or `{ schemaVersion: 1, tools: [...] }`):** `1–50` tools with unique IDs.
@@ -36,11 +36,12 @@ Zero-CLI custom tools live inside `DevHub.data['custom-tools']` (`{ items: [...]
 | `name`          | Yes      | String, 1–60 chars.                                                                                                                                                                                                                                                                                                     |
 | `mode`          | Yes      | `'template'` \| `'reference'` \| `'pipeline'` \| `'script'`.                                                                                                                                                                                                                                                            |
 | `group`         | No       | Sidebar group heading, max 40 chars (default `'Custom'`).                                                                                                                                                                                                                                                               |
-| `icon`          | No       | Built-in icon name (85 keys, unknown falls back to `'bolt'`) **or** sanitized inline SVG fragment starting with `<` (`<= 4096` chars; allows only `<path>`, `<circle>`, `<rect>`, `<line>`, `<polyline>`, `<polygon>`, `<ellipse>`; rejects comments, `on*`, `javascript:`, `data:`, `style=`, `href=`, `xlink:href=`). |
+| `icon`          | No       | Built-in icon name (87 keys, unknown falls back to `'bolt'`) **or** sanitized inline SVG fragment starting with `<` (`<= 4096` chars; allows only `<path>`, `<circle>`, `<rect>`, `<line>`, `<polyline>`, `<polygon>`, `<ellipse>`; rejects comments, `on*`, `javascript:`, `data:`, `style=`, `href=`, `xlink:href=`). |
 | `desc`          | No       | Short description, max 200 chars.                                                                                                                                                                                                                                                                                       |
 | `keywords`      | No       | Extra search terms for `Ctrl/Cmd+K` and Home Tool Index, max 200 chars.                                                                                                                                                                                                                                                 |
 | `detect`        | No       | Paste-detection rule: `{ pattern (<=300 regex), flags (/^[imsu]*$/), what (<=60), label (<=80), priority (1..100, default 45) }`. Matches inputs `<= 20,000` chars at runtime.                                                                                                                                          |
 | `updated`       | No       | Finite epoch ms (auto-set on create/save for 3-way merge conflict resolution).                                                                                                                                                                                                                                          |
+| `permissions`   | No       | Optional capability block: `network: 'never'` on any mode, or `network` / `secrets` / `schedule` on `script` mode (see [1.6](#16-permissions-network-hosts-secrets-and-offline-only)). Script mode also supports `widget` for a Home slot.                                                                              |
 
 ---
 
@@ -120,7 +121,7 @@ Runs pure sequential text operations over pasted input (`sampleInput <= 50,000` 
 
 ### 1.5 Mode: `'script'` (Sandboxed Web Worker + Live Canvas API)
 
-Executes JavaScript inside an ephemeral `blob:` Web Worker (`sandbox.js` + `tool-worker.js`) with **no DOM, storage, or network access**, protected by SHA-256 local trust consent on import/sync (`capabilities.js`).
+Executes JavaScript inside an ephemeral `blob:` Web Worker (`sandbox.js` + `tool-worker.js`) with **no direct DOM, storage, or network access**, protected by SHA-256 local trust consent on import/sync (`capabilities.js`).
 
 ```mermaid
 sequenceDiagram
@@ -134,8 +135,8 @@ sequenceDiagram
     UI->>Trust: openCapabilityReview() (SHA-256 preview modal)
     Trust-->>UI: User grants digest-pinned trust
   end
-  UI->>SB: run({ code, input, params, meta })
-  SB->>W: Spawn blob: Worker (stub fetch/XHR/WS/ES/importScripts/navigator)
+  UI->>SB: run({ code, input, params })
+  SB->>W: Spawn blob: Worker (stub 15 globals on self & prototypes)
   alt Sync / One-Shot Return
     W-->>UI: { type: 'ok', result } (<= 2000ms) -> render text / JSON / kv / table / findings / ImageBitmap
   else Live Canvas Mode ({ live: { ... } })
@@ -153,7 +154,7 @@ sequenceDiagram
 #### Limits & Security Contract
 
 - **Max script code:** `262,144` chars (**256 KB**) | **Max runtime input:** `2,000,000` chars | **Max `params`:** 20 fields.
-- **Blocked worker globals:** `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `navigator` throw immediately inside the worker. Network requests go through `helpers.net` instead (see [1.8](#18-network-requests)).
+- **Blocked worker globals:** `fetch`, `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport`, `EventSource`, `importScripts`, `navigator`, `Worker`, `SharedWorker`, `indexedDB`, `caches`, `BroadcastChannel`, `webkitRequestFileSystem`, and `webkitResolveLocalFileSystemURL` are replaced with throwing stubs on `self` **and every prototype that defines them**. Network requests go through `helpers.net` instead (see [1.8](#18-network-requests)).
 - **Timeouts:** `2,000 ms` for one-shot scripts and live `setup()`; `1,000 ms` per live `frame()`.
 - **Max Canvas Size:** `2048 × 2048 px`; **Max File/Blob Transfers:** `32 MB` for image paste/drop, `download`, `copy`, and `keep`.
 - **Execution wrapper:** Your code executes inside `function(input, params, helpers) { ... }`. Returning a `Promise` is supported (`await`-ed by the runner); do not use bare top-level `await` outside an `async` function.
@@ -212,7 +213,7 @@ Return `{ live: config }` to stream interactive `requestAnimationFrame` loops on
 Return a string (sets HUD text, max 300 chars) or `{ hud?, stop?, cursor?, download?, copy?, keep? }`:
 
 - `stop: true` — Ends the loop cleanly (`finished`).
-- `cursor` — One of 19 allowlisted CSS cursors (`default`, `auto`, `pointer`, `crosshair`, `grab`, `grabbing`, `move`, `text`, `none`, resize cursors, etc.).
+- `cursor` — One of 18 allowlisted CSS cursors (`default`, `auto`, `pointer`, `crosshair`, `grab`, `grabbing`, `move`, `text`, `none`, resize cursors, etc.).
 - `download` — `{ name?, blob? | canvas?, type?: 'image/png' | 'image/jpeg' | 'image/webp' }` triggers OS-safe file download.
 - `copy` — `Blob | OffscreenCanvas | { blob } | { canvas }` writes PNG image to system clipboard; a plain `string` (max 1,000,000 chars) is copied as text (e.g. a CSS value or a hex colour).
 - `keep` — `Blob | OffscreenCanvas | null`: saves (or clears with `null`) one local-only persisted image per tool in scoped IndexedDB (`tool/<id>/keep`), returned next run as `info.kept` in `setup()`.
@@ -223,7 +224,7 @@ Return a string (sets HUD text, max 300 chars) or `{ hud?, stop?, cursor?, downl
 
 ### 1.6 Permissions: network hosts, secrets and offline-only
 
-A tool can declare what it needs beyond its sandbox in an optional `permissions` block. Tools without it behave exactly as before.
+A tool can declare what it needs beyond its sandbox in an optional `permissions` block. Tools without it behave exactly as before. For the user-facing and security overview, see [Network Access and Secrets](network-and-secrets.md).
 
 ```json
 "permissions": {
@@ -260,7 +261,7 @@ A tool can only use a secret it declared in `permissions.secrets`, that the user
 | ------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `helpers.secrets.list()`                                | any declared                                    | `[{ id, label, kind }]` for granted secrets that are saved                           |
 | `helpers.secrets.has(id)`                               | any declared                                    | `true` / `false`                                                                     |
-| `helpers.secrets.totp(id)`                              | `totp` (base32 seed or `otpauth://totp/…` link) | `{ code, remaining, period, digits, issuer }`                                        |
+| `helpers.secrets.totp(id, opts?)`                       | `totp` (base32 seed or `otpauth://totp/…` link) | `{ code, remaining, period, digits, issuer }` (`opts` supports `{ now }`)            |
 | `helpers.secrets.sign({ id, alg, data, encoding })`     | `signing-key`, `api-key`, `header`, `bearer`    | HMAC of `data`; `alg` `HMAC-SHA1/256/384/512`, `encoding` `hex`/`base64`/`base64url` |
 | `helpers.secrets.signJwt({ id, alg, header, payload })` | `signing-key`                                   | A signed JWT (`HS256/384/512`, `RS256/384/512`, `ES256/384` with a PKCS#8 PEM key)   |
 | `helpers.secrets.setup(id)`                             | any declared                                    | Opens Customize > Secrets with a new secret of that name or family filled in         |
@@ -307,7 +308,7 @@ The result is `{ ok, status, statusText, url, redirected, headers, body, ms }`. 
 4. Every `{{secret:id}}` in the URL, a header or the body is declared, granted, saved, and bound to this host (both the declaration's `hosts` and the secret's own **Sent only to**). Use `{{secret:id|base64}}` to Base64-encode a value, for example `Authorization: Basic {{secret:login|base64}}` with a `user:password` secret.
 5. The tool is under its limits: 4 requests at once and 60 a minute.
 
-**How it's sent:** no cookies or browser credentials (`credentials: 'omit'`), no referrer. A request that carries a secret never follows a redirect; any other request may only be redirected to the same origin or to a host the tool can reach. Responses over 10 MB and request bodies over 10 MB are refused. `Cookie`, `Host`, `Origin`, `Referer` and `Sec-*` headers can't be set. While a request is pending, the script's time budget is paused and the tool shows **Cancel request**. Tools that declare network access don't run as you type: press **Run**.
+**How it's sent:** no cookies or browser credentials (`credentials: 'omit'`), no referrer. A request that carries a secret never follows a redirect; any other request may only be redirected to the same origin or to a host the tool can reach. Responses over 10 MB and request bodies over 10 MB are refused. `Cookie`, `Cookie2`, `Host`, `Origin`, `Referer`, `Proxy-*`, `Sec-*`, and `X-DevHub-Target` headers can't be set. While a request is pending, the script's time budget is paused and the tool shows **Cancel request**. Tools that declare network access don't run as you type: press **Run**.
 
 #### Streamed responses
 
@@ -401,7 +402,7 @@ npm run devhub -- build --custom-tools ./custom-tools/my-tool/index.js
 
 # Built-in contributor tool (creates src/tools/<id>/index.js and registers in catalog.js):
 npm run new-tool -- my-tool "My tool" --kit transform --register
-npm run devhub -- icons   # list all 85 built-in icon keys
+npm run devhub -- icons   # list all 87 built-in icon keys
 npm run dev
 ```
 
@@ -423,6 +424,7 @@ DevHub.register({
   // icons: { customBadge: '<path .../>' },
   desc: 'One-line description',
   keywords: 'extra search terms',
+  // permissions: { network: 'never' }, // Optional offline-only or { network: { userHosts: true } }
 
   detect: {
     // Optional priority paste classifier
@@ -457,7 +459,7 @@ DevHub.register({
   },
 
   render(el, ctx) {
-    // ctx = { arg, input, actions, onKey }
+    // ctx = { arg, input, actions, net, onKey }
     // Always scope queries to `el` (`$('#my-id', el)`) so split-pane mode works cleanly!
     el.innerHTML = `<div class="panel">...</div>`;
     if (ctx.input != null) {
