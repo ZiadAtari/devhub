@@ -27,8 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -46,8 +46,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -58,12 +58,12 @@ jobs:
           npm i --no-save playwright
           npx playwright install --with-deps chromium
       - run: npm run smoke
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: DevHub
           path: dist/DevHub.html
 
-  # Performance budgets live in scripts/perf.mjs (normal speed) and scripts/perf-slow.mjs
+  # Performance budgets live in scripts/checks/perf.mjs (normal speed) and scripts/checks/perf-slow.mjs
   # (CPU slowed 6x, Full and Low graphics, like a weak laptop). They fail a PR.
   # On main and dev they only warn, so they never hold back a release.
   perf:
@@ -73,13 +73,13 @@ jobs:
     timeout-minutes: 20
     continue-on-error: ${{ github.event_name != 'pull_request' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: DevHub
           path: dist
@@ -88,9 +88,9 @@ jobs:
           npm i --no-save playwright
           npx playwright install --with-deps chromium
       # GitHub's runners are about 1.5x slower than the machine the time budgets were set on.
-      - run: node scripts/perf.mjs --check --time-scale 1.6 --json perf-results/perf.json
-      - run: node scripts/perf-slow.mjs --check --json perf-results/perf-slow.json
-      - uses: actions/upload-artifact@v4
+      - run: node scripts/checks/perf.mjs --check --time-scale 1.6 --json perf-results/perf.json
+      - run: node scripts/checks/perf-slow.mjs --check --json perf-results/perf-slow.json
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: perf-results
@@ -107,13 +107,13 @@ jobs:
     timeout-minutes: 20
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: DevHub
           path: dist
@@ -128,11 +128,11 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Compare
         run: |
-          node scripts/visual-compare.mjs --base ../base/dist/DevHub.html --out visual-report
+          node scripts/checks/visual-compare.mjs --base ../base/dist/DevHub.html --out visual-report
           cat visual-report/report.md >> "$GITHUB_STEP_SUMMARY"
           n="$(ls visual-report/*.diff.png 2>/dev/null | wc -l)"
           if [ "$n" -gt 0 ]; then echo "::notice title=Visual changes::$n screens changed. See the job summary and the visual-report artifact."; fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: visual-report
@@ -180,8 +180,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Decide whether to release
@@ -202,7 +202,7 @@ jobs:
               echo "release=true" >> "$GITHUB_OUTPUT"
             fi
           fi
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: steps.rel.outputs.release == 'true'
         with:
           name: DevHub

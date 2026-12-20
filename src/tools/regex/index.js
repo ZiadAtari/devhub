@@ -328,7 +328,7 @@ DevHub.register({
             .map(([k, n]) => `<button data-v="${k}">${n}</button>`)
             .join(
               '',
-            )}</div><button class="btn sm ghost icon" data-copy="#rx-code" title="Copy">${icon('copy', 14)}</button></div><pre class="code-out" id="rx-code" style="min-height:0"></pre></div></div></div>`;
+            )}</div><button class="btn sm ghost icon" data-copy="#rx-code" title="Copy" aria-label="Copy">${icon('copy', 14)}</button></div><pre class="code-out" id="rx-code" style="min-height:0"></pre></div></div></div>`;
     const src = $('#rx-src', el),
       text = $('#rx-text', el),
       hl = $('#rx-hl', el),
@@ -352,9 +352,8 @@ DevHub.register({
       [...$('#rx-lang', el).children].forEach(b => b.classList.toggle('on', b.dataset.v === lang));
       $('#rx-err', el).innerHTML = '';
       repl.disabled = !userepl.checked;
-      let re;
       try {
-        re = new RegExp(src.value, mem.flags);
+        new RegExp(src.value, mem.flags);
       } catch (e) {
         runner.cancel();
         $('#rx-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;

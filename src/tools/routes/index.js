@@ -122,6 +122,36 @@ const joinPath = (a, b) => {
   return p === '' ? '/' : p;
 };
 
+function parsePathArray(a0) {
+  const out = [];
+  for (let i = 0; i < a0.length; i++) {
+    const c = a0[i];
+    if (c === "'" || c === '"' || c === '`') {
+      const start = i + 1;
+      let j = start;
+      while (j < a0.length && a0[j] !== c && a0[j] !== '\n') {
+        j += a0[j] === '\\' && j + 1 < a0.length && a0[j + 1] !== '\n' ? 2 : 1;
+      }
+      if (j < a0.length && a0[j] === c) out.push({ p: a0.slice(start, j) });
+      i = j;
+    } else if (c === '/' && a0[i + 1] !== '/' && a0[i + 1] !== '*') {
+      let j = i + 1;
+      while (j < a0.length && a0[j] !== '/' && a0[j] !== '\n') {
+        j += a0[j] === '\\' && j + 1 < a0.length && a0[j + 1] !== '\n' ? 2 : 1;
+      }
+      if (j > i + 1 && j < a0.length && a0[j] === '/') {
+        let k = j + 1;
+        while (k < a0.length && a0[k] >= 'a' && a0[k] <= 'z') k++;
+        out.push({ re: a0.slice(i, k) });
+        i = k - 1;
+      } else {
+        i = j;
+      }
+    }
+  }
+  return out;
+}
+
 export function extractRoutes(src) {
   src = String(src);
   unclosed = findUnclosed(src);
@@ -206,14 +236,7 @@ export function extractRoutes(src) {
     // app.get(['/a', '/b'], h) is one route per path; app.get(/^\/files\/.*/, h) keeps the RegExp as its path
     const a0 = (args[0] || '').trim(),
       isRe = p == null && /^\/(?![/*]).*\/[a-z]*$/s.test(a0);
-    const paths =
-      p == null && /^\[/.test(a0)
-        ? [...a0.matchAll(/(['"`])((?:\\.|(?!\1).)*)\1|(\/(?![/*])(?:\\.|[^/\n])+\/[a-z]*)/g)].map(x =>
-            x[3] ? { re: x[3] } : { p: x[2] },
-          )
-        : isRe
-          ? [{ re: a0 }]
-          : [{ p: p || '' }];
+    const paths = p == null && /^\[/.test(a0) ? parsePathArray(a0) : isRe ? [{ re: a0 }] : [{ p: p || '' }];
     for (const x of paths)
       routes.push({
         method: method === 'ANY' ? 'ALL' : method,
@@ -234,25 +257,28 @@ export function extractRoutes(src) {
     );
   }
   // obj.route('/x').get(…).post(…)   (Express)
-  const chainRe =
-    /\b([\w$]+)\.route\s*\(\s*(['"`])([^'"`]+)\2\s*\)((?:\s*\.\s*(?:get|post|put|patch|delete|options|head|all)\s*\((?:[^()]|\([^()]*(?:\([^()]*\))*[^()]*\))*\))+)/gi;
-  while ((m = chainRe.exec(src)))
-    for (const x of m[4].matchAll(
-      /\.\s*(get|post|put|patch|delete|options|head|all)\s*\(((?:[^()]|\([^()]*(?:\([^()]*\))*[^()]*\))*)\)/gi,
-    )) {
-      const args = x[2]
-        .split(/,(?![^(]*\))/)
-        .map(s => s.trim())
-        .filter(Boolean);
+  const chainRe = /\b([\w$]+)\.route\s*\(\s*(['"`])([^'"`]+)\2\s*\)/gi;
+  const chainMethodRe = /\s*\.\s*(get|post|put|patch|delete|options|head|all)\s*\(/iy;
+  while ((m = chainRe.exec(src))) {
+    let pos = m.index + m[0].length;
+    while (pos < src.length) {
+      chainMethodRe.lastIndex = pos;
+      const cm = chainMethodRe.exec(src);
+      if (!cm) break;
+      const [args, end] = readArgs(src, chainMethodRe.lastIndex);
+      if (end >= src.length) break;
       routes.push({
-        method: x[1].toUpperCase(),
+        method: cm[1].toUpperCase(),
         path: joinPath(prefixOf(m[1]), m[3]),
         handler: handlerName(args[args.length - 1]),
         mw: Math.max(0, args.length - 1),
         line: lineAt(src, m.index),
         obj: m[1],
       });
+      pos = end + 1;
     }
+    chainRe.lastIndex = Math.max(chainRe.lastIndex, pos);
+  }
   // fastify.route({ method, url, handler })
   const frRe = /\.route\s*\(\s*\{/g;
   while ((m = frRe.exec(src))) {
@@ -364,7 +390,7 @@ DevHub.register({
                 .map(r => {
                   const i = routes.indexOf(r),
                     c = curlFor(r, base, true);
-                  return `<tr${dup.includes(r) ? ' class="rt-dup"' : ''}><td><span class="badge rt-m rt-${r.method.toLowerCase()}">${r.method}</span></td><td class="mono">${pathHtml(r.path)}</td><td class="mono" style="font-size:12px">${esc(r.handler)}${r.mw ? ` <span class="badge nd-tag" title="middleware before the handler">+${r.mw}</span>` : ''}<div class="faint" style="font-size:11px">line ${r.line}</div></td><td class="mono rt-curl">${esc(c)}</td><td style="white-space:nowrap"><button class="btn sm ghost icon" data-copy-text="${esc(c)}" title="Copy curl">${icon('copy', 13)}</button><button class="btn sm ghost icon" data-curl="${i}" title="Open in HTTP request builder">${icon('send', 13)}</button></td></tr>`;
+                  return `<tr${dup.includes(r) ? ' class="rt-dup"' : ''}><td><span class="badge rt-m rt-${r.method.toLowerCase()}">${r.method}</span></td><td class="mono">${pathHtml(r.path)}</td><td class="mono" style="font-size:12px">${esc(r.handler)}${r.mw ? ` <span class="badge nd-tag" title="middleware before the handler">+${r.mw}</span>` : ''}<div class="faint" style="font-size:11px">line ${r.line}</div></td><td class="mono rt-curl">${esc(c)}</td><td style="white-space:nowrap"><button class="btn sm ghost icon" data-copy-text="${esc(c)}" title="Copy curl" aria-label="Copy curl">${icon('copy', 13)}</button><button class="btn sm ghost icon" data-curl="${i}" title="Open in HTTP request builder" aria-label="Open in HTTP request builder">${icon('send', 13)}</button></td></tr>`;
                 })
                 .join('')}</tbody></table>`
             : `<div class="msg warn">No routes found. Looking for calls like <code>app.get('/path', …)</code>, <code>router.post(…)</code>, <code>fastify.route({ url, method })</code> or Nest <code>@Get()</code>.</div>`

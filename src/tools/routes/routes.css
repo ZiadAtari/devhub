@@ -1,39 +1,41 @@
-.rt-m {
-  display: inline-block;
-  min-width: 58px;
-  text-align: center;
-  font: 650 11px var(--mono);
-  padding: 3px 6px;
-  border-radius: var(--radius);
-  background: var(--panel2);
-  color: var(--muted);
-}
-.rt-get {
-  background: var(--ok-weak);
-  color: var(--ok);
-}
-.rt-post {
-  background: var(--accent-weak);
-  color: var(--accent);
-}
-.rt-put,
-.rt-patch {
-  background: var(--warn-weak);
-  color: var(--warn);
-}
-.rt-delete {
-  background: var(--err-weak);
-  color: var(--err);
-}
-.rt-p {
-  color: var(--accent2);
-  font-weight: 600;
-}
-.rt-curl {
-  font-size: 11.5px !important;
-  color: var(--muted);
-  max-width: 360px;
-}
-.rt-dup td {
-  background: var(--warn-weak);
+@layer tool {
+  .rt-m {
+    display: inline-block;
+    min-width: 58px;
+    text-align: center;
+    font: 650 11px var(--mono);
+    padding: 3px 6px;
+    border-radius: var(--radius);
+    background: var(--panel2);
+    color: var(--muted);
+  }
+  .rt-get {
+    background: var(--ok-weak);
+    color: var(--ok);
+  }
+  .rt-post {
+    background: var(--accent-weak);
+    color: var(--accent);
+  }
+  .rt-put,
+  .rt-patch {
+    background: var(--warn-weak);
+    color: var(--warn);
+  }
+  .rt-delete {
+    background: var(--err-weak);
+    color: var(--err);
+  }
+  .rt-p {
+    color: var(--accent2);
+    font-weight: 600;
+  }
+  .rt-curl {
+    font-size: 11.5px !important;
+    color: var(--muted);
+    max-width: 360px;
+  }
+  .rt-dup td {
+    background: var(--warn-weak);
+  }
 }

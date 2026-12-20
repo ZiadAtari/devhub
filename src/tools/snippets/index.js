@@ -162,7 +162,7 @@ DevHub.register({
         shown
           .map(
             s =>
-              `<div class="sn-item${s.id === sel ? ' on' : ''}" data-id="${esc(s.id)}"><b>${esc(s.title || 'Untitled')}</b><span class="mono">${esc(s.body.split('\n')[0].slice(0, 70))}</span><div class="row" style="gap:4px"><span class="faint" style="font-size:11px">${esc(s.lang)}</span>${(s.tags || []).map(t => `<span class="sn-tag">${esc(t)}</span>`).join('')}${s.example ? '<span class="sn-tag">example</span>' : ''}</div></div>`,
+              `<button type="button" class="sn-item${s.id === sel ? ' on' : ''}" data-id="${esc(s.id)}"><b>${esc(s.title || 'Untitled')}</b><span class="mono">${esc(s.body.split('\n')[0].slice(0, 70))}</span><div class="row" style="gap:4px"><span class="faint" style="font-size:11px">${esc(s.lang)}</span>${(s.tags || []).map(t => `<span class="sn-tag">${esc(t)}</span>`).join('')}${s.example ? '<span class="sn-tag">example</span>' : ''}</div></button>`,
           )
           .join('') || '<div class="faint" style="padding:10px;font-size:13px">No snippets match.</div>';
     }
@@ -175,9 +175,9 @@ DevHub.register({
       }
       const vs = vars(s.body);
       $('#sn-main', el).innerHTML =
-        `<div class="panel"><div class="row" style="gap:8px;margin-bottom:10px"><input class="input" id="sn-title" style="flex:1;font-weight:600" placeholder="Title" value="${esc(s.title)}"><select class="input" id="sn-lang" style="width:130px">${LANGS.map(l => `<option ${l === s.lang ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn ghost icon danger" id="sn-del" title="Delete">${icon('trash', 15)}</button></div>
-          <input class="input sm" id="sn-tagsin" style="width:100%;margin-bottom:10px" placeholder="Tags, comma separated (git, k8s, sql…)" value="${esc((s.tags || []).join(', '))}">
-          <textarea class="input mono" id="sn-body" spellcheck="false" style="width:100%;min-height:220px" placeholder="Paste the command or code. {{placeholder}} or {{placeholder=default}} for parts that change.">${esc(s.body)}</textarea>
+        `<div class="panel"><div class="row" style="gap:8px;margin-bottom:10px"><input class="input" id="sn-title" aria-label="Snippet title" style="flex:1;font-weight:600" placeholder="Title" value="${esc(s.title)}"><select class="input" id="sn-lang" aria-label="Snippet language" style="width:130px">${LANGS.map(l => `<option ${l === s.lang ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="btn ghost icon danger" id="sn-del" title="Delete" aria-label="Delete snippet">${icon('trash', 15)}</button></div>
+          <input class="input sm" id="sn-tagsin" aria-label="Snippet tags" style="width:100%;margin-bottom:10px" placeholder="Tags, comma separated (git, k8s, sql…)" value="${esc((s.tags || []).join(', '))}">
+          <textarea class="input mono" id="sn-body" aria-label="Snippet body" spellcheck="false" style="width:100%;min-height:220px" placeholder="Paste the command or code. {{placeholder}} or {{placeholder=default}} for parts that change.">${esc(s.body)}</textarea>
           ${s.example ? '<div class="faint" style="font-size:12.5px;margin-top:6px">This is an example. Edit it or add your own; examples disappear once you save a snippet.</div>' : ''}</div>
         <div class="panel"><div class="panel-head"><h3>${vs.length ? 'Fill in and copy' : 'Copy'}</h3><div class="spacer"></div><button class="btn primary" id="sn-copy">${icon('copy', 14)} Copy</button></div>
           ${vs.length ? `<div class="sn-vars">${vs.map(([k, d]) => `<label><span>${esc(k)}</span><input class="input sm mono" data-var="${esc(k)}" placeholder="${esc(d)}" value="${esc(vals[k] || '')}"></label>`).join('')}</div>` : ''}

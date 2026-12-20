@@ -6,6 +6,10 @@
 import DevHub from '../../core/hub.js';
 import { parseLossless, stringifyLossless, inexactNumbers } from '../json/lossless.js';
 import './curl.css';
+// Lets the tool declare "any saved secret, sent only where that secret allows" for {{secret:name}} in requests.
+import '../../core/permission-secrets.js';
+import { confirmDialog } from '../../core/ui.js';
+import { readEnvs, writeEnvs, activeVars, expandRequest, toBrokerRequest, renderResponse } from './send.js';
 
 const { $, $$, esc, icon, store, bytesToB64, utf8enc } = DevHub;
 let req = null;
@@ -390,9 +394,9 @@ const allHeaders = r => {
 const sq = s => "'" + s.replace(/'/g, "'\\''") + "'";
 const ps = s => "'" + s.replace(/'/g, "''") + "'";
 const nodeRead = r => (r.bodyFile ? "import { readFile } from 'node:fs/promises';\n\n" : '');
-const cmdq = s => '"' + s.replace(/"/g, '\\"').replace(/%/g, '%%') + '"';
+const cmdq = s => '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/%/g, '%%') + '"';
 
-const GEN = {
+export const GEN = {
   'curl-bash': {
     name: 'curl (bash)',
     gen: r =>
@@ -431,7 +435,7 @@ const GEN = {
         ...r.headers.map(([k, v]) => `-H ${ps(k + ': ' + v)}`),
         ...(r.auth ? [`-u ${ps(r.auth)}`] : []),
         ...(r.body
-          ? [`--data-raw ${ps(r.body.replace(/"/g, '\\"'))}`]
+          ? [`--data-raw ${ps(r.body.replace(/\\/g, '\\\\').replace(/"/g, '\\"'))}`]
           : r.bodyFile
             ? [`--data-binary ${ps('@' + r.bodyFile)}`]
             : []),
@@ -557,15 +561,24 @@ DevHub.register({
   group: 'Web & network',
   icon: 'send',
   kit: 'web',
-  desc: 'curl ⇄ fetch, axios, Python, Go, C#, Java, PowerShell and HTTPie',
+  desc: 'Build, send and convert HTTP requests: curl ⇄ fetch, axios, Python, Go, C#, Java, PowerShell and HTTPie',
+  // Send reaches the address you type (each new host is approved once) and may use any saved secret,
+  // but only toward the hosts that secret is set to be sent to.
+  permissions: {
+    network: { userHosts: true },
+    secrets: [{ id: '*', label: 'Saved secrets', hosts: 'saved' }],
+  },
   keywords:
-    'curl convert fetch axios python requests go http client csharp java powershell invoke-restmethod httpie request builder copy as curl headers postman',
+    'curl convert fetch axios python requests go http client csharp java powershell invoke-restmethod httpie request builder copy as curl headers postman send rest api environment variables',
   detect: {
     priority: 10,
     test: ({ raw }) => /^curl\s/i.test(raw) && { what: 'a curl command', label: 'Turn this curl into code' },
   },
   render(el, ctx) {
     let lang = store.get('curl-lang', 'fetch');
+    const canSend = Boolean(ctx.net?.available?.());
+    let envs = readEnvs();
+    let sendCtrl = null;
     req = req || {
       method: 'GET',
       url: 'https://api.example.com/v1/users?limit=10',
@@ -582,10 +595,11 @@ DevHub.register({
     };
     el.innerHTML = `<div class="panel" style="padding:14px 16px"><div class="field-row"><label>Paste a curl command</label><span class="faint" style="font-size:12px">Browser DevTools → Network → right-click a request → Copy → Copy as cURL</span></div>
         <textarea class="input mono" id="cu-in" rows="3" style="width:100%" spellcheck="false" placeholder="curl 'https://…' -H 'Authorization: Bearer …' --data-raw '{…}'"></textarea><div id="cu-err"></div></div>
+      <div class="panel cu-env-bar"><div class="row cu-env-row"><label for="cu-env">Environment</label><select class="input sm" id="cu-env"></select><button type="button" class="btn sm ghost" id="cu-env-edit">${icon('sliders', 13)} Variables</button><span class="faint cu-env-hint">Use <span class="mono">{{name}}</span> in the URL, headers or body${canSend ? ', and <span class="mono">{{secret:name}}</span> for a saved secret' : ''}</span></div><div id="cu-env-box" hidden></div></div>
       <div class="split" style="grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)">
-        <div class="panel"><div class="panel-head"><h3>Request</h3></div>
+        <div class="panel"><div class="panel-head"><h3>Request</h3><div class="spacer"></div>${canSend ? `<button type="button" class="btn sm primary" id="cu-send" title="Send the request (Ctrl+Enter)">${icon('send', 13)} Send</button>` : ''}</div>
           <div class="row" style="gap:8px;margin-bottom:12px"><select class="input" id="cu-m" style="width:110px">${['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map(m => `<option>${m}</option>`).join('')}</select><input class="input mono" id="cu-url" style="flex:1" spellcheck="false"></div>
-          <div id="cu-q"></div>
+          <div id="cu-vwarn"></div><div id="cu-q"></div>
           <div class="field-row"><label>Headers</label><button class="btn sm ghost" id="cu-addh">${icon('plus', 13)} Add</button></div><div id="cu-h"></div>
           <div class="field-row" style="margin-top:12px"><label>Body</label><button class="btn sm ghost" id="cu-fmt">Format JSON</button></div><textarea class="input mono" id="cu-body" rows="6" style="width:100%" spellcheck="false" placeholder="Request body (JSON, form-encoded, text…)"></textarea>
           <div class="row" style="margin-top:10px;gap:16px;font-size:13px"><label class="check"><input type="checkbox" id="cu-k"> Skip TLS verification</label><label class="check"><input type="checkbox" id="cu-L"> Follow redirects</label><input class="input sm mono" id="cu-auth" placeholder="user:password (basic auth)" style="flex:1;min-width:160px"></div></div>
@@ -594,21 +608,23 @@ DevHub.register({
           .join(
             '',
           )}</select><div class="spacer"></div><button class="btn sm" data-copy="#cu-out">${icon('copy', 13)} Copy</button></div><pre class="code-out" id="cu-out" style="min-height:420px"></pre>
-          <div class="faint" style="font-size:12px;margin-top:8px">DevHub never sends the request: it only writes the code. Run it from your terminal or app.</div></div></div>`;
-    const R = () => req;
+          <div class="faint" style="font-size:12px;margin-top:8px">${canSend ? 'Send runs the request from DevHub (while Online). The code runs it from your terminal or app.' : 'DevHub never sends the request: it only writes the code. Run it from your terminal or app.'}</div></div></div>
+      ${canSend ? '<div class="panel cu-res" id="cu-res" hidden><div class="panel-head"><h3>Response</h3></div><div id="cu-res-box"></div></div>' : ''}`;
+    // The request with the active environment's {{variables}} filled in ({{secret:...}} stays as written).
+    const R = () => expandRequest(req, activeVars(envs)).req;
     function drawHeaders() {
       $('#cu-h', el).innerHTML =
         req.headers
           .map(
             ([k, v], i) =>
-              `<div class="cu-hrow"><input class="input sm mono" data-hk="${i}" value="${esc(k)}" placeholder="Header"><input class="input sm mono" data-hv="${i}" value="${esc(v)}" placeholder="Value"><button class="btn sm ghost icon" data-hx="${i}" title="Remove">${icon('x', 13)}</button></div>`,
+              `<div class="cu-hrow"><input class="input sm mono" data-hk="${i}" value="${esc(k)}" placeholder="Header"><input class="input sm mono" data-hv="${i}" value="${esc(v)}" placeholder="Value"><button class="btn sm ghost icon" data-hx="${i}" title="Remove" aria-label="Remove">${icon('x', 13)}</button></div>`,
           )
           .join('') || '<div class="faint" style="font-size:13px">No headers.</div>';
     }
     function drawQuery() {
       let u;
       try {
-        u = new URL(req.url);
+        u = new URL(R().url);
       } catch (e) {
         $('#cu-q', el).innerHTML = req.url
           ? '<div class="msg warn" style="margin:0 0 10px">Not a full URL yet.</div>'
@@ -635,6 +651,10 @@ DevHub.register({
     }
     function out() {
       drawQuery();
+      const { missing } = expandRequest(req, activeVars(envs));
+      $('#cu-vwarn', el).innerHTML = missing.length
+        ? `<div class="msg warn" style="margin:0 0 10px">Not set in ${envs.active ? 'this environment' : 'any environment (pick one above)'}: ${missing.map(n => `<span class="mono">{{${esc(n)}}}</span>`).join(', ')}</div>`
+        : '';
       $('#cu-lang', el).value = lang;
       try {
         $('#cu-out', el).textContent = GEN[lang].gen(R());
@@ -713,6 +733,149 @@ DevHub.register({
         out();
       }
     });
+    // ---- environments ----
+    const envSel = $('#cu-env', el);
+    const envBox = $('#cu-env-box', el);
+    const saveEnvs = () => {
+      writeEnvs(envs);
+      drawEnvSelect();
+      out();
+    };
+    function drawEnvSelect() {
+      envSel.innerHTML =
+        `<option value="">No environment</option>` +
+        envs.list.map(e => `<option value="${esc(e.name)}">${esc(e.name)}</option>`).join('');
+      envSel.value = envs.active;
+    }
+    function drawEnvBox() {
+      const env = envs.list.find(e => e.name === envs.active);
+      if (!env) {
+        envBox.innerHTML = `<div class="row cu-env-tools"><span class="muted">An environment keeps values like a base URL or a user id in one place, so you can switch between dev and prod.</span><div class="spacer"></div><button type="button" class="btn sm" data-env="new">${icon('plus', 13)} New environment</button></div>`;
+        return;
+      }
+      envBox.innerHTML = `<div class="row cu-env-tools"><label for="cu-env-name">Name</label><input class="input sm" id="cu-env-name" value="${esc(env.name)}" maxlength="40" spellcheck="false"><div class="spacer"></div><button type="button" class="btn sm ghost" data-env="new">${icon('plus', 13)} New environment</button><button type="button" class="btn sm ghost danger" data-env="delete">${icon('trash', 13)} Delete</button></div>
+        <div class="cu-vars">${env.vars
+          .map(
+            ([k, v], i) =>
+              `<div class="cu-hrow"><input class="input sm mono" data-vk="${i}" value="${esc(k)}" placeholder="name" aria-label="Variable name" spellcheck="false"><input class="input sm mono" data-vv="${i}" value="${esc(v)}" placeholder="value" aria-label="Value of ${esc(k)}" spellcheck="false"><button type="button" class="btn sm ghost icon" data-vx="${i}" title="Remove" aria-label="Remove ${esc(k)}">${icon('x', 13)}</button></div>`,
+          )
+          .join('')}</div>
+        <div class="row cu-env-tools"><button type="button" class="btn sm ghost" data-env="add">${icon('plus', 13)} Add variable</button><span class="faint cu-env-note">Saved in this browser as plain text. Keep keys and tokens in Customize > Secrets and write <span class="mono">{{secret:name}}</span>.</span></div>`;
+    }
+    envSel.addEventListener('change', () => {
+      envs.active = envSel.value;
+      saveEnvs();
+      if (!envBox.hidden) drawEnvBox();
+    });
+    $('#cu-env-edit', el).addEventListener('click', () => {
+      envBox.hidden = !envBox.hidden;
+      if (!envBox.hidden) drawEnvBox();
+    });
+    envBox.addEventListener('input', e => {
+      const env = envs.list.find(x => x.name === envs.active);
+      if (!env) return;
+      const k = e.target.dataset.vk;
+      const v = e.target.dataset.vv;
+      if (k != null) env.vars[+k][0] = e.target.value;
+      if (v != null) env.vars[+v][1] = e.target.value;
+      writeEnvs(envs);
+      out();
+    });
+    envBox.addEventListener('change', e => {
+      if (e.target.id !== 'cu-env-name') return;
+      const env = envs.list.find(x => x.name === envs.active);
+      const name = e.target.value.trim().slice(0, 40);
+      if (!env || name === env.name) return;
+      if (!name || envs.list.some(x => x.name === name)) {
+        DevHub.toast(name ? `There is already an environment called ${name}` : 'Give the environment a name', 'error');
+        e.target.value = env.name;
+        return;
+      }
+      env.name = name;
+      envs.active = name;
+      saveEnvs();
+    });
+    envBox.addEventListener('click', e => {
+      const b = e.target.closest('[data-env],[data-vx]');
+      if (!b) return;
+      const env = envs.list.find(x => x.name === envs.active);
+      if (b.dataset.vx != null && env) {
+        env.vars.splice(+b.dataset.vx, 1);
+        saveEnvs();
+        drawEnvBox();
+        return;
+      }
+      const act = b.dataset.env;
+      if (act === 'add' && env) {
+        env.vars.push(['', '']);
+        drawEnvBox();
+        const ins = $$('[data-vk]', envBox);
+        ins[ins.length - 1].focus();
+      } else if (act === 'new') {
+        let n = envs.list.length + 1;
+        while (envs.list.some(x => x.name === `env ${n}`)) n++;
+        envs.list.push({ name: `env ${n}`, vars: [['baseUrl', '']] });
+        envs.active = `env ${n}`;
+        saveEnvs();
+        drawEnvBox();
+        $('#cu-env-name', envBox)?.select();
+      } else if (act === 'delete' && env) {
+        confirmDialog({
+          title: `Delete the ${env.name} environment?`,
+          message: `Its ${env.vars.length} variable${env.vars.length === 1 ? '' : 's'} will be removed. Saved secrets are not affected.`,
+          confirmLabel: 'Delete',
+          onConfirm: () => {
+            envs.list = envs.list.filter(x => x !== env);
+            envs.active = '';
+            saveEnvs();
+            drawEnvBox();
+          },
+        });
+      }
+    });
+    drawEnvSelect();
+
+    // ---- send ----
+    async function sendNow() {
+      const resPanel = $('#cu-res', el);
+      const box = $('#cu-res-box', el);
+      const btn = $('#cu-send', el);
+      if (!resPanel) return;
+      if (sendCtrl) sendCtrl.abort();
+      const ctrl = (sendCtrl = new AbortController());
+      resPanel.hidden = false;
+      const { req: r, missing } = expandRequest(req, activeVars(envs));
+      if (missing.length) {
+        box.innerHTML = `<div class="msg err">Set ${missing.map(n => `{{${esc(n)}}}`).join(', ')} first, or pick another environment.</div>`;
+        return;
+      }
+      box.innerHTML = `<div class="row" style="gap:8px"><span class="muted">Sending ${esc(r.method)} ${esc(r.url)}…</span><button type="button" class="btn sm" id="cu-res-cancel">Cancel</button></div>`;
+      $('#cu-res-cancel', box).addEventListener('click', () => ctrl.abort());
+      btn.disabled = true;
+      try {
+        const res = await ctx.net.request(toBrokerRequest(r), { signal: ctrl.signal });
+        if (el.isConnected && sendCtrl === ctrl) renderResponse(box, res);
+      } catch (e) {
+        if (!el.isConnected || sendCtrl !== ctrl) return;
+        const msg = ctrl.signal.aborted ? 'Cancelled.' : e.message || String(e);
+        const cors =
+          e.code === 'network' || /Failed to fetch|NetworkError|CORS/i.test(msg)
+            ? '<div class="faint" style="margin-top:6px">Run the generated code from a terminal instead, or route this host through a relay in Customize > Network.</div>'
+            : '';
+        box.innerHTML = `<div class="msg err">${esc(msg)}</div>${cors}`;
+      } finally {
+        if (sendCtrl === ctrl) sendCtrl = null;
+        if (btn.isConnected) btn.disabled = false;
+      }
+    }
+    $('#cu-send', el)?.addEventListener('click', sendNow);
+    el.addEventListener('keydown', e => {
+      if (canSend && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        sendNow();
+      }
+    });
+
     if (ctx.input != null) {
       $('#cu-in', el).value = ctx.input;
       $('#cu-in', el).oninput();
@@ -726,5 +889,6 @@ DevHub.register({
         $('#cu-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
       }
     }
+    return () => sendCtrl?.abort();
   },
 });

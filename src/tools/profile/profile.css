@@ -1,67 +1,69 @@
-.pf-wrap {
-  position: relative;
-  max-height: 540px;
-  overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel2);
-}
-.pf-wrap canvas {
-  display: block;
-  cursor: pointer;
-}
-.pf-tip {
-  position: absolute;
-  z-index: 5;
-  pointer-events: none;
-  background: var(--panel);
-  border: 1px solid var(--border2);
-  border-radius: var(--radius-lg);
-  padding: 7px 10px;
-  font: 12px/1.5 var(--mono);
-  box-shadow: var(--shadow);
-  max-width: 260px;
-  word-break: break-all;
-}
-.pf-key {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-.pf-key i,
-.pf-dot {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: min(var(--radius-sm), 3px);
-  margin-right: 2px;
-  vertical-align: 0;
-}
-.pf-dot {
-  margin-right: 7px;
-}
-.k-app {
-  background: hsl(210, 70%, 52%);
-}
-.k-dep {
-  background: hsl(266, 50%, 58%);
-}
-.k-node {
-  background: hsl(32, 45%, 52%);
-}
-.k-sys {
-  background: hsl(220, 8%, 55%);
-}
-.pf-bar {
-  height: 8px;
-  border-radius: var(--radius-sm);
-  background: var(--panel2);
-  overflow: hidden;
-}
-.pf-bar div {
-  height: 100%;
-  background: var(--accent);
-  border-radius: var(--radius-sm);
+@layer tool {
+  .pf-wrap {
+    position: relative;
+    max-height: 540px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--panel2);
+  }
+  .pf-wrap canvas {
+    display: block;
+    cursor: pointer;
+  }
+  .pf-tip {
+    position: absolute;
+    z-index: 5;
+    pointer-events: none;
+    background: var(--panel);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius-lg);
+    padding: 7px 10px;
+    font: 12px/1.5 var(--mono);
+    box-shadow: var(--shadow);
+    max-width: 260px;
+    word-break: break-all;
+  }
+  .pf-key {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .pf-key i,
+  .pf-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: min(var(--radius-sm), 3px);
+    margin-right: 2px;
+    vertical-align: 0;
+  }
+  .pf-dot {
+    margin-right: 7px;
+  }
+  .k-app {
+    background: var(--accent2);
+  }
+  .k-dep {
+    background: var(--j-l);
+  }
+  .k-node {
+    background: var(--warn);
+  }
+  .k-sys {
+    background: var(--muted);
+  }
+  .pf-bar {
+    height: 8px;
+    border-radius: var(--radius-sm);
+    background: var(--panel2);
+    overflow: hidden;
+  }
+  .pf-bar div {
+    height: 100%;
+    background: var(--accent);
+    border-radius: var(--radius-sm);
+  }
 }

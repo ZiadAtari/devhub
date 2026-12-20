@@ -58,6 +58,7 @@ Build options:
   --connection <mode>        offline | allowlist | online
   --adapters <a,b>           file | gist | rest
   --hosts <origins>          Comma-separated allowed origins (for allowlist mode)
+  --tool-network <on|off>    Let tools request network access (default on; always off in offline builds)
   --name <title>             App title/brand name
   --out <filename.html>      Output filename inside dist/
   --keep-dist                Keep existing files in dist/ (do not emptyOutDir)`);
@@ -110,6 +111,7 @@ function cmdValidate(pos, flags) {
   }
   console.log(`  Themes:     ${resolved.themes.join(', ')} (default: ${resolved.defaultTheme})`);
   console.log(`  Connection: ${resolved.connection.mode} | adapters: ${resolved.connection.adapters.join(', ')}`);
+  console.log(`  Tool network: ${resolved.toolNetwork ? 'on (tools may ask for hosts)' : 'off'}`);
   if (resolved.connection.allowedHosts.length) {
     console.log(`  Hosts:      ${resolved.connection.allowedHosts.join(', ')}`);
   }
@@ -132,6 +134,7 @@ function cmdBuild(flags) {
     hosts: flags.hosts,
     name: flags.name,
     out: flags.out,
+    toolNetwork: flags['tool-network'],
   };
   const loaded = loadConfig(overrides);
   const resolved = validateAndResolveConfig(loaded.raw, loaded);
@@ -149,6 +152,7 @@ function cmdBuild(flags) {
   if (flags.connection !== undefined) env.DEVHUB_CONNECTION = String(flags.connection);
   if (flags.adapters !== undefined) env.DEVHUB_ADAPTERS = String(flags.adapters);
   if (flags.hosts !== undefined) env.DEVHUB_HOSTS = String(flags.hosts);
+  if (flags['tool-network'] !== undefined) env.DEVHUB_TOOL_NETWORK = String(flags['tool-network']);
   if (flags.name !== undefined) env.DEVHUB_NAME = String(flags.name);
   if (flags.out !== undefined) env.DEVHUB_OUT = String(flags.out);
   if (flags['keep-dist']) env.DEVHUB_EMPTY_OUT = '0';

@@ -30,7 +30,7 @@ Three core mechanisms together differentiate DevHub from cloud dev-tool sites an
 
 ## Capabilities and Constraints
 
-- **Hybrid build-time + runtime modularity:** 8 built-in tool kits (`work`, `debug`, `transform`, `inspect`, `web`, `generate`, `reference`, `node`), 5 build presets (`full`, `minimal`, `web`, `node`, `connected-gist`), runtime Schema v1 JSON themes (`dark`, `light`, `nord`, `catppuccin-mocha`, `solarized-light`, `high-contrast`, plus `system`), and pluggable sync adapters (`file`, `gist`, `rest`).
+- **Hybrid build-time + runtime modularity:** 8 built-in tool kits (`work`, `debug`, `transform`, `inspect`, `web`, `generate`, `reference`, `node`), 5 build presets (`full`, `minimal`, `web`, `node`, `connected-gist`), 14 built-in Schema v3 Style Packs (7 Dark, 7 Light, plus `system`) with Live Style Studio, Zero-CLI Custom Tools (including live canvases and scheduled Home slots), encrypted Secret Vault, Tool Permissions & brokered network access, and pluggable sync adapters (`file`, `gist`, `rest`).
 - **Security & CSP invariants:** Preserve `worker-src blob:` in `buildCsp()` (Regex tester anti-ReDoS worker), strict `connect-src 'none'` on offline-locked presets, allowlist CSP on `connected-gist`, runtime Offline-by-default guarding on online builds, and safe CSS token validation on imported JSON themes.
 - **Zero-CLI end-user UX:** Interactive UI workflows must require no CLI for end users; technical diagnostics and niche sync adapters (e.g., Custom HTTP/WebDAV) stay tucked under collapsible **Advanced** sections.
 - **Explicit runtime behavior:** Implicit runtime behavior must be explicit in the UI (e.g., showing which Light/Dark theme pair a toggle targets, separating runtime View Presets from compiled build presets).

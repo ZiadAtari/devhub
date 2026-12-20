@@ -1,17 +1,45 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "braun-light",
   "name": "Wild Braun Light",
   "colorScheme": "light",
   "pairWith": "braun-dark",
   "meta": {
     "author": "DevHub",
-    "version": "2.0.0",
-    "description": "Braun SK 4 / T3 / ET 66 tactile hardware console on warm ABS putty.",
-    "tags": ["retro", "hardware", "braun", "tactile"]
+    "version": "3.0.0",
+    "description": "Warm ABS putty console in the SK 4 / ET 66 spirit: keycaps, tri-LEDs and a digital clock.",
+    "tags": ["built-in", "light", "hardware", "retro", "braun"]
   },
+  "materials": {
+    "enclosure": "beveled",
+    "controls": "keycap",
+    "iconButtons": "circle",
+    "wells": "recessed",
+    "tabs": "rocker",
+    "borders": "crisp",
+    "indicator": "tri-led",
+    "motion": "tactile",
+    "radius": { "sm": 2, "md": 3, "lg": 4 },
+    "depth": 0.85
+  },
+  "textures": [{ "zone": "rail-top", "pattern": "speaker-grille", "pitch": 6, "opacity": 0.22, "height": 12 }],
+  "typography": {
+    "labelStyle": "mono-stencil",
+    "labelTracking": 0.12,
+    "brandStyle": "uppercase",
+    "clockStyle": "digital-readout"
+  },
+  "chrome": { "brandMark": "bar-bottom", "sidebarPosition": "left", "toolCards": "tile", "showToolDescriptions": true },
   "schemes": {
     "light": {
+      "palette": {
+        "bg": "#e9e3d5",
+        "panel": "#f5f1e7",
+        "border2": "#88806e",
+        "text": "#181714",
+        "accent": "#c6370b",
+        "on-accent": "#ffffff"
+      },
       "seed": {
         "canvas": "#e9e3d5",
         "rail": "#1b1a18",
@@ -33,60 +61,39 @@
         "--slot-bg": "#f5f1e7",
         "--hover": "#dcd4c1",
         "--border": "#c8bfa9",
-        "--border2": "#9f9680",
+        "--border2": "#88806e",
         "--track-tick": "#8f8672",
         "--text": "#181714",
         "--muted": "#4c483f",
-        "--faint": "#6a6457",
+        "--faint": "#676154",
         "--accent": "#c6370b",
         "--accent2": "#1e5b88",
         "--accent-weak": "rgba(198,55,11,.12)",
         "--on-accent": "#ffffff",
-        "--ok": "#1b7843",
-        "--ok-weak": "rgba(27,120,67,.12)",
-        "--warn": "#965e04",
-        "--warn-weak": "rgba(150,94,4,.13)",
+        "--ok": "#1b7441",
+        "--ok-weak": "rgba(27,116,65,.12)",
+        "--warn": "#8e5a05",
+        "--warn-weak": "rgba(142,90,5,.13)",
         "--err": "#bf2626",
         "--err-weak": "rgba(191,38,38,.11)",
         "--p1": "#bf2626",
-        "--p2": "#965e04",
+        "--p2": "#8e5a05",
         "--p3": "#1e5b88",
         "--p4": "#6a6457",
         "--j-k": "#1e5b88",
-        "--j-s": "#1b7843",
-        "--j-n": "#965e04",
+        "--j-s": "#1b6b3d",
+        "--j-n": "#835306",
         "--j-l": "#8c2b56",
         "--accent-1": "#c6370b",
         "--accent-2": "#d99b06",
         "--accent-3": "#1f8a4c",
         "--accent-4": "#1e5b88",
         "--shadow": "0 16px 38px rgba(24,23,20,.20)"
+      },
+      "components": {
+        "menu.item:on": { "color": "{accent}", "weight": 700 },
+        "table.head": { "font": "mono", "case": "upper", "tracking": 0.1 }
       }
     }
-  },
-  "materials": {
-    "enclosure": "beveled",
-    "controls": "keycap",
-    "iconButtons": "circle",
-    "wells": "recessed",
-    "tabs": "rocker",
-    "borders": "crisp",
-    "indicator": "tri-led",
-    "motion": "tactile",
-    "radius": { "sm": 2, "md": 3, "lg": 4 },
-    "depth": 0.85
-  },
-  "textures": [{ "zone": "rail-top", "pattern": "speaker-grille", "pitch": 6, "opacity": 0.22, "height": 12 }],
-  "typography": {
-    "labelStyle": "mono-stencil",
-    "labelTracking": 0.12,
-    "brandStyle": "uppercase",
-    "clockStyle": "digital-readout"
-  },
-  "chrome": {
-    "brandMark": "bar-bottom",
-    "sidebarPosition": "left",
-    "toolCards": "tile",
-    "showToolDescriptions": true
   }
 }

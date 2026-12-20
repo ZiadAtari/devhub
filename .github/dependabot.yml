@@ -11,6 +11,13 @@ updates:
         patterns: ['*']
         update-types: [minor, patch]
     open-pull-requests-limit: 5
+    # Major versions of these change DevHub's build output or ship inside DevHub.html,
+    # so they're migrated by hand in their own PR instead.
+    ignore:
+      - dependency-name: vite
+        update-types: ['version-update:semver-major']
+      - dependency-name: js-yaml
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     target-branch: dev

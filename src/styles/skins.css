@@ -123,6 +123,21 @@
     background: var(--hover);
     color: var(--text);
   }
+  .wb-tab.is-split-tab {
+    position: relative;
+  }
+  .wb-tab.is-split-tab::after {
+    content: '';
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 2px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent2);
+    opacity: 0.85;
+    pointer-events: none;
+  }
   .wb-tab.on {
     background: var(--bg);
     color: var(--text);

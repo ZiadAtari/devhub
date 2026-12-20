@@ -12,10 +12,13 @@ import { themes, validateTheme } from './themes.js';
 import { setSafeStyleMode } from './pack-engine.js';
 import { assetUrl } from './pack-v3.js';
 import { registerPaintHook } from './painter.js';
-import { isLowGraphics, setGraphicsMode } from './graphics.js';
 import { connection } from './connection.js';
+import { isOfflineOnly, normalizePermissions } from './permissions.js';
 import { appearance, homeLayout } from './appearance.js';
 import { workbench } from './workbench.js';
+import { createSearch } from './search.js';
+import { openCommandPalette } from './command-palette.js';
+import { showShortcutsModal } from './shortcuts.js';
 import { initDockFit } from './dock-fit.js';
 
 const { $, $$, esc, isMac, isTyping } = util;
@@ -77,10 +80,16 @@ const Hub = {
   registerIcons,
   registerDetector,
   registerHomeWidget,
-  // A tool object: { id, name, group, icon, desc, keywords, order, kit?, icons?, detect?, palette?, homeWidget?, render(el, ctx), onArg? }
+  // A tool object: { id, name, group, icon, desc, keywords, order, kit?, icons?, detect?, palette?, homeWidget?,
+  //   permissions? (see permissions.js, e.g. { network: 'never' }), render(el, ctx), onArg? }
   register(t, opts = {}) {
     if (!t || !t.id || typeof t.render !== 'function')
       throw new Error('A tool needs at least an id and a render(el, ctx) function');
+    if (t.permissions != null) {
+      const perm = normalizePermissions(t.permissions);
+      if (!perm.ok) throw new Error(`Tool "${t.id}": ${perm.error}`);
+      t = { ...t, permissions: perm.permissions || undefined };
+    }
     const isHome = t.id === 'home';
     const isBuiltin = isHome ? true : t.builtin !== undefined ? Boolean(t.builtin) : !t.custom && !booted;
     const isCustom = isHome ? false : Boolean(t.custom || !isBuiltin);
@@ -221,6 +230,7 @@ const Hub = {
   data,
   dataFile,
   modal,
+  confirmDialog,
   download,
   pickFile,
   icon,
@@ -404,6 +414,8 @@ function openTool(id, arg) {
   workbench.openTab(t.id, Hub);
   $('#tb-title').textContent = t.name;
   $('#tb-sub').textContent = t.desc || '';
+  const offBadge = $('#tb-offline');
+  if (offBadge) offBadge.hidden = !isOfflineOnly(t.permissions);
   const actions = $('#tb-actions');
   actions.innerHTML = '';
   const pin = $('#tb-pin');
@@ -423,6 +435,7 @@ function openTool(id, arg) {
       arg,
       input,
       actions,
+      net: Hub.toolNet(t),
       onKey: fn => {
         Hub.keyHandler = fn;
       },
@@ -481,6 +494,8 @@ function go(id, arg) {
   else location.hash = h;
 }
 Hub.current = () => current;
+// ctx.net for built-in tools. Builds that let tools use the network replace this (net-ui.js).
+Hub.toolNet = () => ({ available: () => false, request: () => Promise.reject(new Error('No network in this build')) });
 // Re-render the open tool (used when data changes underneath it, e.g. a newer data file was loaded).
 Hub.detect = t => detect(t);
 Hub.reload = () => {
@@ -667,6 +682,7 @@ function togglePin(id) {
   toast((on ? 'Unpinned ' : 'Pinned ') + Hub.byId[id].name);
 }
 Hub.togglePin = togglePin;
+Hub.isPinned = isPinned;
 function setPinState(b, on) {
   b.classList.toggle('on', on);
   b.innerHTML = icon(on ? 'star-fill' : 'star', 15);
@@ -708,6 +724,7 @@ function setAllGroups(closed) {
   refreshNav();
 }
 Hub.setAllNavGroups = setAllGroups;
+Hub.navGroupNames = navGroupNames;
 function toggleGroup(name, all = false) {
   if (all) {
     // Alt/Shift-click: the clicked group's next state applies to every group.
@@ -738,275 +755,14 @@ Hub.toggleTheme = toggleTheme;
 
 /* ---- command palette ---- */
 Hub.paletteSources = []; // tools can push fn(query) => [{label, hint, icon, run, section}]
-function openPalette() {
-  if ($('.modal.palette')) return;
-  const m = modal({ cls: 'palette', label: 'Jump to a tool' });
-  const hasTasks = Boolean(Hub.byId.tasks && !isHidden('tasks'));
-  const palHint = hasTasks ? 'Jump to a tool, run an action, or find a ticket' : 'Jump to a tool or run an action';
-  m.box.innerHTML = `<div class="pal-in">${icon('search', 18)}<input placeholder="${palHint}…" aria-label="${palHint}" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list"></div><div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div><div class="pal-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> move</span><span><span class="kbd">↵</span> open</span><span><span class="kbd">esc</span> close</span><button type="button" class="pal-keys-btn" id="pal-keys-btn" title="All keyboard shortcuts"><span class="kbd">?</span> shortcuts</button></div>`;
-  const inp = $('input', m.box),
-    list = $('.pal-list', m.box);
-  let items = [],
-    sel = 0;
-  const base = hasQuery => [
-    ...Hub.tools
-      .filter(t => !isHidden(t.id) || hasQuery)
-      .map(t => ({
-        section: 'Tools',
-        label: t.name,
-        hint: isHidden(t.id) ? `${t.group ? t.group + ' · ' : ''}Hidden` : t.group,
-        icon: t.icon,
-        kw: (t.keywords || '') + ' ' + (t.desc || ''),
-        run: () => go(t.id),
-      })),
-    {
-      section: 'Actions',
-      label: 'Toggle light / dark theme',
-      hint: (() => {
-        const cur = themes.resolvedTheme();
-        const next = themes.preferredFor(cur.colorScheme === 'dark' ? 'light' : 'dark');
-        return next && next.id !== cur.id ? '→ ' + next.name : '';
-      })(),
-      icon: 'sun',
-      kw: 'theme dark light mode',
-      run: toggleTheme,
-    },
-    {
-      section: 'Actions',
-      label: isLowGraphics() ? 'Turn low graphics off' : 'Turn on low graphics (for slower computers)',
-      icon: 'zap',
-      kw: 'performance graphics low slow lag stutter animation motion effects',
-      run: () => {
-        const low = !isLowGraphics();
-        setGraphicsMode(low ? 'low' : 'full');
-        themes.repaint();
-        toast(low ? 'Low graphics on' : 'Full graphics on');
-      },
-    },
-    ...(current && current !== 'home'
-      ? [
-          {
-            section: 'Actions',
-            label: (isPinned(current) ? 'Unpin ' : 'Pin ') + Hub.byId[current].name,
-            icon: 'star',
-            kw: 'pin favorite star sidebar',
-            run: () => togglePin(current),
-          },
-        ]
-      : []),
-    ...(() => {
-      const names = navGroupNames();
-      if (names.length < 2) return [];
-      const closed = store.get('nav-collapsed', []).filter(n => names.includes(n)).length;
-      return [
-        closed < names.length && {
-          section: 'Actions',
-          label: 'Collapse all tool groups',
-          icon: 'panel-left',
-          kw: 'sidebar groups collapse fold close all nav sections',
-          run: () => setAllGroups(true),
-        },
-        closed > 0 && {
-          section: 'Actions',
-          label: 'Expand all tool groups',
-          icon: 'panel-left',
-          kw: 'sidebar groups expand unfold open all nav sections',
-          run: () => setAllGroups(false),
-        },
-      ].filter(Boolean);
-    })(),
-    {
-      section: 'Actions',
-      label: appearance.get().sidebar === 'collapsed' ? 'Expand sidebar' : 'Collapse sidebar',
-      icon: 'panel-left',
-      kw: 'sidebar rail collapse expand nav',
-      run: () => appearance.toggleSidebar(),
-    },
-    {
-      section: 'Actions',
-      label: workbench.splitId(Hub) ? 'Close split pane' : 'Open split pane',
-      icon: 'columns',
-      kw: 'split pane side by side workbench dual',
-      run: () => {
-        if (workbench.splitId(Hub)) workbench.closeSplit(current, Hub);
-        else workbench.openSplit(null, current, Hub);
-      },
-    },
-    ...(workbench.splitId(Hub)
-      ? [
-          {
-            section: 'Actions',
-            label: 'Swap split panes',
-            icon: 'swap',
-            kw: 'swap split panes left right',
-            run: () => workbench.swapPanes(current, Hub),
-          },
-        ]
-      : []),
-    ...appearance.listShells().map(s => ({
-      section: 'Layout & Skins',
-      label: `Shell: ${s.name}`,
-      hint: s.desc,
-      icon: 'layout',
-      kw: `shell layout ${s.id} ${s.name}`,
-      run: () => appearance.setShell(s.id),
-    })),
-    ...appearance.listSkins().map(s => ({
-      section: 'Layout & Skins',
-      label: `Skin: ${s.name}`,
-      hint: s.desc,
-      icon: 'palette',
-      kw: `skin theme ${s.id} ${s.name}`,
-      run: () => appearance.setSkin(s.id),
-    })),
-    ...(workbench.tabs(Hub).length >= 2
-      ? [
-          {
-            section: 'Actions',
-            label: 'Close all tabs',
-            icon: 'x',
-            kw: 'close all tabs workbench clear',
-            run: () => workbench.closeAllWithUndo(current, Hub),
-          },
-        ]
-      : []),
-    {
-      section: 'Actions',
-      label: 'Keyboard shortcuts',
-      icon: 'keyboard',
-      kw: 'help keys shortcuts hotkeys',
-      run: showKeys,
-    },
-  ];
-  function render() {
-    const q = inp.value.trim().toLowerCase(),
-      words = q.split(/\s+/).filter(Boolean);
-    let all = base(words.length > 0);
-    Hub.paletteSources.forEach(src => {
-      try {
-        const res = typeof src === 'function' ? src(q) : src && typeof src.fn === 'function' ? src.fn(q) : [];
-        all = all.concat(res || []);
-      } catch (e) {
-        console.error(e);
-      }
-    });
-    // Rank: a label that starts with the query, then one that contains every word, then keyword-only matches.
-    // Sorting by rank keeps sections together, because tools and actions come first in `all`.
-    const rank = it => {
-      const l = it.label.toLowerCase();
-      return l.startsWith(q) ? 0 : words.every(w => l.includes(w)) ? 1 : 2;
-    };
-    let matches = all.filter(it =>
-      !words.length
-        ? !it.searchOnly
-        : words.every(w => (it.label + ' ' + (it.kw || '') + ' ' + (it.hint || '')).toLowerCase().includes(w)),
-    );
-    if (words.length)
-      matches = matches
-        .map((it, i) => [rank(it), i, it])
-        .sort((a, b) => a[0] - b[0] || a[1] - b[1])
-        .map(x => x[2]);
-    // Pasted something recognisable (a JWT, a stack trace, a curl command...)? Offer the right tool first.
-    // <input> drops line breaks, so keep the full pasted text (stack traces, logs) while the box still shows it.
-    // The catch-all "some text" suggestions only count for pasted multi-line text, not for a typed search,
-    // and a typed query that names a tool or action keeps that match on top.
-    const raw = (full && inp.value === flat ? full : inp.value).trim();
-    let found = [];
-    if (raw.length > 6)
-      found = detect(raw)
-        .filter(d => Hub.byId[d.tool] && !isHidden(d.tool) && (/\n/.test(raw) || !/^(some )?text$/.test(d.what)))
-        .map(d => ({
-          section: 'Looks like ' + d.what,
-          label: d.label,
-          icon: Hub.byId[d.tool].icon,
-          hint: Hub.byId[d.tool].name,
-          run: () => send(d.tool, raw),
-        }));
-    const named = matches.length && rank(matches[0]) < 2;
-    items = (named ? matches.concat(found) : found.concat(matches)).slice(0, 60);
-    sel = Math.min(sel, Math.max(0, items.length - 1));
-    if (!items.length) {
-      list.innerHTML = `<div class="pal-empty" role="option" aria-disabled="true">No matches</div>`;
-      inp.setAttribute('aria-activedescendant', '');
-      return;
-    }
-    let lastSec = null,
-      html = '';
-    items.forEach((it, i) => {
-      if (it.section !== lastSec) {
-        html += `<div class="pal-sec" role="presentation">${esc(it.section)}</div>`;
-        lastSec = it.section;
-      }
-      html += `<div class="pal-item ${i === sel ? 'sel' : ''}" id="pal-opt-${i}" role="option" aria-selected="${i === sel}" data-i="${i}">${icon(it.icon || 'arrow')}<span>${esc(it.label)}</span><span class="hint">${esc(it.hint || '')}</span></div>`;
-    });
-    list.innerHTML = html;
-    const s = $('.pal-item.sel', list);
-    if (s) s.scrollIntoView({ block: 'nearest' });
-    inp.setAttribute('aria-activedescendant', 'pal-opt-' + sel);
-  }
-  function run(i) {
-    const it = items[i];
-    if (!it) return;
-    m.close();
-    setTimeout(it.run, 0);
-  }
-  let full = '',
-    flat = '';
-  inp.setFull = t => {
-    full = t;
-    inp.value = t;
-    flat = inp.value;
-  };
-  inp.addEventListener('paste', e => {
-    const t = e.clipboardData && e.clipboardData.getData('text');
-    if (t && /\n/.test(t) && !inp.value) {
-      e.preventDefault();
-      inp.setFull(t);
-      sel = 0;
-      render();
-    }
+Hub.search = createSearch(Hub);
+const openPalette = () =>
+  openCommandPalette({
+    search: Hub.search,
+    hasTasks: Boolean(Hub.byId.tasks && !isHidden('tasks')),
+    showKeys,
+    openSplit: (id, input) => workbench.openSplit(id, current, Hub, input),
   });
-  inp.addEventListener('input', () => {
-    sel = 0;
-    render();
-  });
-  inp.addEventListener('keydown', e => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      sel = Math.min(items.length - 1, sel + 1);
-      render();
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      sel = Math.max(0, sel - 1);
-      render();
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      run(sel);
-    }
-  });
-  list.addEventListener('mousemove', e => {
-    const it = e.target.closest('.pal-item');
-    if (it && +it.dataset.i !== sel) {
-      sel = +it.dataset.i;
-      $$('.pal-item', list).forEach(x => {
-        const on = +x.dataset.i === sel;
-        x.classList.toggle('sel', on);
-        x.setAttribute('aria-selected', on);
-      });
-      inp.setAttribute('aria-activedescendant', 'pal-opt-' + sel);
-    }
-  });
-  list.addEventListener('click', e => {
-    const it = e.target.closest('.pal-item');
-    if (it) run(+it.dataset.i);
-  });
-  render();
-  $('#pal-keys-btn', m.box)?.addEventListener('click', () => {
-    m.close();
-    showKeys();
-  });
-  inp.focus();
-}
 Hub.openPalette = openPalette;
 // Open the palette already filled in (used by "paste anywhere").
 Hub.openPaletteWith = text => {
@@ -1019,27 +775,7 @@ Hub.openPaletteWith = text => {
 };
 
 /* ---- shortcuts help ---- */
-function showKeys() {
-  if ($('.modal.keys-dlg')) return;
-  const m = modal({ cls: 'keys-dlg data-dlg', label: 'Keyboard shortcuts' }),
-    mod = isMac ? '⌘' : 'Ctrl';
-  const rows = [
-    [mod + ' K', 'Command palette (jump, run action, or paste data)'],
-    [mod + ' V', 'Paste anywhere to auto-detect and open the right tool'],
-    ['[', 'Collapse or expand sidebar'],
-    ['Alt S', 'Toggle split pane'],
-    ['Alt W', 'Close active workbench tab'],
-    ['G  H', 'Go home'],
-    ['P', 'Pin or unpin current tool'],
-    ['?', 'Keyboard shortcuts'],
-    ['Esc', 'Close dialog'],
-    [mod + ' Enter', 'Run or format in tools'],
-    ['N', 'New ticket (Tasks) or snippet (Snippets)'],
-    [mod + ' Shift Alt R', 'Restore safe style mode'],
-  ];
-  m.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>Keyboard shortcuts</b><div class="spacer"></div><button class="btn ghost sm icon" data-close title="Close" aria-label="Close">${icon('x')}</button></div>
-    <div class="kv" style="grid-template-columns:90px 1fr;gap:10px 14px">${rows.map(([k, v]) => `<div><span class="kbd">${esc(k)}</span></div><div>${esc(v)}</div>`).join('')}</div></div>`;
-}
+const showKeys = () => showShortcutsModal({ isMac, activeTool: current });
 Hub.showKeys = showKeys;
 
 /* ---- global keys ---- */

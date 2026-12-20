@@ -44,7 +44,7 @@ export const editorOpts = extra =>
   );
 
 export function chipFor(t) {
-  return `<span class="tk-chip${t.status === 'done' ? ' done' : ''}" data-open="${esc(t.id)}" title="${esc(t.id + ' · ' + statusName(t.status))}"><span class="sdot s-${t.status}"></span><span class="tid">${esc(t.id)}</span><span class="tk-chip-t">${esc(t.title || 'Untitled')}</span></span>`;
+  return `<button type="button" class="tk-chip${t.status === 'done' ? ' done' : ''}" data-open="${esc(t.id)}" title="${esc(t.id + ' · ' + statusName(t.status))}"><span class="sdot s-${t.status}"></span><span class="tid">${esc(t.id)}</span><span class="tk-chip-t">${esc(t.title || 'Untitled')}</span></button>`;
 }
 
 export function copyContext(t, fmt) {
@@ -107,8 +107,8 @@ export function openTicket(id, isNew, trail) {
       <span id="tk-parent"></span><span class="tid tk-id">${esc(t.id)}</span><span id="tk-arch-chip"></span>
       <div class="spacer"></div>
       <button class="btn tk-work" id="tk-work"></button>
-      <div class="menu-wrap"><button class="btn ghost sm icon" id="tk-copy-btn" title="Copy">${icon('copy', 15)}</button>
-        <div class="menu" id="tk-copy-pop" hidden>
+      <div class="menu-wrap"><button type="button" class="btn ghost sm icon" id="tk-copy-btn" title="Copy" aria-label="Copy ticket" aria-haspopup="menu" aria-expanded="false">${icon('copy', 15)}</button>
+        <div class="menu" id="tk-copy-pop" role="menu" hidden>
           <div class="menu-note">Copy with links, context and recent notes</div>
           <button data-c="md">${icon('text')} As Markdown</button>
           <button data-c="slack">${icon('send')} For Slack</button>
@@ -116,12 +116,12 @@ export function openTicket(id, isNew, trail) {
           <button data-c="id">${icon('tag')} ID and title</button>
           <button data-c="link">${icon('link')} Link to this ticket</button>
         </div></div>
-      <div class="menu-wrap"><button class="btn ghost sm icon" id="tk-more-btn" title="More">${icon('more', 15)}</button>
-        <div class="menu" id="tk-more-pop" hidden>
+      <div class="menu-wrap"><button type="button" class="btn ghost sm icon" id="tk-more-btn" title="More" aria-label="More ticket actions" aria-haspopup="menu" aria-expanded="false">${icon('more', 15)}</button>
+        <div class="menu" id="tk-more-pop" role="menu" hidden>
           <button id="tk-archive">${icon('archive')} <span></span></button>
           <button id="tk-delete" class="danger">${icon('trash')} Delete</button>
         </div></div>
-      <button class="btn ghost sm icon" data-close title="Close (Esc)">${icon('x', 16)}</button></div>
+      <button type="button" class="btn ghost sm icon" data-close title="Close (Esc)" aria-label="Close">${icon('x', 16)}</button></div>
     <textarea class="tk-title" placeholder="Untitled" maxlength="300" rows="1"></textarea>
     <div class="tk-grid">
       <div class="tk-main">
@@ -152,7 +152,7 @@ export function openTicket(id, isNew, trail) {
           .map(p => `<option value="${esc(p)}">`)
           .join('')}</datalist>
 
-        <section class="side-sec"><div class="side-h"><span>Linked tickets</span><button class="btn ghost sm icon" data-toggle="tk-addlink" title="Link a ticket">${icon('plus', 15)}</button></div>
+        <section class="side-sec"><div class="side-h"><span>Linked tickets</span><button type="button" class="btn ghost sm icon" data-toggle="tk-addlink" title="Link a ticket" aria-label="Link a ticket">${icon('plus', 15)}</button></div>
           <form class="side-form" id="tk-addlink" hidden>
             <select class="input sm" id="ln-type">${LINK_ORDER.map(k => `<option value="${k}">${esc(k === 'child' ? 'has subtask' : LINKS[k].verb)}</option>`).join('')}</select>
             <div class="side-form-row"><input class="input sm" id="ln-target" list="tk-ticketlist" placeholder="T-12 or a new title" autocomplete="off"><button class="btn sm primary">Link</button></div>
@@ -162,7 +162,7 @@ export function openTicket(id, isNew, trail) {
           <form id="tk-subadd"><input class="tk-inline-add" placeholder="+ Add a subtask" maxlength="300"></form>
         </section>
 
-        <section class="side-sec"><div class="side-h"><span>Context</span><button class="btn ghost sm icon" data-toggle="tk-addres" title="Attach a link, file, branch, command or snippet">${icon('plus', 15)}</button></div>
+        <section class="side-sec"><div class="side-h"><span>Context</span><button type="button" class="btn ghost sm icon" data-toggle="tk-addres" title="Attach a link, file, branch, command or snippet" aria-label="Attach context">${icon('plus', 15)}</button></div>
           <form class="side-form" id="tk-addres" hidden>
             <div class="side-form-row"><input class="input sm" id="res-in" placeholder="URL, path, branch, command…" list="tk-sniplist" autocomplete="off"><button class="btn sm primary">Add</button></div>
             <div class="side-form-row"><select class="input sm" id="res-kind"><option value="">Detect type</option>${Object.entries(
@@ -265,13 +265,38 @@ export function openTicket(id, isNew, trail) {
     ['#tk-copy-btn', '#tk-copy-pop'],
     ['#tk-more-btn', '#tk-more-pop'],
   ];
+  const syncMenuAria = () => {
+    menus.forEach(([btn, pop]) => {
+      const b = $(btn, B),
+        p = $(pop, B);
+      if (b && p) b.setAttribute('aria-expanded', String(!p.hidden));
+    });
+  };
   B.addEventListener('click', e => {
     menus.forEach(([btn, pop]) => {
       const p = $(pop, B);
       if (e.target.closest(btn)) p.hidden = !p.hidden;
       else if (!e.target.closest(pop)) p.hidden = true;
     });
+    syncMenuAria();
   });
+  B.addEventListener(
+    'keydown',
+    e => {
+      if (e.key !== 'Escape') return;
+      const open = menus.find(([, pop]) => {
+        const p = $(pop, B);
+        return p && !p.hidden;
+      });
+      if (!open) return;
+      e.preventDefault();
+      e.stopPropagation();
+      $(open[1], B).hidden = true;
+      syncMenuAria();
+      $(open[0], B)?.focus();
+    },
+    true,
+  );
 
   /* ---- description ---- */
   const desc = createEditor(
@@ -295,6 +320,7 @@ export function openTicket(id, isNew, trail) {
     const b = e.target.closest('[data-c]');
     if (!b) return;
     $('#tk-copy-pop', B).hidden = true;
+    syncMenuAria();
     const c = b.dataset.c;
     if (c === 'id') DevHub.copy(`${t.id}: ${t.title}`);
     else if (c === 'link')
@@ -347,7 +373,7 @@ export function openTicket(id, isNew, trail) {
     $('#cl-list', B).innerHTML = t.checklist
       .map(
         (c, i) =>
-          `<div class="cl-item${c.done ? ' done' : ''}" data-i="${i}"><input type="checkbox" ${c.done ? 'checked' : ''}><input class="cl-text" value="${esc(c.text)}"><button class="btn ghost sm icon" title="Make it a subtask" data-sub>${icon('tree', 14)}</button><button class="btn ghost sm icon" title="Remove" data-rm>${icon('x', 14)}</button></div>`,
+          `<div class="cl-item${c.done ? ' done' : ''}" data-i="${i}"><input type="checkbox" ${c.done ? 'checked' : ''}><input class="cl-text" value="${esc(c.text)}"><button type="button" class="btn ghost sm icon" title="Make it a subtask" aria-label="Make subtask" data-sub>${icon('tree', 14)}</button><button type="button" class="btn ghost sm icon" title="Remove" aria-label="Remove checklist item" data-rm>${icon('x', 14)}</button></div>`,
       )
       .join('');
   }
@@ -438,7 +464,7 @@ export function openTicket(id, isNew, trail) {
         }
         flush();
         out.push(
-          `<div class="note" data-i="${i}"><div class="note-meta">${esc(fmtDate(l.at))}${l.edited ? ' · edited' : ''}<span class="spacer"></span><button class="btn ghost sm icon" data-edit title="Edit">${icon('note', 13)}</button><button class="btn ghost sm icon" data-del title="Delete">${icon('trash', 13)}</button></div><div class="note-body md">${i === editing ? '' : renderMd(l.text)}</div></div>`,
+          `<div class="note" data-i="${i}"><div class="note-meta">${esc(fmtDate(l.at))}${l.edited ? ' · edited' : ''}<span class="spacer"></span><button type="button" class="btn ghost sm icon" data-edit title="Edit" aria-label="Edit note">${icon('note', 13)}</button><button type="button" class="btn ghost sm icon" data-del title="Delete" aria-label="Delete note">${icon('trash', 13)}</button></div><div class="note-body md">${i === editing ? '' : renderMd(l.text)}</div></div>`,
         );
       });
     flush();
@@ -514,7 +540,7 @@ export function openTicket(id, isNew, trail) {
           type,
           ts,
         ]) => `<div class="ln-group"><div class="ln-type">${esc(LINKS[type].label)}${type === 'child' ? `<span class="ln-prog"><i style="width:${(subDone / subs.length) * 100}%"></i></span><span class="faint">${subDone}/${subs.length}</span>` : ''}</div>
-        ${ts.map(o => `<div class="ln-row">${chipFor(o)}<button class="btn ghost sm icon" data-unlink="${esc(type)}" data-id="${esc(o.id)}" title="Remove link">${icon('x', 13)}</button></div>`).join('')}</div>`,
+        ${ts.map(o => `<div class="ln-row">${chipFor(o)}<button type="button" class="btn ghost sm icon" data-unlink="${esc(type)}" data-id="${esc(o.id)}" title="Remove link" aria-label="Remove link">${icon('x', 13)}</button></div>`).join('')}</div>`,
       )
       .join('');
     $('#tk-ticketlist', B).innerHTML = DB.all()
@@ -576,11 +602,11 @@ export function openTicket(id, isNew, trail) {
       t.resources
         .map(r => {
           const tools = extra =>
-            `<span class="res-tools">${extra || ''}<button class="btn ghost sm icon" data-copy-v title="Copy">${icon('copy', 13)}</button><button class="btn ghost sm icon" data-rm title="Remove">${icon('x', 13)}</button></span>`;
+            `<span class="res-tools">${extra || ''}<button type="button" class="btn ghost sm icon" data-copy-v title="Copy" aria-label="Copy attachment">${icon('copy', 13)}</button><button type="button" class="btn ghost sm icon" data-rm title="Remove" aria-label="Remove attachment">${icon('x', 13)}</button></span>`;
           if (r.kind === 'snippet') {
             const s = snippets.get(r.value);
             if (!s)
-              return `<div class="res" data-r="${esc(r.id)}"><span class="res-ic">${icon('snippet', 14)}</span><div class="res-main faint">Deleted snippet</div><span class="res-tools"><button class="btn ghost sm icon" data-rm title="Remove">${icon('x', 13)}</button></span></div>`;
+              return `<div class="res" data-r="${esc(r.id)}"><span class="res-ic">${icon('snippet', 14)}</span><div class="res-main faint">Deleted snippet</div><span class="res-tools"><button type="button" class="btn ghost sm icon" data-rm title="Remove" aria-label="Remove attachment">${icon('x', 13)}</button></span></div>`;
             return `<div class="res" data-r="${esc(r.id)}"><span class="res-ic">${icon('snippet', 14)}</span><div class="res-main"><a href="#" data-snip="${esc(s.id)}" class="res-name">${esc(s.title || 'Untitled snippet')}</a>
           <pre class="res-code">${esc((s.body || '').split('\n').slice(0, 4).join('\n'))}${(s.body || '').split('\n').length > 4 ? '\n…' : ''}</pre></div>${tools()}</div>`;
           }
@@ -591,7 +617,7 @@ export function openTicket(id, isNew, trail) {
               ? `<a class="res-name" href="${esc(safeUrl(r.value))}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>`
               : `<span class="res-name${r.kind === 'text' ? '' : ' mono'}">${esc(name)}</span>`;
           return `<div class="res" data-r="${esc(r.id)}" title="${esc(r.value)}"><span class="res-ic">${icon(RES[r.kind].icon, 14)}</span><div class="res-main">${main}${sub && r.kind !== 'url' ? `<span class="res-sub">${esc(sub)}</span>` : ''}</div>
-        ${tools((r.kind === 'cmd' || r.kind === 'text' ? `<button class="btn ghost sm icon" data-tosnip title="Save to Snippets">${icon('snippet', 13)}</button>` : '') + `<button class="btn ghost sm icon" data-rename title="Rename">${icon('note', 13)}</button>`)}</div>`;
+        ${tools((r.kind === 'cmd' || r.kind === 'text' ? `<button type="button" class="btn ghost sm icon" data-tosnip title="Save to Snippets" aria-label="Save to Snippets">${icon('snippet', 13)}</button>` : '') + `<button type="button" class="btn ghost sm icon" data-rename title="Rename" aria-label="Rename attachment">${icon('note', 13)}</button>`)}</div>`;
         })
         .join('') || '<div class="side-empty">Nothing attached</div>';
   }
@@ -677,7 +703,7 @@ export function openTicket(id, isNew, trail) {
     $('#tk-backrefs', B).innerHTML = refs
       .map(
         o =>
-          `<div class="ln-row">${chipFor(o)}${linkedIds.has(o.id) ? '' : `<button class="btn ghost sm icon" data-link-mention="${esc(o.id)}" title="Link as related">${icon('link', 13)}</button>`}</div>`,
+          `<div class="ln-row">${chipFor(o)}${linkedIds.has(o.id) ? '' : `<button type="button" class="btn ghost sm icon" data-link-mention="${esc(o.id)}" title="Link as related" aria-label="Link as related">${icon('link', 13)}</button>`}</div>`,
       )
       .join('');
   }
