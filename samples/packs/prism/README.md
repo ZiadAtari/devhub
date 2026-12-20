@@ -5,7 +5,7 @@ travelling rainbow edge, and the command palette, menus and toasts are real glas
 
 | Pearl (light) | Black opal (dark) |
 | --- | --- |
-| ![Prism light Home with a foil card](screenshots/light-home-hover.webp) | ![Prism dark Home](screenshots/dark-home-hover.webp) |
+| ![Prism light Home](screenshots/light-home-hover.webp) | ![Prism dark Home](screenshots/dark-home-hover.webp) |
 | ![Glass command palette](screenshots/light-json-palette.webp) | ![Glass toast over Tasks](screenshots/dark-tasks-toast.webp) |
 
 **Import:** Customize → Themes → Import pack… → [`devhub-pack-prism.json`](devhub-pack-prism.json), then trust its
@@ -23,7 +23,7 @@ custom CSS. Needs DevHub v1.0.0+.
 
 ## Low graphics
 
-Glass becomes the solid `opaque` colour, blur goes away, and the aurora, ring, foil sheen and shine stop.
+Glass becomes the solid `opaque` colour, blur goes away, and the aurora, ring, sidebar edge and shine stop.
 
 ## Regenerate
 

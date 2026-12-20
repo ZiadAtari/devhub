@@ -1,6 +1,6 @@
 # Storage, Sync & Security
 
-DevHub treats privacy and multi-device portability as hard architectural boundaries: workspace data is kept separate from browser-only setup preferences, secrets never leave `localStorage`, three-way merges reconcile concurrent edits without overwriting work, and network access is strictly gated at both the browser CSP layer and the JavaScript runtime layer.
+DevHub treats privacy and multi-device portability as hard architectural boundaries: workspace data is kept separate from browser-only setup preferences, secrets stay encrypted in this browser's IndexedDB vault and never sync or export, three-way merges reconcile concurrent edits without overwriting work, and network access is strictly gated at both the browser CSP layer and the JavaScript runtime layer.
 
 ---
 
@@ -17,7 +17,7 @@ flowchart LR
 
   subgraph IDB["IndexedDB (db: 'devhub' v1, store: 'kv')"]
     FH["Unscoped: dataFile, dataBase, remoteBase:<adapter>"]
-    SC["Scoped: [@<scope>:]pack/<id>/fonts, pack/<id>/assets, tool/<id>/keep"]
+    SC["Scoped: [@<scope>:]pack/<id>/fonts, pack/<id>/assets, tool/<id>/keep, latest, settings"]
   end
 
   subgraph EXT["External Mirror / Sync"]
@@ -58,15 +58,17 @@ A one-time migration (`devhub:setup-scoped = '1'`) moves pre-scoping setup keys 
 
 `storage.js` maintains one cached `IDBDatabase` connection (`idb`) with automatic retry on stale `InvalidStateError` / `TransactionInactiveError`, plus scoped key helpers (`idb.getScoped` / `setScoped` / `delScoped` migrate legacy keys transparently on first read):
 
-| Key Pattern                   | Scoped? | Stored Payload                                                                                                                                                             |
-| ----------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dataFile`                    | No      | `FileSystemFileHandle` for linked local `devhub-data.json`                                                                                                                 |
-| `dataBase`                    | No      | Deep copy of last synced `{ savedAt, items }` for local-file 3-way merge (`deleted on unlink()`)                                                                           |
-| `remoteBase:<adapterId>`      | No      | Deep copy of last synced `{ savedAt, items }` for remote adapter 3-way merge                                                                                               |
-| `vault/main`                  | No      | Secret vault (`vault.js`): labels, kinds, hosts and AES-GCM ciphertext; the non-exportable device key, or the PBKDF2 salt in passphrase mode. **Never exported or synced** |
-| `[@<scope>:]pack/<id>/fonts`  | Yes     | Embedded WOFF2 font entries (`pack-engine.js`, legacy `pack-fonts:<id>`)                                                                                                   |
-| `[@<scope>:]pack/<id>/assets` | Yes     | Embedded data-URI image map (`pack-engine.js`, legacy `pack-assets:<id>`)                                                                                                  |
-| `[@<scope>:]tool/<id>/keep`   | Yes     | Persisted `Blob` image kept by a Live Script tool (`custom-tools.js`, legacy `tool-keep:<id>`)                                                                             |
+| Key Pattern                     | Scoped? | Stored Payload                                                                                                                                                             |
+| ------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dataFile`                      | No      | `FileSystemFileHandle` for linked local `devhub-data.json`                                                                                                                 |
+| `dataBase`                      | No      | Deep copy of last synced `{ savedAt, items }` for local-file 3-way merge (`deleted on unlink()`)                                                                           |
+| `remoteBase:<adapterId>`        | No      | Deep copy of last synced `{ savedAt, items }` for remote adapter 3-way merge                                                                                               |
+| `vault/main`                    | No      | Secret vault (`vault.js`): labels, kinds, hosts and AES-GCM ciphertext; the non-exportable device key, or the PBKDF2 salt in passphrase mode. **Never exported or synced** |
+| `[@<scope>:]pack/<id>/fonts`    | Yes     | Embedded WOFF2 font entries (`pack-engine.js`, legacy `pack-fonts:<id>`)                                                                                                   |
+| `[@<scope>:]pack/<id>/assets`   | Yes     | Embedded data-URI image map (`pack-engine.js`, legacy `pack-assets:<id>`)                                                                                                  |
+| `[@<scope>:]tool/<id>/keep`     | Yes     | Persisted `Blob` image kept by a Live Script tool (`custom-tools.js`, legacy `tool-keep:<id>`)                                                                             |
+| `[@<scope>:]tool/<id>/latest`   | Yes     | Latest storable script-tool run result or error for Home slots (`tool-runs.js`)                                                                                            |
+| `[@<scope>:]tool/<id>/settings` | Yes     | `{ input, params }` from the last run, reused by scheduled runs (`tool-runs.js`)                                                                                           |
 
 ### 1.3 Wire Format (`format: 2`)
 
@@ -131,7 +133,9 @@ default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-s
 | ------------------------------------ | ------------------------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `offline` (`minimal`, `web`, `node`) | `'none'`                                                                  | Locked Offline         | Browser blocks all outbound network requests at the engine level; network sync adapters are omitted from the bundle. |
 | `allowlist` (`connected-gist`)       | Declared origins + adapter `defaultHosts` (e.g. `https://api.github.com`) | **Offline by default** | User can click `#conn-badge` to go **Online**; only allowlisted origins pass `isHostAllowed()` and CSP.              |
-| `online` (`full` default)            | `https: http://localhost:* http://127.0.0.1:*`                            | **Offline by default** | Starts Offline (`network-offline = true`). Switching **Online** permits HTTPS or localhost/127.0.0.1 sync.           |
+| `online` (`full` default)            | `https: http://localhost:* http://127.0.0.1:*`                            | **Offline by default** | User starts Offline (`network-offline = true`). Switching **Online** permits HTTPS or localhost/127.0.0.1 sync.      |
+
+> **Per-build & per-tool restrictions:** Online and allowlist builds can disable tool network access via `toolNetwork: false` (`--tool-network off`) while keeping sync working. Built-in tools that handle sensitive values (`encode`, `hash`, `mock`, `password`, `secrets`) declare `permissions: { network: 'never' }` and are hard-blocked even when Online. See [Network Access & Secrets](network-and-secrets.md).
 
 ### Runtime Network Guard (`applyNetworkGuard`)
 
@@ -147,7 +151,7 @@ Toggling Online restores the saved native constructors; toggling Offline cancels
 
 ## 4. Sync Adapter Architecture (`src/connections/*`)
 
-Source files: [`src/connections/local-file.js`](../src/connections/local-file.js), [`src/connections/github-gist.js`](../src/connections/github-gist.js), [`src/connections/rest.js`](../src/connections/rest.js), [`src/core/connection.js`](../src/core/connection.js).
+Source files: [`src/connections/credential.js`](../src/connections/credential.js), [`src/connections/local-file.js`](../src/connections/local-file.js), [`src/connections/github-gist.js`](../src/connections/github-gist.js), [`src/connections/rest.js`](../src/connections/rest.js), [`src/core/connection.js`](../src/core/connection.js).
 
 ### Built-in Adapters
 
@@ -218,10 +222,10 @@ flowchart TD
 
 ### 5.1 What Is Protected and How
 
-- **Digest Pinning (`trustStore`):** Grants are stored locally per file scope in `capability-trust` (`{ kind, id, digest, capabilities, grantedAt }`) and are **never** exported or synced. Modifying a pack's `customCss` (whether top-level or inside `schemes.dark` / `schemes.light`) or a custom tool's `code` invalidates the SHA-256 digest and re-prompts for consent.
+- **Digest Pinning (`trustStore`):** Grants are stored locally per file scope in `capability-trust` (`{ kind, id, digest, capabilities, hosts, userHosts, secrets, schedule, grantedAt }`) and are **never** exported or synced. Modifying a pack's `customCss` (whether top-level or inside `schemes.dark` / `schemes.light`) or a custom tool's `code` or `permissions` (`hosts`, `secrets`, `schedule`) invalidates the SHA-256 digest and re-prompts for consent.
 - **Unspoofable Consent Overlay (`.dh-safe-overlay`):** Scoped pack CSS runs under `@scope (#app, .overlay:not(.dh-safe-overlay))`, preventing malicious pack CSS from styling, hiding, or spoofing the capability consent dialog.
 - **Ephemeral Script Sandbox (`createSandbox` + `tool-worker.js`):**
-  - Scripts run inside an isolated `blob:` Web Worker under `'use strict'`. `fetch`, `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport`, `EventSource`, `importScripts`, `navigator`, `Worker`, `SharedWorker`, `indexedDB`, `caches` and `BroadcastChannel` are replaced with throwing stubs (`writable: false, configurable: false`) on the global **and on every prototype that defines them**, so `WorkerGlobalScope.prototype.fetch` or a nested worker can't bring the network back.
+  - Scripts run inside an isolated `blob:` Web Worker under `'use strict'`. `fetch`, `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport`, `EventSource`, `importScripts`, `navigator`, `Worker`, `SharedWorker`, `indexedDB`, `caches`, `BroadcastChannel`, `webkitRequestFileSystem` and `webkitResolveLocalFileSystemURL` are replaced with throwing stubs (`writable: false, configurable: false`) on the global **and on every prototype that defines them**, so `WorkerGlobalScope.prototype.fetch` or a nested worker can't bring the network back.
   - Zero access to `window`, `document`, `DevHub.store`, `DevHub.data`, IndexedDB (which holds the secret vault) or the Cache API. Network requests and secret operations go through DevHub (`helpers.net`, `helpers.secrets`), which checks the tool's grants: see [Network Access & Secrets](network-and-secrets.md).
   - `npm run smoke` imports a probe tool that tries each of these and fails if any works.
   - Enforces hard timeouts (**2,000 ms** for sync transforms and live `setup()`; **1,000 ms** per live animation frame), terminating hung or infinite-looping workers.

@@ -31,7 +31,7 @@ The guides in [`docs/`](docs/README.md) explain how DevHub is built. Start with
 src/            the app: core/ shell and engines, tools/<id>/ built-in tools, lib/ shared helpers,
                 connections/ sync adapters, kits/ catalog, themes/ built-in themes, styles/ CSS
 test/           Vitest suites by area (core, tools, lib, appearance, samples) and fixtures/
-scripts/        build config, CLI (npm run devhub), new-tool, pack-schema, release-version
+scripts/        build config, CLI (npm run devhub), new-tool, pack-schema, release-version, lib/ (pack-file.mjs), templates/ (tool.js)
 scripts/checks/ CI harnesses: verify, smoke-test, perf, perf-slow, visual-baseline, visual-compare
 scripts/themes/ generator for the built-in themes in src/themes/ (edit it, not the JSON)
 presets/        official build presets (full, minimal, web, node, connected-gist)
@@ -58,6 +58,7 @@ look for them there.
    npm run format:check
    npm run test:unit
    npm run verify
+   node scripts/pack-schema.mjs --check
    npm run build && npm run smoke   # smoke needs Playwright's Chromium
    ```
 
