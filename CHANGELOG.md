@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Documentation audit and ASD-STE100 rewrite:** All 25 documentation files (root guides, `docs/`, and `samples/`) were audited against the codebase and rewritten to follow ASD-STE100 rules for clarity and readability. All existing Mermaid diagrams and screenshots are preserved, and the remaining `docs/images/` screenshots are embedded in `docs/network-and-secrets.md`.
+
 ## 1.1.0
 
 Permission-gated tool networking and an encrypted Secret Vault, HTTP Send with environments, scheduled Home-slot tools, streaming responses, refreshed high-contrast themes, unified Home search, and an accessibility & architecture overhaul.

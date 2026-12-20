@@ -1,6 +1,6 @@
 # Storage, Sync & Security
 
-DevHub treats privacy and multi-device portability as hard architectural boundaries: workspace data is kept separate from browser-only setup preferences, secrets stay encrypted in this browser's IndexedDB vault and never sync or export, three-way merges reconcile concurrent edits without overwriting work, and network access is strictly gated at both the browser CSP layer and the JavaScript runtime layer.
+DevHub separates workspace data from browser-only setup preferences. Secrets remain encrypted in the IndexedDB vault of this browser. DevHub never syncs or exports secrets. Three-way merges combine concurrent edits and do not overwrite existing work. Both the browser CSP and the JavaScript runtime restrict network access.
 
 ---
 
@@ -16,7 +16,7 @@ flowchart LR
   end
 
   subgraph IDB["IndexedDB (db: 'devhub' v1, store: 'kv')"]
-    FH["Unscoped: dataFile, dataBase, remoteBase:<adapter>"]
+    FH["Unscoped: dataFile, dataBase, remoteBase:<adapter>, vault/main"]
     SC["Scoped: [@<scope>:]pack/<id>/fonts, pack/<id>/assets, tool/<id>/keep, latest, settings"]
   end
 
@@ -33,52 +33,52 @@ flowchart LR
 
 ### 1.1 Global vs File-Scoped `localStorage` (`DevHub.store`)
 
-When opened over `file://`, browsers share a single `localStorage` origin across every `.html` file on disk. To allow multiple independent DevHub builds in separate folders (e.g., `DevHub-Work.html` vs `DevHub-Minimal.html`), `storage.js` computes a base-36 FNV-1a hash (`fileScopeId()`) of `decodeURIComponent(location.pathname)` and prefixes **setup keys** with `devhub:@<scope>:<key>` (on `http://`/`https://`, `<scope>` is `''` and keys remain `devhub:<key>`).
+When you open DevHub over `file://`, browsers share one `localStorage` origin across every `.html` file on disk. To keep separate DevHub builds independent (for example, `DevHub-Work.html` and `DevHub-Minimal.html`), `storage.js` computes a base-36 FNV-1a hash (`fileScopeId()`) of `decodeURIComponent(location.pathname)`. `storage.js` adds the prefix `devhub:@<scope>:` to setup keys. On `http://` and `https://`, `<scope>` is `''`, and keys remain `devhub:<key>`.
 
-A one-time migration (`devhub:setup-scoped = '1'`) moves pre-scoping setup keys into the first opened file's namespace.
+A one-time migration sets `devhub:setup-scoped = '1'`. It moves older setup keys into the namespace of the first file that you open.
 
-| Scope                           | Keys / Patterns                                                                | Contents                                                                                                          | Synced / Exported in Backups?                                                     |
-| ------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| **File-scoped (`FILE_SCOPED`)** | `/^theme/` (`theme`, `theme-scheme`, `theme-last-dark`, `theme-last-light`)    | Active theme pref, scheme, toggle pairs                                                                           | Exported in **Profile** (`exportProfile()`), **not** in `DevHub.data`             |
-| File-scoped                     | `custom-themes`, `custom-presets`                                              | User-imported Style Packs (metadata) & runtime View Presets                                                       | `custom-themes` included in manual `exportBackup()`; not synced via `DevHub.data` |
-| File-scoped                     | `/^removed-builtin-/` (`removed-builtin-tools`, `removed-builtin-themes`)      | Permanently removed built-in IDs                                                                                  | Local setup + Profile export                                                      |
-| File-scoped                     | `pins`, `hidden-tools`, `nav-collapsed`                                        | Pinned sidebar tools, hidden tools, folded groups                                                                 | Local setup + Profile export                                                      |
-| File-scoped                     | `appearance`, `style-draft`, `home-layout`, `home-tools-filter`                | Skin, shell, surface, density, accent, Studio draft, Home grid slots                                              | Local setup + Profile export                                                      |
-| File-scoped                     | `/^workbench-/` (`workbench-tabs`, `workbench-split`, `workbench-split-ratio`) | Open tabs, active split tool, split %                                                                             | Local setup only                                                                  |
-| File-scoped                     | `capability-trust`, `safe-style-mode`                                          | SHA-256 trust grants, Safe Mode flag                                                                              | **Never synced or exported**                                                      |
-| **Global**                      | `data` (and `data-unreadable-<ts>` recovery)                                   | `DevHub.data.doc` (`{ savedAt, items }`)                                                                          | Yes (`DevHub.data` + backups + sync adapters)                                     |
-| Global                          | `setup-scoped`, `last`, `last-backup`, `storage-dismissed`, `backup-snooze`    | Migration flag, last route, backup reminder state                                                                 | Local only                                                                        |
-| Global                          | `network-offline`, `sync-adapter`, `sync-gist-cfg`, `sync-rest-cfg`            | Offline toggle, active sync adapter, sync settings (the token and auth header themselves are in the secret vault) | **Never exported or synced**                                                      |
-| Global                          | `tool-net-log`, `tool-net-relays`                                              | Last 200 tool requests (no headers, queries or bodies), relay addresses                                           | **Never exported or synced**                                                      |
-| Global                          | Tool prefs (`tasks-ui`, `git`, `json-*`, `cron-*`, `pw-opts`, etc.)            | Per-tool UI toggles                                                                                               | Local only                                                                        |
+| Scope                           | Keys / Patterns                                                                | Contents                                                                                 | Synced / Exported in Backups?                                            |
+| ------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **File-scoped (`FILE_SCOPED`)** | `/^theme/` (`theme`, `theme-scheme`, `theme-last-dark`, `theme-last-light`)    | Active theme preference, scheme, and toggle pairs                                        | Exported in **Profile** (`exportProfile()`), not in `DevHub.data`        |
+| File-scoped                     | `custom-themes`, `custom-presets`                                              | Imported Style Pack metadata and runtime View Presets                                    | `custom-themes` in manual `exportBackup()`, not synced via `DevHub.data` |
+| File-scoped                     | `/^removed-builtin-/` (`removed-builtin-tools`, `removed-builtin-themes`)      | IDs of built-in items that you removed                                                   | Local setup and Profile export                                           |
+| File-scoped                     | `pins`, `hidden-tools`, `nav-collapsed`                                        | Pinned sidebar tools, hidden tools, and folded groups                                    | Local setup and Profile export                                           |
+| File-scoped                     | `appearance`, `style-draft`, `home-layout`, `home-tools-filter`                | Skin, shell, surface, density, accent, Studio draft, and Home slots                      | Local setup and Profile export                                           |
+| File-scoped                     | `/^workbench-/` (`workbench-tabs`, `workbench-split`, `workbench-split-ratio`) | Open tabs, active split tool, and split ratio                                            | Local setup only                                                         |
+| File-scoped                     | `capability-trust`, `safe-style-mode`                                          | SHA-256 trust grants and Safe Mode flag                                                  | **Never synced or exported**                                             |
+| **Global**                      | `data` (and `data-unreadable-<ts>` recovery)                                   | `DevHub.data.doc` (`{ savedAt, items }`)                                                 | Yes (`DevHub.data`, backups, and sync adapters)                          |
+| Global                          | `setup-scoped`, `last`, `last-backup`, `storage-dismissed`, `backup-snooze`    | Migration flag, last route, and backup reminder state                                    | Local only                                                               |
+| Global                          | `network-offline`, `sync-adapter`, `sync-gist-cfg`, `sync-rest-cfg`            | Offline toggle, active sync adapter, and sync metadata (tokens live in the secret vault) | **Never exported or synced**                                             |
+| Global                          | `tool-net-log`, `tool-net-relays`                                              | Last 200 tool requests (no headers, queries, or bodies) and relay addresses              | **Never exported or synced**                                             |
+| Global                          | Tool preferences (`tasks-ui`, `git`, `json-*`, `cron-*`, `pw-opts`, etc.)      | UI toggles for each tool                                                                 | Local only                                                               |
 
-> **Tool inputs** (secrets, passwords, HMAC keys, JWTs, pasted payloads) are ephemeral DOM state and are **never** persisted to `localStorage`, IndexedDB, or data files.
+> **Tool inputs** (secrets, passwords, HMAC keys, JWTs, and pasted payloads) remain in memory as DOM state. DevHub never writes them to `localStorage`, IndexedDB, or data files.
 
 ### 1.2 IndexedDB (`'devhub'` v1, store `'kv'`)
 
-`storage.js` maintains one cached `IDBDatabase` connection (`idb`) with automatic retry on stale `InvalidStateError` / `TransactionInactiveError`, plus scoped key helpers (`idb.getScoped` / `setScoped` / `delScoped` migrate legacy keys transparently on first read):
+`storage.js` keeps one cached `IDBDatabase` connection (`idb`). It retries automatically after `InvalidStateError` or `TransactionInactiveError` failures. The helpers `idb.getScoped`, `idb.setScoped`, and `idb.delScoped` migrate legacy keys on the first read.
 
-| Key Pattern                     | Scoped? | Stored Payload                                                                                                                                                             |
-| ------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dataFile`                      | No      | `FileSystemFileHandle` for linked local `devhub-data.json`                                                                                                                 |
-| `dataBase`                      | No      | Deep copy of last synced `{ savedAt, items }` for local-file 3-way merge (`deleted on unlink()`)                                                                           |
-| `remoteBase:<adapterId>`        | No      | Deep copy of last synced `{ savedAt, items }` for remote adapter 3-way merge                                                                                               |
-| `vault/main`                    | No      | Secret vault (`vault.js`): labels, kinds, hosts and AES-GCM ciphertext; the non-exportable device key, or the PBKDF2 salt in passphrase mode. **Never exported or synced** |
-| `[@<scope>:]pack/<id>/fonts`    | Yes     | Embedded WOFF2 font entries (`pack-engine.js`, legacy `pack-fonts:<id>`)                                                                                                   |
-| `[@<scope>:]pack/<id>/assets`   | Yes     | Embedded data-URI image map (`pack-engine.js`, legacy `pack-assets:<id>`)                                                                                                  |
-| `[@<scope>:]tool/<id>/keep`     | Yes     | Persisted `Blob` image kept by a Live Script tool (`custom-tools.js`, legacy `tool-keep:<id>`)                                                                             |
-| `[@<scope>:]tool/<id>/latest`   | Yes     | Latest storable script-tool run result or error for Home slots (`tool-runs.js`)                                                                                            |
-| `[@<scope>:]tool/<id>/settings` | Yes     | `{ input, params }` from the last run, reused by scheduled runs (`tool-runs.js`)                                                                                           |
+| Key Pattern                     | Scoped? | Stored Payload                                                                                                                                                 |
+| ------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dataFile`                      | No      | `FileSystemFileHandle` for the linked local `devhub-data.json`                                                                                                 |
+| `dataBase`                      | No      | Copy of the last synced `{ savedAt, items }` for local 3-way merges (`unlink()` removes this key)                                                              |
+| `remoteBase:<adapterId>`        | No      | Copy of the last synced `{ savedAt, items }` for remote 3-way merges                                                                                           |
+| `vault/main`                    | No      | Secret vault (`vault.js`): labels, kinds, hosts, AES-GCM ciphertext, and either the non-exportable device key or the PBKDF2 salt. **Never exported or synced** |
+| `[@<scope>:]pack/<id>/fonts`    | Yes     | Embedded WOFF2 font entries (`pack-engine.js`, legacy `pack-fonts:<id>`)                                                                                       |
+| `[@<scope>:]pack/<id>/assets`   | Yes     | Embedded data-URI image map (`pack-engine.js`, legacy `pack-assets:<id>`)                                                                                      |
+| `[@<scope>:]tool/<id>/keep`     | Yes     | `Blob` image that a Live Script tool saves (`custom-tool-live.js`, legacy `tool-keep:<id>`)                                                                    |
+| `[@<scope>:]tool/<id>/latest`   | Yes     | Latest script-tool run result or error for Home slots (`tool-runs.js`)                                                                                         |
+| `[@<scope>:]tool/<id>/settings` | Yes     | `{ input, params }` from the last run, which scheduled runs reuse (`tool-runs.js`)                                                                             |
 
 ### 1.3 Wire Format (`format: 2`)
 
-Data backups (`exportBackup()`), linked local `devhub-data.json` writes, and remote sync payloads share wire format v2:
+Data backups (`exportBackup()`), writes to a linked `devhub-data.json` file, and remote sync payloads use wire format v2:
 
 ```json
 {
   "app": "devhub",
   "format": 2,
-  "appVersion": "2.0.1",
+  "appVersion": "1.1.0",
   "savedAt": 1765660000000,
   "exportedAt": "2026-12-13T21:06:40.000Z",
   "data": {
@@ -89,13 +89,13 @@ Data backups (`exportBackup()`), linked local `devhub-data.json` writes, and rem
 }
 ```
 
-Manual `exportBackup()` also attaches `packs: [...]` (stripped of binary assets/fonts unless hydrated; imported packs with `customCss` always require fresh capability consent via `{ trustCustomCss: false }`).
+Manual `exportBackup()` also attaches `packs: [...]`. Imported packs with `customCss` always require new capability consent with `{ trustCustomCss: false }`.
 
 ---
 
 ## 2. Three-Way Merge (`mergeDocs`)
 
-Source file: [`src/core/merge.js`](../src/core/merge.js). Runs automatically when both local state and the linked file / remote sync have changed since `base` (`dataBase` or `remoteBase:<id>`).
+Source file: [`src/core/merge.js`](../src/core/merge.js). DevHub runs `mergeDocs` automatically when both local state and the linked file or remote copy changed since `base` (`dataBase` or `remoteBase:<id>`).
 
 ```mermaid
 flowchart TD
@@ -107,15 +107,16 @@ flowchart TD
   S3 -- Yes --> KD["Keep defined side (edit beats delete)"]
   S3 -- No --> S4{"Both modified — key type?"}
   S4 -- "'tasks'" --> MT["mergeTasks: union log & resources, max(time), newer ticket scalars, renumber clashing new IDs"]
-  S4 -- "{ items: [{ id }] } or [{ id }]" --> MI["mergeItems: per-id merge (deleted vs untouched -> drop; both edited -> higher updated wins)"]
+  S4 -- "{ items: [{ id }] } or [{ id }]" --> MI["mergeItems: per-id merge (deleted vs untouched -> drop, both edited -> higher updated wins)"]
   S4 -- "Other scalar / array" --> LW["Keep newer doc savedAt"]
 ```
 
 ### Merge Guarantees
 
-- **`tasks` (`mergeTasks`):** Renumbers clashing new tickets created independently with the same ID (`ours` receives `${prefix}-${++seq}` and adds a user-visible note in the toast), unions `log` entries chronologically and `resources`, takes `Math.max(o.time, t.time)`, and advances `seq` past all ticket numbers (safely escaping regex metacharacters in `prefix`).
-- **Any `{ items: [{ id, updated }] }` or `[{ id, updated }]` collection** (used by `snippets`, `custom-tools`, and available to any built-in/custom tool): Reconciled automatically item by item. Arrays without `.id` objects (e.g. plain string arrays) bypass `mergeItems` and use doc-level recency instead of being discarded.
-- **Same-origin browser tabs:** `storage.js` listens to `window.addEventListener('storage', ...)` for `devhub:data` updates so multiple open tabs stay synchronized immediately.
+- **`tasks` (`mergeTasks`):** If two copies create new tickets with the same ID, `mergeTasks` renumbers `ours` to `${prefix}-${++seq}` and adds a note to the toast. `mergeTasks` combines `log` entries in time order and combines `resources`. It selects `Math.max(o.time, t.time)` and advances `seq` past all ticket numbers. It escapes regex metacharacters in `prefix`.
+- **ID-based collections:** `mergeItems` merges any `{ items: [{ id, updated }] }` or `[{ id, updated }]` collection item by item. Built-in tools such as `snippets` and `custom-tools` use this shape. Arrays without `.id` objects skip `mergeItems` and use document-level `savedAt` instead.
+- **Same-origin browser tabs:** `storage.js` listens to `window.addEventListener('storage', ...)` for `devhub:data` updates. Open tabs in the same browser synchronize immediately.
+- **Coalesced writes:** `data.set()` collects `localStorage` writes with a 250 ms delay (`PERSIST_DELAY_MS`). It writes all queued changes on `pagehide`, `beforeunload`, and `visibilitychange`.
 
 ---
 
@@ -129,23 +130,27 @@ Every build embeds a strict Content-Security-Policy `<meta>` tag:
 default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; worker-src blob:; connect-src <CONNECT_SRC>; form-action 'none'; base-uri 'none'
 ```
 
-| Build Mode (`connection.mode`)       | CSP `connect-src`                                                         | Default Runtime State  | Behavior                                                                                                             |
-| ------------------------------------ | ------------------------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `offline` (`minimal`, `web`, `node`) | `'none'`                                                                  | Locked Offline         | Browser blocks all outbound network requests at the engine level; network sync adapters are omitted from the bundle. |
-| `allowlist` (`connected-gist`)       | Declared origins + adapter `defaultHosts` (e.g. `https://api.github.com`) | **Offline by default** | User can click `#conn-badge` to go **Online**; only allowlisted origins pass `isHostAllowed()` and CSP.              |
-| `online` (`full` default)            | `https: http://localhost:* http://127.0.0.1:*`                            | **Offline by default** | User starts Offline (`network-offline = true`). Switching **Online** permits HTTPS or localhost/127.0.0.1 sync.      |
+| Build Mode (`connection.mode`)       | CSP `connect-src`                                                         | Default Runtime State  | Behavior                                                                                                                      |
+| ------------------------------------ | ------------------------------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `offline` (`minimal`, `web`, `node`) | `'none'`                                                                  | Locked Offline         | The browser blocks all outbound network requests. The build omits network sync adapters.                                      |
+| `allowlist` (`connected-gist`)       | Declared origins + adapter `defaultHosts` (e.g. `https://api.github.com`) | **Offline by default** | The user can click `#conn-badge` to switch to **Online** mode. Only allowlisted origins pass `isHostAllowed()` and CSP.       |
+| `online` (`full` default)            | `https: http://localhost:* http://127.0.0.1:*`                            | **Offline by default** | DevHub starts Offline (`network-offline = true`). In **Online** mode, DevHub permits HTTPS, `localhost`, or `127.0.0.1` sync. |
 
-> **Per-build & per-tool restrictions:** Online and allowlist builds can disable tool network access via `toolNetwork: false` (`--tool-network off`) while keeping sync working. Built-in tools that handle sensitive values (`encode`, `hash`, `mock`, `password`, `secrets`) declare `permissions: { network: 'never' }` and are hard-blocked even when Online. See [Network Access & Secrets](network-and-secrets.md).
+> **Build and tool restrictions:** Online and allowlist builds can disable tool network access with `toolNetwork: false` (`--tool-network off`) while sync remains active. Built-in tools that process sensitive values (`encode`, `hash`, `mock`, `password`, `secrets`) declare `permissions: { network: 'never' }`. DevHub blocks their network requests even in Online mode. See [Network Access & Secrets](network-and-secrets.md).
 
 ### Runtime Network Guard (`applyNetworkGuard`)
 
-Whenever `connection.isOffline()` is `true` (default on boot for all presets):
+When `connection.isOffline()` is `true` (the default at boot for every preset), DevHub installs these runtime guards:
 
-- **`window.fetch`** & **`XMLHttpRequest.prototype.open`:** Reject/throw for every URL except `blob:` and `data:` (supporting strings, `Request`, and `URL` instances—required for Vite workers, canvas images, and sandboxed script tools).
-- **`navigator.sendBeacon`:** Replaced with a stub returning `false`.
-- **`window.WebSocket`** & **`window.EventSource`:** Replaced with throwing constructors.
+- **`window.fetch` and `XMLHttpRequest.prototype.open`:** These methods reject or throw for every URL except `blob:` and `data:`. The guard accepts strings, `Request`, and `URL` instances so workers, canvas images, and sandboxed script tools continue to work.
+- **`navigator.sendBeacon`:** DevHub replaces this method with a stub that returns `false`.
+- **`window.WebSocket` and `window.EventSource`:** DevHub replaces these constructors with constructors that throw errors.
 
-Toggling Online restores the saved native constructors; toggling Offline cancels any pending remote push timer and re-installs the guards. Every Offline → Online UI entry point (`#conn-badge`, Customize `#cu-net-toggle`, Command Palette `"Switch to Online mode"`, and activating a remote sync adapter) routes through `Hub.confirmGoOnline()` / `Hub.toggleOnlineWithConfirm()` so outbound network access is never enabled silently; switching Online → Offline remains instant. Manual backup imports (`importBackup()`) likewise preview item counts inside `confirmDialog` and offer an `Undo` toast instead of using native `window.confirm()`.
+When you switch to Online mode, DevHub restores the saved native APIs. When you switch to Offline mode, DevHub cancels any queued remote push timer and installs the guards again.
+
+Every transition from Offline mode to Online mode routes through `Hub.confirmGoOnline()` or `Hub.toggleOnlineWithConfirm()`. These paths include `#conn-badge`, Customize `#cu-net-toggle`, the Command Palette, and remote sync activation. Every transition from Online mode to Offline mode is instant.
+
+Manual backup imports (`importBackup()`) show item counts in `confirmDialog`. They show an `Undo` toast instead of `window.confirm()`.
 
 ---
 
@@ -155,13 +160,13 @@ Source files: [`src/connections/credential.js`](../src/connections/credential.js
 
 ### Built-in Adapters
 
-1. **`file` (`localFileAdapter`):** Offline local disk mirror via Chromium's File System Access API (`showSaveFilePicker` / `showOpenFilePicker`), writing 350 ms after edits and flushing/pulling on tab visibility change.
-2. **`gist` (`githubGistAdapter`):** Syncs `devhub-data.json` to a secret GitHub Gist (`public: false`) via `https://api.github.com` using a Personal Access Token (`gist` scope) kept encrypted in the secret vault as `devhub-gist-token` (bound to `https://api.github.com`); `sync-gist-cfg` only records the Gist ID, file name and that a token is saved.
-3. **`rest` (`restAdapter`):** Syncs to any custom WebDAV file URL, S3 presigned URL, or REST endpoint (`GET` pull where 404 = empty remote; `PUT` or `POST` JSON push), with an optional `Authorization` header kept encrypted in the secret vault as `devhub-sync-auth` (bound to the endpoint origin when it is https).
+1. **`file` (`localFileAdapter`):** This adapter copies data to a local file through the Chromium File System Access API (`showSaveFilePicker` and `showOpenFilePicker`). It writes 350 ms after each edit. It writes or reads the file when tab visibility changes.
+2. **`gist` (`githubGistAdapter`):** This adapter syncs `devhub-data.json` to a secret GitHub Gist (`public: false`) through `https://api.github.com`. It stores the Personal Access Token (`gist` scope) as encrypted data in the secret vault as `devhub-gist-token`. DevHub binds the token to `https://api.github.com`. `sync-gist-cfg` records only the Gist ID, file name, and token presence.
+3. **`rest` (`restAdapter`):** This adapter syncs to a WebDAV file URL, an S3 presigned URL, or a REST endpoint. `GET` treats HTTP 404 as an empty remote. `PUT` or `POST` pushes JSON. An optional `Authorization` header remains encrypted in the secret vault as `devhub-sync-auth`. DevHub binds it to the endpoint origin when the URL uses `https:`.
 
 ### Custom Sync Adapter Contract
 
-To add a build-time adapter in `src/connections/<id>.js` and register it under `ADAPTERS` in `src/kits/catalog.js`:
+Create a build-time adapter in `src/connections/<id>.js`. Register it under `ADAPTERS` in `src/kits/catalog.js`:
 
 ```js
 export const myAdapter = {
@@ -199,7 +204,7 @@ export const myAdapter = {
 };
 ```
 
-> **Invariants:** Check `connection.isHostAllowed(url)` before every `fetch`, never store secrets in `DevHub.data`, and note that transient `'error'` statuses allow subsequent manual/visibility retries to recover cleanly once the network returns.
+> **Invariants:** Call `connection.isHostAllowed(url)` before every `fetch`. Never store secrets in `DevHub.data`. After a transient `'error'` status, later manual retries or visibility retries can recover when the network returns.
 
 ---
 
@@ -220,14 +225,15 @@ flowchart TD
   GATE -- "Safe Alternative" --> SAFE["Strip customCss / Keep script blocked"]
 ```
 
-### 5.1 What Is Protected and How
+### 5.1 How DevHub Protects Data
 
-- **Digest Pinning (`trustStore`):** Grants are stored locally per file scope in `capability-trust` (`{ kind, id, digest, capabilities, hosts, userHosts, secrets, schedule, grantedAt }`) and are **never** exported or synced. Modifying a pack's `customCss` (whether top-level or inside `schemes.dark` / `schemes.light`) or a custom tool's `code` or `permissions` (`hosts`, `secrets`, `schedule`) invalidates the SHA-256 digest and re-prompts for consent.
-- **Unspoofable Consent Overlay (`.dh-safe-overlay`):** Scoped pack CSS runs under `@scope (#app, .overlay:not(.dh-safe-overlay))`, preventing malicious pack CSS from styling, hiding, or spoofing the capability consent dialog.
-- **Ephemeral Script Sandbox (`createSandbox` + `tool-worker.js`):**
-  - Scripts run inside an isolated `blob:` Web Worker under `'use strict'`. `fetch`, `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport`, `EventSource`, `importScripts`, `navigator`, `Worker`, `SharedWorker`, `indexedDB`, `caches`, `BroadcastChannel`, `webkitRequestFileSystem` and `webkitResolveLocalFileSystemURL` are replaced with throwing stubs (`writable: false, configurable: false`) on the global **and on every prototype that defines them**, so `WorkerGlobalScope.prototype.fetch` or a nested worker can't bring the network back.
-  - Zero access to `window`, `document`, `DevHub.store`, `DevHub.data`, IndexedDB (which holds the secret vault) or the Cache API. Network requests and secret operations go through DevHub (`helpers.net`, `helpers.secrets`), which checks the tool's grants: see [Network Access & Secrets](network-and-secrets.md).
-  - `npm run smoke` imports a probe tool that tries each of these and fails if any works.
-  - Enforces hard timeouts (**2,000 ms** for sync transforms and live `setup()`; **1,000 ms** per live animation frame), terminating hung or infinite-looping workers.
-- **Regex Anti-ReDoS Isolation (`src/tools/regex/index.js`):** Built-in Regex tester runs matches through the same `createSandbox` worker pattern (requiring `worker-src blob:`), terminating catastrophic backtracking cleanly instead of freezing the UI tab.
-- **Safe Style Recovery Mode:** Pressing `Ctrl/Cmd+Shift+Alt+R` (or opening `?safe-style=1`) activates `data-safe-style="true"`, disabling bundled fonts, v3 pack rules, effects, `customCss`, kit accent overrides, and Liquid Glass displacement lenses until cleared.
+- **Digest pinning (`trustStore`):** DevHub stores grants per file scope in `capability-trust` (`{ kind, id, digest, capabilities, hosts, userHosts, secrets, schedule, grantedAt }`). It never exports or syncs grants. If you change a pack's `customCss` (top-level or under `schemes.dark` / `schemes.light`), DevHub invalidates the SHA-256 digest. If you change a custom tool's `code` or `permissions` (`hosts`, `secrets`, `schedule`), DevHub invalidates the digest and prompts for consent again.
+- **Unspoofable consent overlay (`.dh-safe-overlay`):** Scoped pack CSS runs under `@scope (#app, .overlay:not(.dh-safe-overlay))`. Malicious pack CSS cannot style, hide, or spoof the consent dialog.
+- **Ephemeral script sandbox (`createSandbox` + `tool-worker.js`):**
+  - Scripts run inside an isolated `blob:` Web Worker under `'use strict'`.
+  - DevHub replaces `fetch`, `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport`, `EventSource`, `importScripts`, `navigator`, `Worker`, `SharedWorker`, `indexedDB`, `caches`, `BroadcastChannel`, `webkitRequestFileSystem`, and `webkitResolveLocalFileSystemURL` with stubs that throw errors (`writable: false, configurable: false`). It replaces them on both the global object and every prototype that defines them.
+  - Scripts cannot access `window`, `document`, `DevHub.store`, `DevHub.data`, IndexedDB, or the Cache API. Network requests and secret calls go through DevHub (`helpers.net` and `helpers.secrets`). DevHub checks tool grants for each call. See [Network Access & Secrets](network-and-secrets.md).
+  - `npm run smoke` imports a probe tool that tests each blocked API and fails if any API works.
+  - DevHub enforces hard timeouts of **2,000 ms** for sync transforms and live `setup()`, and **1,000 ms** per live animation frame. It stops workers that do not respond.
+- **Regex anti-ReDoS isolation (`src/tools/regex/index.js`):** The built-in Regex tester runs matches in the same `createSandbox` worker pattern. This requires `worker-src blob:`. The worker stops catastrophic backtracking. The UI tab does not freeze.
+- **Safe Style Recovery Mode:** Press `Ctrl/Cmd+Shift+Alt+R` to activate `data-safe-style="true"`. You can also open `?safe-style=1`. Safe Mode disables bundled fonts, v3 pack rules, effects, `customCss`, kit accent overrides, and Liquid Glass displacement lenses until you clear it.

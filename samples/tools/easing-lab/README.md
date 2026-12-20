@@ -6,10 +6,10 @@ Design CSS easing curves by hand, watch them move, and copy the CSS.
 
 ## What it's for
 
-Picking an easing by staring at four numbers doesn't work. Easing Lab shows the curve, plays it on five real UI motions (move, scale, fade-and-rise, rotate, a sliding drawer) and gives you the line to paste:
+Four numbers rarely show how an easing feels. Easing Lab draws the curve and plays it on five UI motions: move, scale, fade-and-rise, rotate, and drawer slide. Then it gives you the CSS line to paste:
 
 - **Bezier:** drag the two handles, or start from one of 12 presets (`out-back`, `out-expo`, `emphasized`…). The plot grows to fit overshoot and pull-back, and says how much there is.
-- **Spring:** set stiffness, damping, mass and start velocity in the fields. Easing Lab finds how long the spring takes to settle and turns it into a CSS `linear()` easing and a duration, so you get spring motion without a JS library.
+- **Spring:** set stiffness, damping, mass, and start velocity. Easing Lab calculates settle time and converts the spring into a CSS `linear()` easing and duration. You do not need a JS library.
 - **Imported:** paste any CSS easing into the input (`cubic-bezier()`, `steps()`, `linear()`, or a keyword) and it's drawn and played. DevHub's paste detection also offers Easing Lab when you paste one into Home.
 - **Compare with** draws `ease`, `linear` and friends as a grey ghost on the curve and the Move lane.
 - **Use it:** click a row to copy it as CSS `transition`, Web Animations `el.animate()` options, or Tailwind arbitrary values. `Ctrl+C` copies the bare easing value.
@@ -30,7 +30,7 @@ Picking an easing by staring at four numbers doesn't work. Easing Lab shows the 
 - `script` mode returning `{ live: { … } }`: a 60 fps 2D canvas drawn in the sandboxed Worker, with its own hit-testing for buttons, chips and handles.
 - **Pointer events** (`down`/`move`/`up`) for dragging, plus `info.mouse` as a fallback, and **keyboard events** for nudging and shortcuts.
 - **Params editor:** `range` and `select` fields change the running tool live, without restarting it.
-- **`info.input`:** the input box is read every frame, so typing an easing redraws it at once.
+- **`info.input`:** reads the input box every frame, so typing an easing redraws it immediately.
 - **`info.theme`:** every colour, radius and font comes from the active theme or Style Pack, so a pack restyles the whole tool.
 - **Text copy from a live frame** (`return { copy: 'text' }`).
 - **`detect`:** a paste-detection rule for CSS easings.

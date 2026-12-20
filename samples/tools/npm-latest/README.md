@@ -6,7 +6,7 @@ Paste a `package.json` and see which dependencies are behind their latest releas
 
 ## What it's for
 
-Before you upgrade a project, or when you pick up one you haven't touched in a while, you want to know how far behind it is without running `npm outdated` in a checkout:
+Use this tool before upgrading a project, or when returning to an older codebase. It checks how far behind dependencies are without running `npm outdated` in a checkout:
 
 - **Paste a `package.json`** and press **Run** (or `Ctrl+Enter`). The tool asks the npm registry for each package's latest version and marks each one as major, minor or patch behind, or up to date.
 - **Check:** `deps` looks at `dependencies` and `devDependencies`. `all` adds peer and optional dependencies.
@@ -20,9 +20,9 @@ This sample needs DevHub to be **Online** (the badge at the bottom of the sideba
 
 ## DevHub features it shows
 
-- **`permissions.network.hosts`:** the tool declares `["https://registry.npmjs.org"]`. Any other address is refused by DevHub before a request is sent.
-- **`helpers.net.get(url)`:** returns `{ ok, status, statusText, url, redirected, headers, body, ms }`; pass `{ responseType: 'json' }` to get the parsed JSON in `body`. Requests run in DevHub, not in the tool's worker, so they never carry cookies and the 2 s script time limit is paused while they're in flight.
-- **Limits:** DevHub lets a tool make 4 requests at once and 60 a minute, so the script checks 4 packages at a time and stops at 50.
+- **`permissions.network.hosts`:** the tool declares `["https://registry.npmjs.org"]`. DevHub refuses any other address before sending a request.
+- **`helpers.net.get(url)`:** returns `{ ok, status, statusText, url, redirected, headers, body, ms }`. Pass `{ responseType: 'json' }` to put parsed JSON in `body`. Requests run in DevHub, not the worker, so they carry no cookies. DevHub pauses the 2 s script timeout while requests wait.
+- **Limits:** DevHub allows 4 concurrent requests and 60 per minute per tool. The script checks 4 packages at a time and stops at 50.
 - **An async script:** the script returns a Promise (`return run()`), which DevHub waits for.
 - **A table with a caption:** `{ table: { cols, rows }, caption }` shows the summary line above the table.
 - **Cancel:** while requests are pending, the Output panel shows **Cancel request**.

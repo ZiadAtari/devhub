@@ -1,6 +1,6 @@
 # System Architecture
 
-DevHub pairs a **build-time tree-shaking composer** (Node + Vite + `vite-plugin-singlefile`) with a **pure ESM runtime platform** (`window.DevHub`) so every build—from a strict air-gapped micro-toolbox to the full 42-tool workspace—ships as a single standalone `.html` file with zero external runtime fetches.
+DevHub pairs a **build-time composer** (Node, Vite, and `vite-plugin-singlefile`) with a **pure ESM runtime** (`window.DevHub`). Every build produces one standalone `.html` file with zero external runtime fetches. Builds range from an offline micro-toolbox to the full 42-tool workspace.
 
 ---
 
@@ -54,12 +54,12 @@ Source files: [`scripts/config.mjs`](../scripts/config.mjs), [`scripts/devhub.mj
 3. Root `./devhub.config.json` if present on disk.
 4. Fallback: `presets/full.json`.
 
-Any CLI flag or `DEVHUB_*` environment variable overrides the loaded base config before `validateAndResolveConfig()` runs:
+Any CLI flag or `DEVHUB_*` environment variable overrides the base config before `validateAndResolveConfig()` runs:
 
-- **CSV / Value Overrides:** `DEVHUB_NAME`, `DEVHUB_KITS`, `DEVHUB_TOOLS`, `DEVHUB_CUSTOM_TOOLS`, `DEVHUB_EXCLUDE`, `DEVHUB_THEMES`, `DEVHUB_DEFAULT_THEME`, `DEVHUB_CONNECTION`, `DEVHUB_ADAPTERS`, `DEVHUB_HOSTS`, `DEVHUB_TOOL_NETWORK`, `DEVHUB_OUT` (CSV parsers treat `"none"` case-insensitively as `[]`). `DEVHUB_EMPTY_OUT=0` keeps existing files in `dist/`.
+- **CSV and Value Overrides:** `DEVHUB_NAME`, `DEVHUB_KITS`, `DEVHUB_TOOLS`, `DEVHUB_CUSTOM_TOOLS`, `DEVHUB_EXCLUDE`, `DEVHUB_THEMES`, `DEVHUB_DEFAULT_THEME`, `DEVHUB_CONNECTION`, `DEVHUB_ADAPTERS`, `DEVHUB_HOSTS`, `DEVHUB_TOOL_NETWORK`, and `DEVHUB_OUT`. CSV parsers convert `"none"` (case-insensitive) to `[]`. `DEVHUB_EMPTY_OUT=0` keeps existing files in `dist/`.
 - **Tool Resolution:** Final built-in tool set = `(⋃ selected kits' tools ∪ explicit tools) \ exclude`.
-- **`customTools[]` Guardrails:** Every build-time custom entry must end in `.js` or `.mjs`, contain no `;`, quotes, or newlines, resolve strictly inside the workspace root, and exist on disk.
-- **Output Filename Rule:** Must match `/^[a-zA-Z0-9._-]+\.html$/` inside `dist/`.
+- **`customTools[]` Rules:** Every build-time custom entry must end in `.js` or `.mjs`. It must contain no `;`, quotes, or newlines. It must resolve inside the workspace root and exist on disk.
+- **Output Filename Rule:** The filename must match `/^[a-zA-Z0-9._-]+\.html$/` inside `dist/`.
 
 ### 2.2 Built-in Presets (`presets/*.json`)
 
@@ -83,16 +83,25 @@ flowchart LR
   P5 --> P6["6. renameOutput() -> dist/<filename>.html"]
 ```
 
-1. **`devhubCssLayers()` (`vite.config.js`):** Wraps imported `.css` files (outside `src/styles/` and without an existing `@layer` declaration) automatically so specificity stays flat:
+1. **`devhubCssLayers()` (`vite.config.js`):** Wraps imported `.css` files that are outside `src/styles/` and have no `@layer` declaration. This keeps CSS specificity flat:
    - `src/lib/**/*.css` → `@layer primitives`
    - `src/core/**/*.css` → `@layer app`
    - `src/tools/**/*.css` and custom tool CSS → `@layer tool`
-2. **`devhubComposer()` (`vite.config.js`):** Resolves `virtual:devhub-bundle` to code emitted by `generateVirtualEntry(resolved)`:
-   - Registers only selected `THEMES` JSONs and selected `ADAPTERS`.
-   - Side-effect imports only selected `TOOLS[id].entry` modules plus `customTools[]`.
-   - Conditionally imports `initCustomToolsFeature()` (`runtimeCustomTools !== false`), `initStyleStudioFeature()` and `initSelects()` (`styleStudio !== false`), `initLiquidGlassFeature()` (`liquidGlass !== false`), and `initToolNetwork()` (`toolNetwork`, only for `online` and `allowlist` builds). Always imports `initPointerLightFeature()`. Setting those flags `false` (as in `minimal`) tree-shakes out the Tool Builder, Style Studio, Liquid Glass displacement engine, heavy libraries (`js-yaml`, rich text editor), and unused tools.
-3. **Compile-time Defines:** Injects `__APP_VERSION__`, `__BUILD_DATE__`, `__REPO_URL__`, and `__DEVHUB_BUILD__` (`src/core/version.js`).
-4. **`dynamicCsp()`, `notices()` & `viteSingleFile()`:** Inserts the build-mode `<meta http-equiv="Content-Security-Policy">` before `<meta name="referrer">` in `index.html`, injects the third-party notices HTML comment in `<head>`, inlines all JS/CSS (`target: 'es2020'`, `build.cssMinify: 'esbuild'` for Vite 8), and renames `dist/index.html` to `dist/<output.filename>`.
+2. **`devhubComposer()` (`vite.config.js`):** Resolves `virtual:devhub-bundle` to code from `generateVirtualEntry(resolved)`:
+   - It registers only selected `THEMES` JSON files and selected `ADAPTERS`.
+   - It imports only selected `TOOLS[id].entry` modules and `customTools[]`.
+   - It imports `initCustomToolsFeature()` when `runtimeCustomTools !== false`.
+   - It imports `initStyleStudioFeature()` and `initSelects()` when `styleStudio !== false`.
+   - It imports `initLiquidGlassFeature()` when `liquidGlass !== false`.
+   - It imports `initToolNetwork()` when `toolNetwork` applies on `online` or `allowlist` builds.
+   - It always imports `initPointerLightFeature()`.
+   - When those flags equal `false` (as in `minimal`), Vite removes the Tool Builder, Style Studio, Liquid Glass, heavy libraries (`js-yaml`, editor), and unused tools.
+3. **Compile-time Defines:** `vite.config.js` injects `__APP_VERSION__`, `__BUILD_DATE__`, `__REPO_URL__`, and `__DEVHUB_BUILD__` (`src/core/version.js`).
+4. **Build Output Plugins:**
+   - `dynamicCsp()` inserts the build-mode `<meta http-equiv="Content-Security-Policy">` tag before `<meta name="referrer">` in `index.html`.
+   - `notices()` inserts the third-party notices HTML comment inside `<head>`.
+   - `viteSingleFile()` inlines all JS and CSS (`target: 'es2020'`, `build.cssMinify: 'esbuild'` for Vite 8).
+   - `renameOutput()` renames `dist/index.html` to `dist/<output.filename>`.
 
 ### 2.4 `devhub` CLI (`npm run devhub -- <cmd>`)
 
@@ -139,9 +148,9 @@ sequenceDiagram
 
 ### Key Boot Invariants
 
-- Built-in vs custom distinction (`hub.js`): Any tool registered during static ESM evaluation (before `booted = true`) without `custom: true` is recorded in `builtinArchive` (`builtin: true`) and reconciled against `removed-builtin-tools`. Runtime-created or imported tools set `custom: true`.
-- Tab visibility pause: `visibilitychange` toggles `document.documentElement.dataset.pageHidden = 'true'` when the tab is backgrounded, pausing all keyframe animations (`base.css`).
-- Initial route: When `location.hash` is empty on boot, `Hub.boot()` replaces URL history state to `#/<store.get('last', 'home')>` without adding a back-button entry.
+- **Built-in vs. custom tools (`hub.js`):** When a tool registers during static ESM evaluation (before `booted = true`) without `custom: true`, `hub.js` records it in `builtinArchive` with `builtin: true`. It compares that archive against `removed-builtin-tools`. Runtime-created and imported tools set `custom: true`.
+- **Tab visibility pause:** When the tab moves to the background, `visibilitychange` sets `document.documentElement.dataset.pageHidden = 'true'`. That attribute pauses all keyframe animations (`base.css`).
+- **Initial route:** When `location.hash` is empty at boot, `Hub.boot()` replaces the URL history state with `#/<store.get('last', 'home')>`. It adds no back-button entry.
 
 ---
 
@@ -149,53 +158,63 @@ sequenceDiagram
 
 ### 4.1 URL Routing & View Lifecycle (`src/core/hub.js`)
 
-- Hash format: `#/<toolId>` or `#/<toolId>/<uriEncodedArg>`. Multi-segment paths after `<toolId>/` are decoded segment-by-segment (malformed `%` sequences remain literal) and passed as `ctx.arg`.
-- Same-tool deep links: If `#/<currentId>/<newArg>` fires `hashchange` and the tool defines `onArg(arg)`, `onArg(arg)` runs in place without remounting the DOM.
-- Full mount (`openTool(id, arg)`):
-  1. Invokes the previous tool's cleanup function (if any) in `try/catch` and resets `Hub.keyHandler = null`.
-  2. Runs `workbench.ensureNoCollision(t.id, prevPrimary)` if the target tool is open in the split pane.
-  3. Sets `html[data-active-tool]` and `html[data-active-kit]` (used by per-kit dynamic accents and tool-targeted styles).
-  4. Replaces `#view` with a shallow clone (`old.cloneNode(false)`) so any dangling DOM listeners are garbage-collected cleanly.
-  5. Calls `t.render(view, { arg, input, actions, onKey })`, opens/updates the workbench tab, unfolds its sidebar group if collapsed, mounts the active split pane if open, and updates `document.title` and `devhub:last`.
-- Cross-tool handoff: `DevHub.send(id, text)` verifies `Hub.byId[id]` exists (showing a clear toast if excluded from a custom build), stages a one-shot `inbox` delivered as `ctx.input`, and navigates/remounts cleanly.
+- **Hash format:** Use `#/<toolId>` or `#/<toolId>/<uriEncodedArg>`. The router decodes each path segment after `<toolId>/` and passes the result as `ctx.arg`. Malformed `%` sequences stay literal.
+- **Same-tool deep links:** When `#/<currentId>/<newArg>` triggers `hashchange` and the tool defines `onArg(arg)`, `onArg(arg)` runs in place. The DOM does not remount.
+- **Full mount (`openTool(id, arg)`):**
+  1. Run the previous tool's cleanup function (if present) inside `try/catch`. Reset `Hub.keyHandler = null`.
+  2. Run `workbench.ensureNoCollision(t.id, prevPrimary)` if the target tool is open in the split pane.
+  3. Set `html[data-active-tool]` and `html[data-active-kit]` for kit accents and tool styles.
+  4. Replace `#view` with a shallow clone (`old.cloneNode(false)`). Garbage collection then removes unused DOM listeners.
+  5. Call `t.render(view, { arg, input, actions, net, onKey })`.
+  6. Open or update the workbench tab. Expand a collapsed sidebar group.
+  7. Mount the active split pane if open. Then update `document.title` and `devhub:last`.
+- **Cross-tool handoff:** `DevHub.send(id, text)` validates that `Hub.byId[id]` exists. It shows a toast if the build excludes that tool. Otherwise it stages a one-shot `inbox` value for `ctx.input` and opens the tool.
 
 ### 4.2 Workbench: Multi-Tab Bar & Split Pane (`src/core/workbench.js`)
 
-- **Open Tabs:** Non-Home tools append to file-scoped `workbench-tabs` (up to `MAX_TABS = 12`, FIFO eviction). Tabs use sibling `<button role="tab">` + close `<button>` markup with Arrow/Home/End roving tabindex, auto-scroll the active tab into view with overflow edge fades, collapse secondary actions into a mobile `⋯` overflow menu (`#wb-more-btn`), support middle-click or `×` close, `Alt+W` active-tab close, and shared `closeAllWithUndo()` (Tab Bar + Command Palette) restoring both closed tabs and any active split pane.
-- **Side-by-Side Split Pane (`Alt+S`):** Opens a second independent tool inside `#view-split` on viewports `> 760px` (ratio persisted in `workbench-split-ratio`, clamped `25%–75%` via pointer, touch, or keyboard `Arrow`/`Home`/`End`/`Enter` on `#split-resizer`). On `<= 760px` phones, Split Pane chrome is hidden so users rely on the Workbench multi-tab bar.
-  - **Active-Pane Focus & Shortcuts:** Clicking or focusing inside `#view` or `#split-pane` sets `data-active-pane`, highlights the active pane with a `2px` top `--accent` indicator, and routes tool `onKey` shortcuts to whichever pane is active.
-  - **Collision Guard (`ensureNoCollision` & Tab Click):** Clicking a Workbench tab already open in Split Pane focuses the split pane (from `home`) or swaps panes (from another tool) instead of tearing down Split Pane. Navigating via sidebar/hash/palette swaps the previous primary tool into split (or falls back cleanly).
-  - **Shell Cycle (`#wb-shell-btn`):** Switches between `workbench` (tab bar visible) and `sidebar` (**Side Dock** rail navigation).
+- **Open Tabs:** Non-Home tools append to file-scoped `workbench-tabs` (up to `MAX_TABS = 12`, FIFO eviction).
+  - Tabs use sibling `<button role="tab">` and close `<button>` elements with Arrow, Home, and End roving tabindex.
+  - The tab bar scrolls the active tab into view when clipped. It shows overflow edge fades.
+  - Secondary actions move into a mobile `⋯` overflow menu (`#wb-more-btn`).
+  - Users can close tabs with middle-click or `×`. Users can close the active tab with `Alt+W`.
+  - Both the tab bar and Command Palette share `closeAllWithUndo()`. That helper restores closed tabs and any active split pane.
+- **Side-by-Side Split Pane (`Alt+S`):** Opens a second independent tool inside `#view-split` on viewports wider than `760px`. DevHub saves the ratio in `workbench-split-ratio`. Pointer, touch, or keyboard input (`Arrow`, `Home`, `End`, `Enter`) on `#split-resizer` clamps the ratio to `25%–75%`. On viewports `<= 760px` wide, the layout hides Split Pane controls so users use the Workbench tab bar.
+  - **Active-Pane Focus and Shortcuts:** When a user clicks or focuses inside `#view` or `#split-pane`, DevHub sets `data-active-pane`. It highlights the active pane with a `2px` top `--accent` line. It routes `onKey` shortcuts to that pane.
+  - **Collision Guard (`ensureNoCollision` and Tab Click):** If you click a Split Pane tab, DevHub focuses it (from `home`) or swaps panes (from another tool). It does not close Split Pane. Sidebar, hash, or palette navigation swaps the previous primary tool into Split Pane.
+  - **Shell Cycle (`#wb-shell-btn` and `#tb-shell-btn`):** Switches between `workbench` (tab bar visible) and `sidebar` (**Side Dock** rail navigation).
 
 ### 4.3 Home & 12-Column Modular Track (`src/core/home.js`, `src/core/appearance.js`)
 
-- **Container-Responsive Grid:** `#view` and `#view-split` define `container-type: inline-size; container-name: pane`, so `.hm-track` (12-column CSS grid, `14px` gap) and shared two-column tool layouts adapt via `@container pane` queries inside narrow desktop split panes as well as small screens.
-- **Mobile Navigation Drawer (`<= 760px`):** Replaces the permanent rail with a labeled `280px` slide-over drawer featuring `#mob-nav-close`, `<main inert>`, `Tab` focus trapping, and opener focus restoration.
-- Span classes map `homeLayout` configurations: `full` (12 cols), `half` (6 cols), `wide` (5 cols), `third` / `mid` (4 cols), `narrow` (3 cols), `auto` (widget `defaultSpan`).
-- Built-in Home modules:
-  - `smart-input` (`order: 5`, `full`): Date + ticking clock, open-tasks pill (hidden when `tasks` is hidden), auto-growing paste box wired directly into `DevHub.detect()`, and Pinned/Quick Launch strip (defaults to `json`, `diff`, `regex`, `jwt`, `encode`, `tasks`).
-  - `tools` (`order: 30`, `full`): Group-filterable, live-searchable Tool Index with roving Arrow/Home/End tabs, defaulting to a `Quick` shelf that backfills up to 6 curated/pinned/recent tools while respecting `!Hub.isHidden(t.id)`.
-- Widget Slot API: Tools contribute cards via `homeWidget` or `homeWidgets` (`DevHub.registerHomeWidget`). Empty widgets (`slot.innerHTML.trim() === ''`) are automatically omitted from `#hm-modules`.
+- **Container-Responsive Grid:** `#view` and `#view-split` set `container-type: inline-size` and `container-name: pane`. The `.hm-track` 12-column grid (`14px` gap) and two-column layouts adapt with `@container pane` queries inside narrow split panes and small screens.
+- **Mobile Navigation Drawer (`<= 760px`):** Replaces the permanent rail with a `280px` slide-over drawer. It includes `#mob-nav-close`, `<main inert>`, a `Tab` focus trap, and opener focus restoration.
+- **Span classes:** `homeLayout` configurations map to `full` (12 cols), `half` (6 cols), `wide` (5 cols), `third` or `mid` (4 cols), `narrow` (3 cols), or `auto` (widget `defaultSpan`).
+- **Built-in Home modules:**
+  - `smart-input` (`order: 5`, `full`): Shows the date, a live clock, and an open-tasks pill (hidden when `tasks` is hidden). It includes a paste box for `DevHub.detect()` and a Quick Launch strip (default: `json`, `diff`, `regex`, `jwt`, `encode`, `tasks`).
+  - `tools` (`order: 30`, `full`): Provides a live-search Tool Index with group filters and roving Arrow, Home, and End tabs. It defaults to a `Quick` shelf of up to 6 curated, pinned, or recent tools. It validates `!Hub.isHidden(t.id)` for every item.
+- **Widget Slot API:** Tools add cards with `homeWidget` or `homeWidgets` (`DevHub.registerHomeWidget`). Home omits empty widgets (`slot.innerHTML.trim() === ''`) from `#hm-modules`.
 
 ### 4.4 Priority Paste Detection (`src/core/detect.js`)
 
-When pasting onto Home, into the Command Palette (`> 6` chars), or globally outside typing inputs (`Ctrl/Cmd+V` with nothing focused):
+When a user pastes text onto Home, into the Command Palette (`> 6` chars), or globally outside text inputs (`Ctrl/Cmd+V`):
 
-1. `detect(input)` trims input and builds an immutable inspection context:
+1. `detect(input)` trims the input and builds an immutable context object:
    - `raw`: trimmed text
-   - `one`: `!/\n/.test(raw)` (single-line check)
+   - `one`: `!/\n/.test(raw)` (single-line test)
    - `lines`: `raw.split(/\r?\n/)`
-   - `json`: parsed object/array when starting with `{` or `[` and valid JSON (otherwise `null`)
-   - `hasMatch()`: returns `true` once any higher-priority detector has matched
+   - `json`: parsed object or array when the text has a leading `{` or `[` and parses as valid JSON (otherwise `null`)
+   - `hasMatch()`: returns `true` after a higher-priority detector matches
 2. Registered detectors run in ascending `priority` order (`default: 50`).
-3. Matches are deduplicated by `tool` ID (first/lowest priority wins) and filtered by visibility (`!DevHub.isHidden(tool)`). Command Palette suppresses generic single-line `"text"` fallbacks when `!raw.includes('\n')`.
+3. `detect()` deduplicates matches by `tool` ID (the lowest priority wins). It filters matches by visibility (`!DevHub.isHidden(tool)`). The Command Palette hides generic single-line `"text"` fallbacks when `!raw.includes('\n')`.
 
 ### 4.5 Command Palette & Expanding Search Bars (`hub.js`, `command-palette.js`, `search.js`, `src/lib/search-bar.js`)
 
-- **One shared search (`search.js` → `DevHub.search(typed, raw)`):** The Command Palette and the Home search box run the same search and ranking, so a result found in one is found in the other.
-- **Command Palette (`Ctrl/Cmd+K`):** Indexes visible tools, tool-registered `palette(q)` providers (automatically suppressed when the owning tool is hidden or removed), global storage/customize/theme actions, and live `DevHub.detect()` suggestions for pasted multi-line or structured payloads.
+- **Shared Search (`search.js` → `DevHub.search(typed, raw)`):** Both the Command Palette and the Home search box use the same search and rank logic. Both surfaces return the same results.
+- **Command Palette (`Ctrl/Cmd+K`):** Indexes visible tools, tool-registered `palette(q)` providers, and global actions (storage, customize, and themes). It hides `palette(q)` providers when the tool is hidden or removed. It also shows `DevHub.detect()` suggestions for pasted multi-line or structured payloads.
 - **Expanding Search Bars (`src/lib/search-bar.js`):** Shared `.dh-search` pattern across Tasks, JSON filter, Codes, Cheat Sheets, Logs, Routes, Profile Viewer, Lockfile Inspector, and Snippets:
-  - Starts compact with a concise placeholder, expands smoothly via `flex-basis`/`width` transition on focus or non-empty value (`.has-val`), reveals an inline clear (`×`) button, and opens a staggered animated `.dh-sug` chip tray (90 ms delay so bar expansion finishes before chips fade in) supporting both `'append'` qualifier toggles (Tasks) and `'replace'` examples (`JSON`, `Codes`, `Cheat sheets`).
+  - It is compact initially with a short placeholder.
+  - It expands via `flex-basis` or `width` on focus or when it has a value (`.has-val`). It also shows an inline clear (`×`) button.
+  - It opens a `.dh-sug` chip tray after 90 ms. This delay lets the bar finish its expansion before the chips appear.
+  - It supports both `'append'` qualifier toggles (Tasks) and `'replace'` examples (`JSON`, `Codes`, `Cheat sheets`).
 
 ---
 
@@ -205,7 +224,7 @@ When pasting onto Home, into the Command Palette (`> 6` chars), or globally outs
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Build & CLI        | [`scripts/config.mjs`](../scripts/config.mjs), [`scripts/devhub.mjs`](../scripts/devhub.mjs), [`vite.config.js`](../vite.config.js)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Config validation, CSP synthesis, virtual entrypoint, CLI subcommands, single-file Vite plugins                                                           |
 | Build/Tooling      | [`scripts/new-tool.mjs`](../scripts/new-tool.mjs), [`scripts/pack-schema.mjs`](../scripts/pack-schema.mjs), [`scripts/release-version.mjs`](../scripts/release-version.mjs), [`scripts/themes/build.mjs`](../scripts/themes/build.mjs)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Tool scaffolder, JSON Schema generator for Style Packs, release version script, and built-in theme generator                                              |
-| Verification       | [`scripts/checks/`](../scripts/checks), [`test/`](../test)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Multi-preset bundle check, Chromium smoke test, CDP perf budgets, screenshot diffing, Vitest suites                                                       |
+| Verification       | [`scripts/checks/`](../scripts/checks), [`test/`](../test)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Multi-preset bundle validation, Chromium smoke test, CDP perf budgets, screenshot diffing, Vitest suites                                                  |
 | Catalog & Presets  | [`src/kits/catalog.js`](../src/kits/catalog.js), [`presets/`](../presets)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Authoritative manifest of kits, 42 built-in tools, 14 themes, 3 adapters, and 5 build presets                                                             |
 | Shell & Core       | [`src/core/hub.js`](../src/core/hub.js), [`command-palette.js`](../src/core/command-palette.js), [`shortcuts.js`](../src/core/shortcuts.js), [`search.js`](../src/core/search.js), [`workbench.js`](../src/core/workbench.js), [`home.js`](../src/core/home.js), [`detect.js`](../src/core/detect.js), [`dock-fit.js`](../src/core/dock-fit.js), [`select.js`](../src/core/select.js), [`ui.js`](../src/core/ui.js), [`util.js`](../src/core/util.js), [`icons.js`](../src/core/icons.js), [`version.js`](../src/core/version.js), [`customize-ui.js`](../src/core/customize-ui.js), [`customize-appearance.js`](../src/core/customize-appearance.js), [`customize-tools.js`](../src/core/customize-tools.js), [`customize-layout.js`](../src/core/customize-layout.js), [`customize-connection.js`](../src/core/customize-connection.js) | Platform API v1, hash router, command palette, shortcuts, shared search, tabs/split, Home slots, UI helpers/icons/selects, settings dialog & sections     |
 | Storage & Sync     | [`src/core/storage.js`](../src/core/storage.js), [`storage-ui.js`](../src/core/storage-ui.js), [`merge.js`](../src/core/merge.js), [`connection.js`](../src/core/connection.js), [`src/connections/`](../src/connections)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `localStorage` scoping, IDB `'kv'`, File System Access API, 3-way merge, CSP/offline guard, sync adapters                                                 |
