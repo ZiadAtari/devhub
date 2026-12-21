@@ -86,16 +86,18 @@ components:
 
 **Creative North Star: "Modular Track"**
 
-DevHub is an anodized, track-mounted engineering workbench built for daily use in a pinned browser tab. Every navigation item, machined folder tab, Home slot, and tool panel snaps onto a calibrated structural grid with 1px hairline seams, zero prose bloat, and zero decorative chrome.
+DevHub is an anodized, track-mounted engineering workbench built for daily use in a pinned browser tab. Every navigation item, folder tab, Home slot, and tool panel snaps onto a structural grid with 1px hairline seams. It avoids prose bloat and decorative chrome.
 
-The visual system rejects generic SaaS card walls, gradient brand badges, and translucent dialog mud. `DevHub Light` pairs a high-contrast anodized graphite rail (`#1b1d21`) with a warm aluminum-chalk canvas (`#f2f0ea`), while `DevHub Dark` pairs an obsidian spine (`#0a0b0d`) with machined carbon (`#131518`). All 14 built-in Style Packs (7 Dark, 7 Light) are Schema v3 packs that share the rail/slot token contract and parametric material engine.
+The visual system rejects generic SaaS card walls, gradient brand badges, and translucent dialog mud. `DevHub Light` pairs a high-contrast anodized graphite rail (`#1b1d21`) with a warm aluminum-chalk canvas (`#f2f0ea`). `DevHub Dark` pairs an obsidian spine (`#0a0b0d`) with machined carbon (`#131518`). All 14 built-in Style Packs (7 Dark, 7 Light) are Schema v3 packs that share the rail/slot token contract and parametric material engine.
 
 **Key Characteristics:**
 
-- **Command Stage & Asymmetric Track Grid:** Home opens straight into a bold date/clock stage, tactile Quick Paste deck, and single-row Quick Launch strip above an asymmetric 5 / 4 / 3 slot row (`Notes`, `Up Next`, `Standup`) and compact Tool Index.
-- **Equal 7 Dark / 7 Light Style Packs:** `DevHub Dark`, `Nord`, `Catppuccin Mocha`, `Solarized Dark`, `High Contrast`, `Wild Braun Dark`, `CRT Phosphor` paired with `DevHub Light`, `Polar Daylight`, `Catppuccin Latte`, `Solarized Light`, `High Contrast Light`, `Wild Braun Light`, and `Swiss Broadsheet`.
-- **Parametric Materials & Live Style Studio:** Orthogonal `data-mat-*`, `data-type-*`, and `data-chrome-*` axes (enclosures, keycaps, wells, tabs, borders, indicators, pure-CSS zone textures, WOFF2 font bundling, OKLCH seed-to-ramp derivation, offline photo palette extraction, and live docked Style Studio drawer) replace rigid hardcoded skins while preserving zero-CLI portability. Workspace Look offers 3 base Surfaces (`Track`, `Modules`, `Frosted`) plus a `Pack` surface option whenever a Style Pack (v2/v3) defines its own materials.
-- **CSS Cascade Layers & Customize Sections:** Core stylesheets follow the 9-layer cascade in `src/styles/layers.css` (`@layer base, primitives, app, tool, materials, pack, effects, user, responsive`), with `src/lib/` in `@layer primitives` and tool styles in `@layer tool`. Customize exposes up to 7 sections: `Appearance`, `Tools`, `Workspace`, `Data & Sync`, `Permissions`, `Secrets`, and `Network`.
+- **Command Stage and Asymmetric Track Grid:** Home opens into a bold date/clock stage, Quick Paste deck, and single-row Quick Launch strip. Below that sit an asymmetric 5 / 4 / 3 slot row (`Notes`, `Up Next`, `Standup`) and a compact Tool Index.
+- **Equal 7 Dark / 7 Light Style Packs:**
+  - Dark: `DevHub Dark`, `Nord`, `Catppuccin Mocha`, `Solarized Dark`, `High Contrast`, `Wild Braun Dark`, `CRT Phosphor`.
+  - Light: `DevHub Light`, `Polar Daylight`, `Catppuccin Latte`, `Solarized Light`, `High Contrast Light`, `Wild Braun Light`, `Swiss Broadsheet`.
+- **Parametric Materials and Live Style Studio:** Orthogonal `data-mat-*`, `data-type-*`, and `data-chrome-*` axes replace rigid hardcoded skins while preserving zero-CLI portability. They control enclosures, keycaps, wells, tabs, borders, indicators, CSS zone textures, WOFF2 fonts, OKLCH seed ramps, photo palette extraction, and the Style Studio drawer. Workspace Look offers 3 base Surfaces (`Track`, `Modules`, `Frosted`). It adds a `Pack` surface option whenever a Style Pack (v2/v3) defines its own materials.
+- **CSS Cascade Layers and Customize Sections:** Core stylesheets follow the 9-layer cascade in `src/styles/layers.css` (`@layer base, primitives, app, tool, materials, pack, effects, user, responsive`). `src/lib/` stays in `@layer primitives`, and tool styles stay in `@layer tool`. Customize exposes up to 7 sections: `Appearance`, `Tools`, `Workspace`, `Data & Sync`, `Permissions`, `Secrets`, and `Network`.
 
 ## Colors
 
@@ -117,13 +119,13 @@ Restrained neutral surfaces carry 95% of the screen while Signal Orange owns act
 
 ### Named Rules
 
-**The Rail Isolation Rule.** Navigation rail components inside `#sidebar` consume `--rail-bg`, `--rail-border`, `--rail-text`, and `--rail-muted` so two-tone light themes (dark rail + chalk canvas) maintain high legibility across every rail control.
+**The Rail Isolation Rule.** Navigation rail components inside `#sidebar` consume `--rail-bg`, `--rail-border`, `--rail-text`, and `--rail-muted`. This keeps two-tone light themes (dark rail + chalk canvas) legible across every rail control.
 
 **The Single Active Layer Rule.** Only the active navigation item, active folder-tab top cap, slot index notch, focus ring, and primary CTA carry `--accent`.
 
 ## Typography
 
-DevHub uses the platform's native sans-serif stack (`--sans`) for UI chrome and tabular monospace (`--mono`) exclusively for code, payloads, counts, and timestamps.
+DevHub uses the platform sans-serif stack (`--sans`) for UI chrome. It uses tabular monospace (`--mono`) exclusively for code, payloads, counts, and timestamps.
 
 ### Hierarchy
 
@@ -135,44 +137,44 @@ DevHub uses the platform's native sans-serif stack (`--sans`) for UI chrome and 
 
 ## Layout
 
-- **Shell Grid:** `grid-template-columns: var(--sidebar-w) minmax(0, 1fr)` (`232px` expanded, `204px` compact, `58px` collapsed icon rail). When `Home` is active in `Workbench` shell, the redundant `.topbar` collapses cleanly so the Command Stage owns the first viewport.
+- **Shell Grid:** `grid-template-columns: var(--sidebar-w) minmax(0, 1fr)` (`232px` expanded, `204px` compact, `58px` collapsed icon rail). When `Home` is active in the `Workbench` shell, the redundant `.topbar` collapses so the Command Stage owns the first viewport.
 - **12-Column Home Track (`#hm-modules.hm-track`):** `repeat(12, minmax(0, 1fr))` with `14px` gap. Supports `full` (12), `half` (6), `wide` (5), `third`/`mid` (4), and `narrow` (3) spans.
 - **Container Breakpoints (`@container pane`):**
-  - `<= 960px`: Home `wide`/`mid`/`third` reflow to `span 6`; `narrow` spans `12`.
-  - `<= 680px`: All Home slots (`half`/`wide`/`mid`/`third`/`narrow`) stack to `span 12`.
+  - `<= 960px`: Home `wide`, `mid`, and `third` reflow to `span 6`. `narrow` spans `12`.
+  - `<= 680px`: All Home slots (`half`, `wide`, `mid`, `third`, `narrow`) stack to `span 12`.
   - `<= 640px`: Tool `.io`, `.grid2`, and `.checks` grids collapse to a single column inside narrow split panes.
   - `<= 460px`: Home `.stats` KPI strip wraps to 2×2.
 - **Viewport Breakpoints (`@media`):**
-  - `<= 900px`: Sidebar collapses to `60px` icon rail; split panes stack vertically.
+  - `<= 900px`: Sidebar collapses to a `60px` icon rail. Split panes stack vertically.
   - `<= 760px`: Replaces the rail with a `min(280px, 85vw)` slide-over drawer, disables Split Pane chrome, and raises touch targets to `44px`.
   - `<= 700px`: Customize `.settings-shell` switches to a top horizontal tab strip.
-  - `<= 600px`: Tool split grids collapse to single column with zero horizontal overflow.
+  - `<= 600px`: Tool split grids collapse to a single column with zero horizontal overflow.
 
 ## Elevation & Depth
 
-Flat tonal layering with 1px structural hairlines (`--border`, `--border2`) replaces drop shadows on panels and cards (`--panel-shadow: none`, `--card-shadow: none`). Floating overlays (`.modal`, `.menu`, `.toast`, `.dh-sug`, `.studio-drawer`) use `--shadow` (`0 18px 48px rgba(0, 0, 0, 0.52)` in dark; `0 16px 40px rgba(22, 24, 27, 0.14)` in light); `.modal`, `.menu`, `.dh-sug`, and `.studio-drawer` stay 97% opaque in `Frosted` mode while `.toast` stays solid.
+Flat tonal layering with 1px structural hairlines (`--border`, `--border2`) replaces drop shadows on panels and cards (`--panel-shadow: none`, `--card-shadow: none`). Floating overlays (`.modal`, `.menu`, `.toast`, `.dh-sug`, `.studio-drawer`) use `--shadow` (`0 18px 48px rgba(0, 0, 0, 0.52)` in dark, `0 16px 40px rgba(22, 24, 27, 0.14)` in light). `.modal`, `.menu`, `.dh-sug`, and `.studio-drawer` stay 97% opaque in `Frosted` mode, while `.toast` stays solid.
 
 ## Shapes
 
-Architectural corners with tight radii (`--radius-sm: 4px`, `--radius: 6px`, `--radius-lg: 8px`) by default, scaling cleanly via `[data-radius='sharp']` (`2px / 3px / 4px`) and `[data-radius='soft']` (`8px / 10px / 14px`).
+Architectural corners use tight radii (`--radius-sm: 4px`, `--radius: 6px`, `--radius-lg: 8px`) by default. They scale through `[data-radius='sharp']` (`2px / 3px / 4px`) and `[data-radius='soft']` (`8px / 10px / 14px`).
 
 ## Components
 
-- **Buttons (`.btn`):** `34px` height (`28px` `.sm`), `6px` radius, `1px solid var(--border2)`, hover shifts to `--hover`, `:focus-visible` shows `2px solid var(--accent)`, `:disabled` drops to `0.45` opacity. Destructive `.btn.danger` stays outlined until hover/focus.
-- **Machined Folder Tabs (`.wb-tab`):** `38px` recessed trough (`--bg2`); active tab connects to `--bg` with `1px` side borders and a `2px` top `--accent` cap.
+- **Buttons (`.btn`):** `34px` height (`28px` `.sm`), `6px` radius, `1px solid var(--border2)`. Hover shifts to `--hover`, `:focus-visible` shows `2px solid var(--accent)`, and `:disabled` drops to `0.45` opacity. Destructive `.btn.danger` stays outlined until hover or focus.
+- **Machined Folder Tabs (`.wb-tab`):** `38px` recessed trough (`--bg2`). The active tab connects to `--bg` with `1px` side borders and a `2px` top `--accent` cap.
 - **Home Slots (`.hm-slot-card`):** `1px solid var(--border)` container with a `36px` `--panel2` header bar, `5px` `--accent` index notch (`.hm-slot-notch`), and `10px 12px 12px` body padding.
-- **Inputs (`.input`):** `34px` height (`28px` `.sm`), `--panel` background, `1px solid var(--border2)`, `--accent` border + `--focus-ring` on focus.
+- **Inputs (`.input`):** `34px` height (`28px` `.sm`), `--panel` background, `1px solid var(--border2)`, `--accent` border and `--focus-ring` on focus.
 
 ## Do's and Don'ts
 
 ### Do:
 
-- **Do** use Schema v1 CSS tokens (`--bg`, `--rail-bg`, `--rail-text`, `--panel`, `--accent`, `--border`) so every built-in and user-imported Theme Pack themes both the rail and workspace uniformly.
-- **Do** register new Home modules via `Hub.registerHomeWidget` / `homeWidgets` and settings panels via `Hub.registerSettingsSection`.
-- **Do** keep UI copy concise and action-oriented, tucking technical diagnostics under collapsible **Advanced** disclosures.
+- **Do** use Schema v1 CSS tokens (`--bg`, `--rail-bg`, `--rail-text`, `--panel`, `--accent`, `--border`) so built-in and imported Theme Packs style both rail and workspace.
+- **Do** register new Home modules with `Hub.registerHomeWidget` / `homeWidgets` and settings panels with `Hub.registerSettingsSection`.
+- **Do** keep UI copy concise and action-oriented. Tuck technical diagnostics under collapsible **Advanced** disclosures.
 
 ### Don't:
 
 - **Don't** add gradients to the brand badge, decorative shadows to cards, low-opacity muddy modal fills, or one-sided accent bars down rounded boxes.
-- **Don't** duplicate bulk actions (e.g., adding a separate `Show all` button alongside `All` checkbox + `Show`/`Hide`).
+- **Don't** duplicate bulk actions (for example, adding a separate `Show all` button alongside an `All` checkbox and `Show`/`Hide`).
 - **Don't** gate everyday customization (themes, slot visibility, slot width, tool visibility) behind CLI commands.

@@ -1,8 +1,6 @@
 # Neon Grid
 
-A synthwave arcade cabinet. A perspective grid scrolls toward you under a striped sun on Home, every tool group
-lights its own neon tube, the date flickers on like a sign, and a faint CRT refresh band rolls down the screen.
-Light mode is "outrun dawn": a dark violet rail against a pink sky.
+A synthwave arcade cabinet. A perspective grid scrolls under a striped sun on Home, and each tool group lights a neon tube. The date flickers like a sign, and a faint CRT refresh band rolls down the screen. Light mode is "outrun dawn": a dark violet rail against a pink sky.
 
 | Dark | Light |
 | --- | --- |
@@ -21,14 +19,12 @@ trust its custom CSS (needed for the motion). Needs DevHub v1.0.0+.
 | Brand logo asset | `brand.logo: "asset:logo"`, a wireframe mountain on a horizon. |
 | Effects | `glow` on the primary button and slot notches, `bloom` on the title and brand name, `grain` + `vignette` on the canvas. Light mode overrides them per scheme. |
 | Built-in motion | `motion.animations`: `glow-pulse` on slot notches and the primary button. |
-| customCss motion | The grid floor is `.hm-stage::after` rotated in 3D under a `perspective` on the stage; the animation only moves it with `transform`, so it stays on the compositor. Also: sign flicker, staggered "boot" of the tool grid, CRT roll, button sheen. |
+| customCss motion | The grid floor uses `.hm-stage::after` with 3D rotation under a stage `perspective`. The animation moves it with `transform` only, keeping work on the compositor. It also adds sign flicker, staggered tool-grid boot, CRT roll, and button sheen. |
 | Three fonts | Orbitron (display), Exo 2 (sans), Share Tech Mono (mono). |
 
 ## Low graphics
 
-The cabinet stays neon, but nothing moves: Low graphics sets `animation: none` and `transition: none` on every
-element, drops the backdrop blur and text shadows, and switches the effects off. All keyframes are also wrapped in
-`@media (prefers-reduced-motion: no-preference)`.
+The cabinet stays neon, but nothing moves. Low graphics sets `animation: none` and `transition: none` on every element. It also removes backdrop blur and text shadows, and disables effects. All keyframes also sit inside `@media (prefers-reduced-motion: no-preference)`.
 
 ## Regenerate
 

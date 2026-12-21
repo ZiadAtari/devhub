@@ -1,6 +1,6 @@
 # Network Access and Secrets for Tools
 
-DevHub is offline by default. This guide explains how a tool is allowed to reach the internet, how saved secrets (API keys, tokens, signing keys, 2FA seeds) are kept and used, and what you can check or turn off at any time. The first half is for people using DevHub; the second half is for tool authors and security reviewers.
+DevHub starts Offline by default. This guide explains how a tool accesses the network and how DevHub stores and uses secrets (API keys, tokens, signing keys, and 2FA seeds). The first half is for users. The second half is for tool authors and security reviewers.
 
 ---
 
@@ -8,35 +8,70 @@ DevHub is offline by default. This guide explains how a tool is allowed to reach
 
 ### The short version
 
-- **Nothing goes out while DevHub is Offline.** The badge at the bottom of the sidebar is the master switch, and DevHub always starts Offline. Builds made with an offline preset (`minimal`, `web`, `node`) can't go online at all.
-- **A tool only reaches the hosts you allowed.** When you import a tool that wants the network, the review screen lists every host it asks for, with a checkbox. Tools where you type the address (the HTTP request builder, or "Fetch keys from issuer" in JWT) ask **Let _tool_ connect to _host_?** once per host.
-- **Tools never see your secrets.** A tool asks DevHub to use a secret ("send this key to api.example.com", "give me the current 2FA code") and gets the result, not the value.
-- **Everything you allow stays in this browser.** Grants, secrets and the request log never sync, never go into backups or exports, and never leave the device.
-- **You can always see and undo it.** **Customize → Permissions** lists every grant with one-click removal. **Customize → Network** shows the last 200 requests. **Customize → Secrets** lists your secrets and where each may be sent.
+- **No outbound traffic occurs in Offline mode.** The badge at the bottom of the sidebar is the master switch. DevHub always starts Offline. Offline presets (`minimal`, `web`, and `node`) cannot switch to Online mode.
+- **A tool reaches only approved hosts.** When you import a script tool that requests network access, the import review dialog lists its code, hosts, secrets, and schedules. Choose **Import (ask before running)** to select individual hosts, secrets, and schedules when you open the tool for the first time. Tools that accept an address from you (such as the HTTP builder or JWT **Fetch keys from issuer**) prompt once per host.
+- **Tools never read secret values.** A tool requests DevHub to use a secret (for example, send a key to `api.example.com` or generate a 2FA code). DevHub returns only the result.
+- **Grants remain in this browser.** Trust grants, secrets, and the request log never sync, export, or leave the device.
+- **You can inspect and revoke access.** **Customize → Permissions** lists every grant with one-click removal. **Customize → Network** shows the last 200 requests. **Customize → Secrets** lists your secrets and where DevHub may send them.
+
+![Import review dialog for a script tool with requested hosts, secrets, and code](images/tool-permissions/1-import-review.png)
+
+_The import review dialog lists the requested hosts, secrets, and code of a script tool before you trust it._
+
+![Customize Permissions panel with granted hosts, secrets, and offline-only tools](images/tool-permissions/3-permissions.png)
+
+_Customize → Permissions lists active grants with one-click removal and offline-only built-in tools._
+
+![Password generator header with the Offline only badge](images/tool-permissions/4-offline-badge.png)
+
+_Built-in tools that handle sensitive data show an Offline only badge. DevHub blocks their network requests even in Online mode._
 
 ### Saving a secret
 
-Open **Customize → Secrets** and choose **Add secret**. Give it a name (for example `github-token`), a kind, the value, and optionally **Sent only to**: the hosts this secret may ever be sent to. A tool that declares the secret asks for it on the review screen; a tool that wants one you haven't saved yet offers a **Set up** button that opens the form with the name filled in.
+1. Open **Customize → Secrets**.
+2. Click **Add secret**.
+3. Enter a name (for example, `github-token`). Select a kind. Enter the secret value.
+4. Optional: enter allowed hosts under **Sent only to**. DevHub sends the secret only to those hosts.
 
-Secrets are encrypted with AES-GCM in this browser's IndexedDB. By default the key is a device key kept in the same browser, so there's nothing to unlock. If you want more, turn on a **passphrase**: secrets then stay locked until you unlock them, and lock again after an idle time.
+When a tool declares a secret that you did not save, it shows a **Set up** button. Click that button. DevHub opens the form with the secret name in the field.
 
-| Value                              | Where it lives                                                   | Synced or exported? |
-| ---------------------------------- | ---------------------------------------------------------------- | ------------------- |
-| Secret values                      | IndexedDB, encrypted (AES-GCM)                                   | Never               |
-| Secret names, labels, hosts        | IndexedDB, next to the values                                    | Never               |
-| Grants (hosts, secrets, schedules) | `localStorage` `capability-trust` (per-file on `file://`)        | Never               |
-| Request log (last 200)             | `localStorage` `tool-net-log`, no headers, queries or bodies     | Never               |
-| HTTP builder environments          | `localStorage` `curl-envs` (plain text, so keep keys in Secrets) | Never               |
+DevHub encrypts secrets with AES-GCM inside this browser's IndexedDB. By default, DevHub uses a non-exportable device key in the same browser. You do not need to unlock it. To add a passphrase lock, enable a **passphrase**. Secrets then remain locked until you unlock them. DevHub locks them again after an idle timeout.
+
+| Value                              | Where it lives                                                  | Synced or exported? |
+| ---------------------------------- | --------------------------------------------------------------- | ------------------- |
+| Secret values                      | IndexedDB, encrypted (AES-GCM)                                  | Never               |
+| Secret names, labels, and hosts    | IndexedDB, beside the ciphertext                                | Never               |
+| Grants (hosts, secrets, schedules) | `localStorage` `capability-trust` (per-file on `file://`)       | Never               |
+| Request log (last 200)             | `localStorage` `tool-net-log` (no headers, queries, or bodies)  | Never               |
+| HTTP builder environments          | `localStorage` `curl-envs` (plain text. Store keys in Secrets.) | Never               |
+
+![Customize Secrets panel with saved secrets and the Add a passphrase button](images/tool-secrets/secrets.png)
+
+_Customize → Secrets lists saved labels, kinds, and encryption status. It does not show secret values._
+
+![Save secret form with label, name, kind, value, and Sent only to fields](images/tool-secrets/setup.png)
+
+_The secret form lets you limit a secret to specific hosts with the Sent only to field._
+
+![Hash and HMAC tool with digests from a saved signing key](images/tool-secrets/hash.png)
+
+_Hash & HMAC signs input with a saved signing key. It does not show the key value._
 
 ### Tools that run by themselves
 
-A tool can ask to run on a schedule (from every minute to once a day) to keep a Home slot up to date. The review screen lists it with its own checkbox, and **Customize → Permissions** can turn it off or on again. A scheduled run only happens while DevHub is open, its tab is visible and, if it uses the network, DevHub is Online. It never asks you anything: if it needs your OK, the Home slot says why and waits.
+A script tool can request a schedule from every minute to once a day to refresh a Home slot. The review screen lists the schedule with its own checkbox. You can enable or disable it later in **Customize → Permissions**.
+
+A scheduled run executes only when DevHub is open and its tab is visible. If the tool uses the network, DevHub must also be Online. Scheduled runs never show approval dialogs. If a run needs approval, the Home slot shows the reason and waits.
+
+![Customize Permissions panel with an active 5-minute schedule grant](images/tool-schedule/permissions.png)
+
+_Customize → Permissions lets you revoke an active schedule grant. The tool remains installed._
 
 ### If you don't want any of this
 
-- Stay Offline. Nothing in this guide works while you are.
-- Use an offline build (`npm run devhub -- build --preset minimal`, `web` or `node`): their Content-Security-Policy is `connect-src 'none'`, so the browser itself blocks every request.
-- Build an online build without tool network access: `toolNetwork: false` in `devhub.config.json`, or `--tool-network off` on the CLI. Sync still works; tools can't call out.
+- Remain Offline. None of these network features run in Offline mode.
+- Build an offline preset (`npm run devhub -- build --preset minimal`, `web`, or `node`). Its Content-Security-Policy sets `connect-src 'none'`, so the browser blocks all outbound requests.
+- Disable tool networking in an online build. Set `toolNetwork: false` in `devhub.config.json`. You can also pass `--tool-network off` on the CLI. Sync continues to work, and tools cannot send requests.
 
 ---
 
@@ -58,24 +93,39 @@ flowchart LR
   C4 -- yes --> F["fetch(credentials: 'omit')"] --> R["Response back to the worker\n(secret values never included)"]
 ```
 
-1. The tool declares what it needs in `permissions` (see [Building Tools 1.6](building-tools.md#16-permissions-network-hosts-secrets-and-offline-only)): `network.hosts`, `network.userHosts`, `network.stream`, `secrets`, `schedule`, or `network: "never"` to promise it stays offline.
-2. The user grants all or part of it on the review screen. The grant is pinned to a SHA-256 digest of the code plus the permissions, so changing either asks again.
-3. At run time the worker sends each request to the broker in the page. The broker checks, in order: the Online switch and build policy, the host grant, each `{{secret:id}}` (declared, granted, bound to the request's host, and allowed by the saved secret's own **Sent only to** list), then the rate and size limits. Only then does it fill in secret values and call `fetch` with `credentials: 'omit'`.
-4. A request that carries a secret never follows a redirect. Any redirect must stay on a host the tool may reach.
+1. The tool declares its needs in `permissions` (see [Building Tools 1.6](building-tools.md#16-permissions-network-hosts-secrets-and-offline-only)). Available fields include `network.hosts`, `network.userHosts`, `network.stream`, `secrets`, `schedule`, and `network: "never"`.
+2. The user approves all or part of those permissions on the review screen. DevHub pins the grant to a SHA-256 digest of the tool code plus its permissions. If you change the code or the permissions, DevHub invalidates the grant and prompts again.
+3. At runtime, the worker sends each request to the broker on the main page. The broker checks the Online switch and build policy, then the host grant. Next, it checks each `{{secret:id}}` against the tool's declarations, grants, and the secret's **Sent only to** list. Last, it checks rate and size limits.
+4. After every check passes, the broker inserts secret values and calls `fetch` with `credentials: 'omit'`.
+5. A request that carries a secret never follows a redirect. Any other redirect must remain on a host that the tool may reach.
 
-Secret operations that don't need the network (`helpers.secrets.totp`, `sign`, `signJwt`) run in the page too, and return only the result.
+Secret operations that do not need the network (`helpers.secrets.totp`, `sign`, and `signJwt`) also run on the main page and return only the result.
+
+![Review Sandboxed Scripts dialog for npm Latest with a request for registry.npmjs.org](images/tool-network/review.png)
+
+_The review dialog for npm Latest requests access to `https://registry.npmjs.org`._
+
+![JWT tool with a valid RS256 signature from issuer keys](images/tool-network/jwt-verified.png)
+
+_JWT checks an RS256 signature after it fetches keys from an approved issuer host._
+
+![Customize Network panel with recent tool requests and the Relays section](images/tool-network/network.png)
+
+_Customize → Network logs method, host, path, status, size, and duration without headers, query strings, or bodies._
 
 ### What the sandbox removes
 
-Script tools run in a `blob:` Web Worker. Before the tool's code runs, DevHub replaces these on the worker's global **and on every prototype that defines them**, so they can't be recovered with `WorkerGlobalScope.prototype.fetch.call(self, ...)`:
+Script tools run inside a `blob:` Web Worker. Before user code executes, DevHub replaces these APIs on the worker global object and on every prototype that defines them:
 
 `fetch`, `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport`, `EventSource`, `importScripts`, `navigator`, `Worker`, `SharedWorker`, `indexedDB`, `caches`, `BroadcastChannel`, `webkitRequestFileSystem`, `webkitResolveLocalFileSystemURL`.
 
-- `Worker` is gone because a nested worker starts with a fresh global, including a working `fetch`.
-- `indexedDB` is gone because it holds the secret store and the device key.
-- Dynamic `import()` of a URL is blocked by the page's CSP (`script-src` has no hosts).
+If DevHub replaces them on prototypes, scripts cannot recover them with calls such as `WorkerGlobalScope.prototype.fetch.call(self, ...)`.
 
-The smoke test (`npm run smoke`, section 12) imports a probe tool that tries each of these, plus an ungranted host and an undeclared secret, and fails if any of them works or if any request other than the granted one reaches the network.
+- DevHub removes `Worker` because a nested worker starts with a fresh global object that includes `fetch`.
+- DevHub removes `indexedDB` because it stores the secret vault and device key.
+- The page CSP (`script-src` allows no remote hosts) blocks dynamic `import()` of a URL.
+
+The smoke test (`npm run smoke`, section 12) imports a probe tool that tries each blocked API, an ungranted host, and an undeclared secret. The test fails if any blocked call succeeds or if any ungranted request reaches the network.
 
 ### Limits
 
@@ -87,15 +137,15 @@ The smoke test (`npm run smoke`, section 12) imports a probe tool that tries eac
 | Request or response size      | 10 MB                                      |
 | Request headers               | 50                                         |
 | Secret value size             | 64 KB                                      |
-| Streamed response             | 10 MB and 10 minutes in all                |
+| Streamed response             | 10 MB and 10 minutes total                 |
 | Schedule                      | Every 1 minute to once a day               |
 | Script time                   | 2 s, paused while a DevHub call is pending |
 
 ### What DevHub can't protect against
 
-- **The host you allow sees what you send it.** If you let a tool send your API key to a server, that server has the key. **Sent only to** on each secret is how you make sure a key only ever goes to its own service.
-- **A server can echo a secret back.** The broker fills secrets into requests, and the response goes to the tool. A tool that you allowed to send a secret to a host that echoes requests could read it in the response. Only grant hosts you trust.
-- **Someone with access to your browser profile** can use your secrets in device mode. Use a passphrase if that matters to you.
-- **Relays see everything.** A relay you add under **Customize → Network** receives every request for its host, secrets included.
+- **An allowed host receives what you send.** If you let a tool send an API key to a server, that server receives the key. Use **Sent only to** to limit each secret to its own service.
+- **A server can echo a secret back.** The broker inserts secrets into requests and returns the response to the tool. If an allowed host echoes requests, the tool could read the secret in the response. Approve only hosts that you trust.
+- **Browser profile access exposes device-mode secrets.** Anyone who accesses your browser profile can decrypt secrets in device mode. Enable a passphrase if you need stronger local protection.
+- **Relays read all forwarded traffic.** If you configure a relay under **Customize → Network**, the relay receives every request for its host, including secrets.
 
-Found a way around any of this? Please report it privately, as described in [SECURITY.md](../SECURITY.md).
+If you find a way to bypass these controls, report it privately with [SECURITY.md](../SECURITY.md).

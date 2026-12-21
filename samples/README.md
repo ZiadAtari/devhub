@@ -1,12 +1,11 @@
 # DevHub samples
 
-Reference Style Packs and custom tools that show what DevHub can do. Each one is a working file you can
-import as-is, plus the script that generates it, so you can read how it's built and start your own from it.
+Reference Style Packs and custom tools show what DevHub can do. Import each working file directly. Each sample also includes its generator script so you can read how it works and start your own.
 
 - **Style Packs** change how DevHub looks and moves. Import one from **Customize → Themes → Import pack…**.
 - **Custom tools** add new tools to the sidebar. Import one from **Customize → Tools → Import tool**.
 
-Both are plain JSON. Packs with custom CSS and tools with scripts ask for your consent on import, and every sample except npm Latest, Ask an LLM and CI Status works offline.
+Both formats are plain JSON. Packs with custom CSS and tools with scripts ask for your consent on import. Every sample except npm Latest, Ask an LLM, and CI Status works offline.
 
 ## Style Packs
 
@@ -24,9 +23,7 @@ Both are plain JSON. Packs with custom CSS and tools with scripts ask for your c
 <img src="packs/prism/screenshots/light-home-hover.webp" width="32%" alt="Prism, light">
 </p>
 
-All three are dual packs (dark and light), Schema v3, and need DevHub v1.0.0 or newer. Every
-animation sits in `customCss` or `motion`, so **Low graphics** (Customize → Appearance → Performance) and the
-system's reduce-motion setting turn all of it off and leave a still version of the same look.
+All three packs use Schema v3 with dark and light schemes, and require DevHub v1.0.0 or newer. Every animation sits in `customCss` or `motion`. **Low graphics** (Customize → Appearance → Performance) and the system reduce-motion setting disable all animations and keep a still version.
 
 ### Regenerating a pack
 
@@ -34,9 +31,7 @@ system's reduce-motion setting turn all of it off and leave a still version of t
 node samples/packs/neon-grid/build.mjs
 ```
 
-The generators need only Node 20+ and npm: fonts are downloaded from Fontsource on first run and cached in
-`samples/packs/.cache/` (git-ignored). Each one validates the pack with DevHub's own importer and refuses to write
-it if anything would be dropped on import, and `test/samples/packs.test.js` checks the committed JSON the same way.
+The generators require only Node 20+ and npm. On first run, they download fonts from Fontsource and cache them in `samples/packs/.cache/` (git-ignored). Each generator validates the pack with DevHub's importer and refuses to write if the importer drops any field. `test/samples/packs.test.js` validates the committed JSON the same way.
 Shared helpers (fonts, SVG data URIs, staggered delays, prettier output) are in [`packs/_kit/kit.mjs`](packs/_kit/kit.mjs).
 
 ## Custom tools
@@ -45,7 +40,7 @@ Shared helpers (fonts, SVG data URIs, staggered delays, prettier output) are in 
 | --- | --- |
 | [Flame Graph](tools/flame-graph/) | Paste collapsed stacks or a Chrome/Node `.cpuprofile` and explore an interactive flame graph (click to zoom, wheel, search highlight, PNG export). |
 | [Easing Lab](tools/easing-lab/) | Drag cubic-bezier handles or tune a spring, watch live previews, copy the CSS. |
-| [Pixel Inspector](tools/pixel-inspector/) | Drop or paste a screenshot, zoom, measure gaps with edge snapping, pick colours and check WCAG contrast. |
+| [Pixel Inspector](tools/pixel-inspector/) | Drop or paste a screenshot, zoom, measure gaps with edge snapping, pick colors, and test WCAG contrast. |
 | [Authenticator](tools/totp/) | 2FA codes from seeds saved in **Customize → Secrets**. Shows how a tool uses a secret without ever seeing it. |
 | [npm Latest](tools/npm-latest/) | Paste a `package.json` and see which dependencies are behind their latest npm release. Shows how a tool uses the network through DevHub, limited to the one host it declares. |
 | [Ask an LLM](tools/ask-llm/) | Send text to Claude, OpenAI, OpenRouter or a local model and watch the answer stream in. Shows streamed responses, `helpers.show` and API keys the tool never sees. |

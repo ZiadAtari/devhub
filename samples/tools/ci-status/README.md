@@ -8,9 +8,9 @@ See whether your GitHub Actions builds are green, right on DevHub's Home page.
 
 You want to know when a build breaks without keeping a GitHub tab open:
 
-- **List repositories,** one per line, as `owner/repo` or `owner/repo@branch` (a full `https://github.com/owner/repo` link works too; `#` starts a comment). Press **Run**.
-- Each repository gets one line, from the newest run of each of its workflows: red when one failed, yellow while one is running, green when all passed. Failures are listed first.
-- **On Home:** the tool has a Home slot that shows its latest result. DevHub runs it again **every 5 minutes** while DevHub is open, the tab is visible and DevHub is Online, with the repositories you last ran it with. **Refresh** in the slot runs it now; **Open** goes to the tool.
+- **List repositories:** enter one per line as `owner/repo` or `owner/repo@branch`. Full `https://github.com/owner/repo` links work too, and `#` starts a comment. Press **Run**.
+- Each repository shows one line from the newest run of each workflow: red if one failed, yellow while one runs, green if all passed. The tool lists failures first.
+- **On Home:** a Home slot shows the latest result. While DevHub is open, visible, and Online, it runs again **every 5 minutes** using your last repositories. Click **Refresh** to run now, or **Open** to open the tool.
 
 ![The tool view](screenshots/tool.png)
 
