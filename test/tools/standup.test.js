@@ -96,6 +96,31 @@ describe('buildStandup with custom columns', () => {
     expect(s.markup).toContain('*Blocked*\n- T-3 Ticket T-3');
     expect(s.counts).toEqual({ done: 1, worked: 1, today: 2, blocked: 1 });
   });
+
+  it('keeps done tickets when a Done column is renamed mid-day via toRole', () => {
+    const tasks = [
+      tk('T-1', {
+        status: 'done',
+        log: [
+          {
+            at: at('2026-12-08T15:00:00'),
+            kind: 'event',
+            text: 'In progress → Done',
+            toStatus: 'done',
+            toRole: 'done',
+          },
+        ],
+      }),
+    ];
+    const s = buildStandup(tasks, {
+      now,
+      roleOf: status => (status === 'done' ? 'done' : 'todo'),
+      doneNames: ['Shipped'],
+      dayName: () => 'Tuesday',
+    });
+    expect(s.markup).toContain('- Done: T-1 Ticket T-1');
+    expect(s.counts.done).toBe(1);
+  });
 });
 
 describe('tasksHomeWidget', () => {

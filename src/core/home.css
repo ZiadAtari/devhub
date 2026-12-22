@@ -478,8 +478,8 @@
   .next {
     flex: 1;
     overflow: auto;
-    max-height: 220px;
-    padding: 6px;
+    max-height: 240px;
+    padding: 6px 10px 10px 6px;
   }
   .next-item {
     display: flex;

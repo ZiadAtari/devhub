@@ -45,7 +45,7 @@ Paste an error, log, JWT, curl command, TLS certificate, or data blob anywhere. 
 
 | Kit | Included Tools |
 | --- | --- |
-| `work` | Tasks (board, list, subtasks, blockers, work log, backups, Home Notes and Standup), Snippets (`{{placeholders}}`), Git helpers (branches, Conventional Commits, linter) |
+| `work` | Tasks (custom workflow columns, board, list, nested subtasks, blockers, work log, backups, Home Notes, and Standup), Snippets (`{{placeholders}}`), Git helpers (branches, Conventional Commits, linter) |
 | `debug` | Error lens (JS, Python, Java, .NET, Go, Rust, Ruby, PHP, Node `ERR_*`). Log analyzer. Text inspector (zero-width, confusables, mojibake). Diff. Regex tester (worker-isolated anti-ReDoS). Error and status codes. |
 | `transform` | JSON (formatter, lossless tree, JSONPath/jq). Convert data (JSON/YAML/XML/CSV/TSV/.env/Query/Markdown/SQL). Encode/Decode. SQL format and lint. JSON → types (TS, Zod, Go, Python, C#, Java, Kotlin, Rust, JSON Schema). Text tools. Numbers and bits. Timestamps. Markdown preview. |
 | `inspect` | JWT, Hash and HMAC, ID inspector (UUID v1–v7, ULID, ObjectId, KSUID, Snowflake) |

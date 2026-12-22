@@ -216,4 +216,20 @@ describe('editor code block and inline formatting', () => {
     expect(surface.querySelector('pre')).toBeNull();
     expect(surface.textContent).toBe('```ASD');
   });
+
+  it('sets spellcheck="false" on code blocks created from typing, toolbar, and loaded markdown', () => {
+    const ed = createEditor(host, { value: '```\nconst x = 1;\n```' });
+    const loadedPre = ed.input.querySelector('pre.md-pre');
+    expect(loadedPre).toBeTruthy();
+    expect(loadedPre.getAttribute('spellcheck')).toBe('false');
+
+    ed.input.innerHTML = '<p>```</p>';
+    const text = ed.input.firstChild.firstChild;
+    setSelection(text, text.length);
+    ed.input.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const spawnedPre = ed.input.querySelector('pre.md-pre');
+    expect(spawnedPre).toBeTruthy();
+    expect(spawnedPre.getAttribute('spellcheck')).toBe('false');
+  });
 });

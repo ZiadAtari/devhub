@@ -194,6 +194,7 @@ export function openTicket(id, isNew, trail) {
   $('[data-f=due]', B).value = t.due;
   $('[data-f=tags]', B).value = t.tags.join(', ');
   $('[data-f=people]', B).value = t.people.join(', ');
+  $('[data-f=people]', B).title = t.people.join(', ');
   const upd = patch => {
     DB.update(t.id, patch);
     renderMeta();
@@ -240,6 +241,7 @@ export function openTicket(id, isNew, trail) {
   $('[data-f=people]', B).addEventListener('change', e => {
     const people = normalizePeople(e.target.value);
     e.target.value = people.join(', ');
+    e.target.title = people.join(', ');
     upd({ people });
   });
   if (prev) $('#tk-back', B).addEventListener('click', () => jump(prev));

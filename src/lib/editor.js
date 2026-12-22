@@ -181,9 +181,16 @@ export function createEditor(host, opts) {
       restoring = false;
     }
   };
+  function disablePreSpellcheck() {
+    ed.querySelectorAll('pre.md-pre').forEach(p => {
+      p.spellcheck = false;
+      p.setAttribute('spellcheck', 'false');
+    });
+  }
   function load(md) {
     value = md || '';
     ed.innerHTML = value.trim() ? render(value, rOpts()) : '<p><br></p>';
+    disablePreSpellcheck();
     undoStack = [{ html: ed.innerHTML, path: null }];
     redoStack = [];
     empty();
@@ -351,6 +358,8 @@ export function createEditor(host, opts) {
       const pre = document.createElement('pre');
       pre.className = 'md-pre';
       pre.dataset.lang = '';
+      pre.spellcheck = false;
+      pre.setAttribute('spellcheck', 'false');
       pre.textContent = '\n';
       ed.appendChild(pre);
       const rr = document.createRange();
@@ -384,6 +393,8 @@ export function createEditor(host, opts) {
     const pre = document.createElement('pre');
     pre.className = 'md-pre';
     pre.dataset.lang = '';
+    pre.spellcheck = false;
+    pre.setAttribute('spellcheck', 'false');
     pre.textContent = text + '\n';
     startBlock.before(pre);
     blocks.forEach(b => b.remove());
@@ -419,6 +430,8 @@ export function createEditor(host, opts) {
       const pre = document.createElement('pre');
       pre.className = 'md-pre';
       pre.dataset.lang = '';
+      pre.spellcheck = false;
+      pre.setAttribute('spellcheck', 'false');
       pre.textContent = body + '\n';
       return pre;
     };
@@ -650,8 +663,7 @@ export function createEditor(host, opts) {
     }
     if (key === 'Enter') {
       if (before.startsWith('```')) {
-        spawnFenceIfNeeded();
-        return true;
+        return spawnFenceIfNeeded();
       }
       if (/^(---|\*\*\*|___)$/.test(before)) {
         clear();
@@ -1122,6 +1134,8 @@ export function createEditor(host, opts) {
       const pre = document.createElement('pre');
       pre.className = 'md-pre';
       pre.dataset.lang = '';
+      pre.spellcheck = false;
+      pre.setAttribute('spellcheck', 'false');
       pre.textContent = body + '\n';
       const blk = r && topBlockOf(r.startContainer, r.startOffset);
       if (blk && (blk.nodeType === 3 || /^(P|DIV)$/.test(blk.tagName))) {
@@ -1141,6 +1155,7 @@ export function createEditor(host, opts) {
     if (md == null) return; // plain one-liner: let the browser paste it
     e.preventDefault();
     html(render(md, rOpts()) || esc(md));
+    disablePreSpellcheck();
     changed();
   });
   ed.addEventListener('focus', () => root.classList.add('is-focused'));

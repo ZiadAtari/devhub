@@ -82,7 +82,7 @@ Data backups (`exportBackup()`), writes to a linked `devhub-data.json` file, and
   "savedAt": 1765660000000,
   "exportedAt": "2026-12-13T21:06:40.000Z",
   "data": {
-    "tasks": { "prefix": "T", "seq": 12, "tasks": [] },
+    "tasks": { "prefix": "T", "seq": 12, "columns": [], "tasks": [] },
     "snippets": { "items": [] },
     "custom-tools": { "items": [] }
   }
@@ -106,14 +106,14 @@ flowchart TD
   S2 -- No --> S3{"One side undefined?"}
   S3 -- Yes --> KD["Keep defined side (edit beats delete)"]
   S3 -- No --> S4{"Both modified — key type?"}
-  S4 -- "'tasks'" --> MT["mergeTasks: union log & resources, max(time), newer ticket scalars, renumber clashing new IDs"]
+  S4 -- "'tasks'" --> MT["mergeTasks: merge columns by ID, union log & resources, max(time), newer ticket scalars, renumber clashing new IDs"]
   S4 -- "{ items: [{ id }] } or [{ id }]" --> MI["mergeItems: per-id merge (deleted vs untouched -> drop, both edited -> higher updated wins)"]
   S4 -- "Other scalar / array" --> LW["Keep newer doc savedAt"]
 ```
 
 ### Merge Guarantees
 
-- **`tasks` (`mergeTasks`):** If two copies create new tickets with the same ID, `mergeTasks` renumbers `ours` to `${prefix}-${++seq}` and adds a note to the toast. `mergeTasks` combines `log` entries in time order and combines `resources`. It selects `Math.max(o.time, t.time)` and advances `seq` past all ticket numbers. It escapes regex metacharacters in `prefix`.
+- **`tasks` (`mergeTasks`):** If two copies create new tickets with the same ID, `mergeTasks` renumbers `ours` to `${prefix}-${++seq}` and adds a note to the toast. `mergeTasks` combines `log` entries in time order and combines `resources`. It selects `Math.max(o.time, t.time)` and advances `seq` past all ticket numbers. It escapes regex metacharacters in `prefix`. It merges custom `columns` by ID with `mergeItems`. When both copies edit the same column, it keeps the copy with the newer `savedAt` value.
 - **ID-based collections:** `mergeItems` merges any `{ items: [{ id, updated }] }` or `[{ id, updated }]` collection item by item. Built-in tools such as `snippets` and `custom-tools` use this shape. Arrays without `.id` objects skip `mergeItems` and use document-level `savedAt` instead.
 - **Same-origin browser tabs:** `storage.js` listens to `window.addEventListener('storage', ...)` for `devhub:data` updates. Open tabs in the same browser synchronize immediately.
 - **Coalesced writes:** `data.set()` collects `localStorage` writes with a 250 ms delay (`PERSIST_DELAY_MS`). It writes all queued changes on `pagehide`, `beforeunload`, and `visibilitychange`.

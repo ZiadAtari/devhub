@@ -247,4 +247,13 @@ describe('custom columns', () => {
     DB.update(blocker.id, { status: 'shipped' });
     expect(DB.openBlockers(DB.get(todo.id))).toEqual([]);
   });
+
+  it('records toStatus and toRole on status transition events', () => {
+    const t = DB.create({ title: 'Finish PR', status: 'todo' });
+    DB.update(t.id, { status: 'done' });
+    const ev = DB.get(t.id).log.find(e => e.kind === 'event' && e.toRole === 'done');
+    expect(ev).toBeTruthy();
+    expect(ev.toStatus).toBe('done');
+    expect(ev.toRole).toBe('done');
+  });
 });

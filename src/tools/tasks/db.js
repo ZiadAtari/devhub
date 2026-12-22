@@ -122,13 +122,14 @@ export function resTitle(kind, v) {
 }
 
 // History lines. The same line twice within 10 minutes is kept once.
-function logEvent(t, at, text) {
+function logEvent(t, at, text, extra) {
   const last = t.log[t.log.length - 1];
   if (last && last.kind === 'event' && last.text === text && at - last.at < 10 * 6e4) {
     last.at = at;
+    if (extra) Object.assign(last, extra);
     return;
   }
-  t.log.push({ at, kind: 'event', text });
+  t.log.push(extra ? { at, kind: 'event', text, ...extra } : { at, kind: 'event', text });
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export function normalizePeople(raw) {
@@ -491,7 +492,10 @@ export const DB = {
     if (!t) return;
     const unblocked = [];
     if (patch.status && patch.status !== t.status) {
-      logEvent(t, Date.now(), `${statusName(t.status)} → ${statusName(patch.status)}`);
+      logEvent(t, Date.now(), `${statusName(t.status)} → ${statusName(patch.status)}`, {
+        toStatus: patch.status,
+        toRole: this.roleOf(patch.status),
+      });
       if (this.isDone(patch.status)) {
         t.doneAt = Date.now();
         if (this.state.active && this.state.active.id === t.id) this.stopWork(true);

@@ -2,10 +2,10 @@
 
 ## Unreleased
 
-- **Customizable Tasks workflow columns:** Add, rename, reorder, and delete Board columns from the Tasks `⋯` menu. Map each column to a Backlog, To do, Active, Blocked, or Done role, and migrate tickets with undo when you delete a column.
-- **Nested subtasks in Tasks Board and List views:** Expand an inline subtask tray on Board cards (with a status selector per subtask and orphan fallback when a search matches only the subtask) and browse a collapsible tree in List view. Toggle **Nest subtasks** and **Show archived** from the `⋯` menu.
-- **Compact People and Tags rows in Tasks:** Task cards and list rows show People as overlapping monogram chips and Tags as `#tag` labels on a single row, capping overflow with a `+N` counter.
-- **Rich-text editor code block and undo fixes:** Wrapping a multi-line selection in a code block now replaces the selected lines in place. Typing ```` ``` ```` opens an untyped code block immediately and puts any trailing text inside the block. Added `Ctrl/Cmd+Z` Undo and `Ctrl/Cmd+Shift+Z` / `Ctrl+Y` Redo across ticket descriptions and notes.
+- **Customizable Tasks workflow columns:** Add, rename, reorder, and delete Board columns from the Tasks `⋯` menu. Map each column to a Backlog, To do, Active, Blocked, or Done role. Migrate tickets with Undo when you delete a column, and undo column edits (add, rename, reorder, role change). Status transitions store the target role so Standup stays accurate after a rename.
+- **Nested subtasks in Tasks Board and List views:** Expand a recursive subtask tray on Board cards. Each subtask includes a status selector, and orphaned matches show a parent chip. Browse a collapsible tree in List view with single-line rows and connectors. Toggle **Nest subtasks** and **Show archived** from the keyboard-accessible `⋯` menu.
+- **Compact People and Tags rows in Tasks:** Task cards and list rows show People as overlapping monogram chips and Tags as `#tag` labels on one row. Overflow uses a `+N` counter with tooltips and keyboard-accessible labels.
+- **Rich-text editor code block and undo fixes:** Wrapping a multi-line selection in a code block replaces only the selected lines in place. Typing ```` ``` ```` opens an untyped code block immediately and puts any trailing text inside the block with `spellcheck="false"`. Added `Ctrl/Cmd+Z` Undo and `Ctrl/Cmd+Shift+Z` / `Ctrl+Y` Redo across ticket descriptions and notes.
 - **Documentation audit and ASD-STE100 rewrite:** All 25 documentation files (root guides, `docs/`, and `samples/`) were audited against the codebase and rewritten to follow ASD-STE100 rules for clarity and readability. All existing Mermaid diagrams and screenshots are preserved, and the remaining `docs/images/` screenshots are embedded in `docs/network-and-secrets.md`.
 
 ## 1.1.0

@@ -57,7 +57,13 @@ export function buildStandup(tasks, opts = {}) {
     if (!recent.length) continue;
     const finished =
       roleOf(t.status) === 'done' &&
-      recent.some(e => e.kind === 'event' && doneNames.some(n => e.text.endsWith(' → ' + n)));
+      recent.some(
+        e =>
+          e.kind === 'event' &&
+          (e.toRole === 'done' ||
+            (e.toStatus && roleOf(e.toStatus) === 'done') ||
+            doneNames.some(n => e.text.endsWith(' → ' + n))),
+      );
     const notes = recent.filter(e => e.kind === 'note');
     const line = ref(t) + (notes.length ? ` (${gist(notes[notes.length - 1].text)})` : '');
     if (finished) done.push(line);

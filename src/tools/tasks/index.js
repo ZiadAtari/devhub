@@ -83,7 +83,7 @@ function renderTagsCompact(tags, maxVisible = 2) {
   const shown = tags.slice(0, maxVisible);
   const extra = tags.length - shown.length;
   const tip = `Tags: ${tags.map(g => '#' + g).join(', ')}`;
-  return `<div class="tag-strip" title="${esc(tip)}">${shown.map(g => `<span class="badge tag">#${esc(g)}</span>`).join('')}${extra > 0 ? `<span class="tag-more">+${extra}</span>` : ''}</div>`;
+  return `<div class="tag-strip" tabindex="0" title="${esc(tip)}" aria-label="${esc(tip)}">${shown.map(g => `<span class="badge tag">#${esc(g)}</span>`).join('')}${extra > 0 ? `<span class="tag-more">+${extra}</span>` : ''}</div>`;
 }
 
 function renderAvatarsCompact(people, maxVisible = 3) {
@@ -91,7 +91,18 @@ function renderAvatarsCompact(people, maxVisible = 3) {
   const shown = people.slice(0, maxVisible);
   const extra = people.length - shown.length;
   const tip = `People: ${people.join(', ')}`;
-  return `<div class="avatar-stack" title="${esc(tip)}" aria-label="${esc(tip)}">${shown.map(p => `<span class="avatar-chip">${esc(initials(p))}</span>`).join('')}${extra > 0 ? `<span class="avatar-chip more">+${extra}</span>` : ''}</div>`;
+  return `<div class="avatar-stack" role="img" title="${esc(tip)}" aria-label="${esc(tip)}">${shown.map(p => `<span class="avatar-chip">${esc(initials(p))}</span>`).join('')}${extra > 0 ? `<span class="avatar-chip more">+${extra}</span>` : ''}</div>`;
+}
+
+function hasVisibleAncestor(t, visibleIds) {
+  let cur = DB.parentOf(t);
+  let depth = 0;
+  while (cur && depth < 50) {
+    if (visibleIds.has(cur.id)) return true;
+    cur = DB.parentOf(cur);
+    depth++;
+  }
+  return false;
 }
 
 function cardHTML(t, opts = {}) {
@@ -126,37 +137,43 @@ function cardHTML(t, opts = {}) {
     (notes ? `<span class="meta-i" title="Notes">${icon('note', 12)} ${notes}</span>` : '');
   const hasFoot = t.tags.length || t.people.length;
   const cols = DB.columns();
-  const subTray =
-    nest && subs.length && expanded
-      ? `<div class="sub-tray">${subs
-          .map(sub => {
-            const subIsDone = DB.isDone(sub);
-            const subRole = DB.roleOf(sub);
-            return `<div class="sub-row${subIsDone ? ' is-done' : ''}" data-sub-id="${esc(sub.id)}">
-              <button type="button" class="sub-row-open" data-open="${esc(sub.id)}"><span class="tid">${esc(sub.id)}</span><span class="sub-row-t">${sub.title ? esc(sub.title) : '<span class="faint">Untitled</span>'}</span></button>
-              <div class="sub-row-meta">
-                <span class="sub-status-pill" title="Change ${esc(sub.id)} status"><span class="sdot s-${esc(sub.status)} sr-${esc(subRole)}"></span><select class="sub-status" data-sub-status="${esc(sub.id)}" aria-label="Status for ${esc(sub.id)}">${cols.map(c => `<option value="${esc(c.id)}"${c.id === sub.status ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></span>
-                ${renderAvatarsCompact(sub.people, 2)}
-              </div>
-            </div>`;
-          })
-          .join('')}</div>`
-      : '';
+  const renderSubRows = (list, depth = 0, seen = new Set()) => {
+    const out = [];
+    list.forEach(sub => {
+      if (seen.has(sub.id)) return;
+      seen.add(sub.id);
+      const subIsDone = DB.isDone(sub);
+      const subRole = DB.roleOf(sub);
+      const indentCls = depth > 0 ? ' sub-nested' : '';
+      out.push(`<div class="sub-row${subIsDone ? ' is-done' : ''}${indentCls}" data-sub-id="${esc(sub.id)}" data-sub-depth="${depth}">
+        <button type="button" class="sub-row-open" data-open="${esc(sub.id)}"><span class="tid">${esc(sub.id)}</span><span class="sub-row-t">${sub.title ? esc(sub.title) : '<span class="faint">Untitled</span>'}</span></button>
+        <div class="sub-row-meta">
+          <span class="sub-status-pill" title="Change ${esc(sub.id)} status"><span class="sdot s-${esc(sub.status)} sr-${esc(subRole)}"></span><select class="sub-status" data-sub-status="${esc(sub.id)}" aria-label="Status for ${esc(sub.id)}">${cols.map(c => `<option value="${esc(c.id)}"${c.id === sub.status ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select><span class="sub-status-chev" aria-hidden="true">${icon('chevron-down', 12)}</span></span>
+          ${renderAvatarsCompact(sub.people, 2)}
+        </div>
+      </div>`);
+      const kids = DB.subtasks(sub).filter(x => !x.archived || sub.archived);
+      if (kids.length && depth < 10) {
+        out.push(...renderSubRows(kids, depth + 1, seen));
+      }
+    });
+    return out;
+  };
+  const subTray = nest && subs.length && expanded ? `<div class="sub-tray">${renderSubRows(subs).join('')}</div>` : '';
+  const priBadge = t.priority <= 2 ? `<span class="pri-badge">${PRI[t.priority]}</span>` : '';
   const subToggle =
     nest && subs.length
       ? `<button type="button" class="sub-toggle" data-toggle-sub="${esc(t.id)}" aria-expanded="${expanded}" title="${expanded ? 'Collapse' : 'Expand'} subtasks">${expanded ? '▾' : '▸'} ${subDone}/${subs.length}</button>`
-      : t.priority <= 2
-        ? `<span class="pri-badge">${PRI[t.priority]}</span>`
-        : '';
+      : '';
   const parentChip =
     parent && (isOrphan || !nest)
       ? `<span class="card-parent" title="Subtask of ${esc(parent.id)}: ${esc(parent.title)}">↳ ${esc(parent.id)}</span>`
       : '';
   return `<article class="card pr-${t.priority}${t.archived ? ' archived' : ''}${isDone ? ' is-done' : ''}${working ? ' is-working' : ''}${blockers.length ? ' is-blocked' : ''}" draggable="true" data-id="${esc(t.id)}">
-    <div class="card-top"><span class="pdot" aria-hidden="true"></span><span class="tid">${esc(t.id)}</span>${parentChip}${working ? '<span class="card-working"><span class="pulse"></span>Working</span>' : ''}<span class="spacer"></span>${subToggle}</div>
+    <div class="card-top"><span class="pdot" aria-hidden="true"></span><span class="tid">${esc(t.id)}</span>${parentChip}${working ? '<span class="card-working"><span class="pulse"></span>Working</span>' : ''}<span class="spacer"></span>${priBadge}${subToggle}</div>
     <div class="card-title"><button type="button" class="card-open" data-open="${esc(t.id)}">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}</button></div>
     ${meta ? `<div class="card-meta">${meta}</div>` : ''}
-    ${hasFoot ? `<div class="card-foot">${renderTagsCompact(t.tags, 2) || '<span></span>'}${renderAvatarsCompact(t.people, 3)}</div>` : ''}
+    ${hasFoot ? `<div class="card-foot">${renderTagsCompact(t.tags, t.people.length ? 1 : 2) || '<span></span>'}${renderAvatarsCompact(t.people, 3)}</div>` : ''}
     ${nest && subs.length ? `<div class="sub-prog" aria-hidden="true"><i style="width:${Math.round((subDone / subs.length) * 100)}%"></i></div>` : ''}
     ${subTray}
   </article>`;
@@ -171,7 +188,7 @@ function listBadges(t, opts = {}) {
       ? ` <span class="faint mono" style="font-size:11px">↳ ${esc(p.id)}</span>`
       : '') +
     (b.length ? ` <span class="meta-i blk">${icon('lock', 12)} ${esc(b.map(x => x.id).join(', '))}</span>` : '') +
-    (subs.length && !isChild
+    (subs.length
       ? ` <span class="meta-i">${icon('tree', 12)} ${subs.filter(s => DB.isDone(s)).length}/${subs.length}</span>`
       : '')
   );
@@ -379,10 +396,7 @@ DevHub.register({
             const items = tasks
               .filter(t => {
                 if (t.status !== s.id) return false;
-                if (U.nest) {
-                  const p = DB.parentOf(t);
-                  if (p && !DB.parentOf(p) && visibleIds.has(p.id)) return false;
-                }
+                if (U.nest && hasVisibleAncestor(t, visibleIds)) return false;
                 return true;
               })
               .sort((a, b) => a.order - b.order);
@@ -439,15 +453,17 @@ DevHub.register({
         const chev =
           U.nest && subs.length
             ? `<button type="button" class="tree-chev" data-toggle-sub="${esc(t.id)}" aria-expanded="${isExp}" aria-label="${isExp ? 'Collapse' : 'Expand'} subtasks">${isExp ? '▾' : '▸'}</button>`
-            : '';
+            : U.nest && !isChild
+              ? '<span class="tree-chev-spacer" aria-hidden="true"></span>'
+              : '';
         const conn = isChild
           ? `<span class="tree-conn" aria-hidden="true" style="margin-left:${Math.min(depth, 5) * 14}px"></span>`
           : '';
         return `<tr data-id="${esc(t.id)}" class="pr-${t.priority}${t.archived ? ' archived' : ''}${isChild ? ' sub-list-row' : ''}" ${t.archived ? 'style="opacity:.55"' : ''}>
-        <td class="tid">${esc(t.id)}</td><td class="t-title">${conn}${chev}<button type="button" class="t-title-btn">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}</button>${listBadges(t, { nest: U.nest, isChild, isOrphan, subs })}</td>
-        <td><span class="row" style="gap:6px"><span class="sdot s-${esc(t.status)} sr-${esc(DB.roleOf(t))}"></span>${esc(statusName(t.status))}</span></td>
-        <td><span class="pdot"></span>${PRI[t.priority]}</td>
-        <td>${t.due ? `<span class="due ${!isDone && t.due < today ? 'over' : !isDone && t.due === today ? 'today' : ''}">${esc(fmtDue(t.due))}</span>` : '<span class="faint">·</span>'}</td>
+        <td class="tid">${esc(t.id)}</td><td class="t-title"><div class="t-title-cell">${conn}${chev}<button type="button" class="t-title-btn">${t.title ? esc(t.title) : '<span class="faint">Untitled</span>'}</button>${listBadges(t, { nest: U.nest, isChild, isOrphan, subs })}</div></td>
+        <td class="cell-nowrap"><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="sdot s-${esc(t.status)} sr-${esc(DB.roleOf(t))}"></span>${esc(statusName(t.status))}</span></td>
+        <td class="cell-nowrap"><span class="pdot"></span>${PRI[t.priority]}</td>
+        <td class="cell-nowrap">${t.due ? `<span class="due ${!isDone && t.due < today ? 'over' : !isDone && t.due === today ? 'today' : ''}">${esc(fmtDue(t.due))}</span>` : '<span class="faint">·</span>'}</td>
         <td>${t.people.length ? renderAvatarsCompact(t.people, 3) : '<span class="faint">·</span>'}</td>
         <td>${t.tags.length ? renderTagsCompact(t.tags, 2) : ''}</td>
         <td class="muted" style="white-space:nowrap">${esc(DevHub.relTime(t.updated))}</td></tr>`;
@@ -502,11 +518,13 @@ DevHub.register({
             .map((c, idx) => {
               const count = tasks.filter(t => t.status === c.id).length;
               const targets = cols.filter(x => x.id !== c.id);
+              const defaultTarget =
+                targets.find(x => x.role === c.role) || targets.find(x => x.role === 'todo') || targets[0];
               const migrate =
                 pendingDelCol === c.id && count > 0
                   ? `<div class="col-mgr-migrate">
                       <span>Move <b>${count}</b> ticket${count === 1 ? '' : 's'} to</span>
-                      <select class="input sm" id="col-mig-target" aria-label="Migration destination column">${targets.map(x => `<option value="${esc(x.id)}">${esc(x.name)} (${esc(ROLE_LABELS[x.role])})</option>`).join('')}</select>
+                      <select class="input sm" id="col-mig-target" aria-label="Migration destination column">${targets.map(x => `<option value="${esc(x.id)}"${defaultTarget && x.id === defaultTarget.id ? ' selected' : ''}>${esc(x.name)} (${esc(ROLE_LABELS[x.role])})</option>`).join('')}</select>
                       <span>and delete “${esc(c.name)}”?</span>
                       <span class="spacer"></span>
                       <button type="button" class="btn sm" data-col-cancel="${esc(c.id)}">Cancel</button>
@@ -518,7 +536,7 @@ DevHub.register({
                   <button type="button" class="btn ghost sm icon" data-col-up="${esc(c.id)}" ${idx === 0 ? 'disabled' : ''} title="Move up" aria-label="Move ${esc(c.name)} up">↑</button>
                   <button type="button" class="btn ghost sm icon" data-col-down="${esc(c.id)}" ${idx === cols.length - 1 ? 'disabled' : ''} title="Move down" aria-label="Move ${esc(c.name)} down">↓</button>
                 </div>
-                <div class="col-mgr-name"><span class="sdot sr-${esc(c.role)}"></span><input class="input sm" value="${esc(c.name)}" data-col-name="${esc(c.id)}" maxlength="32" aria-label="Column name"></div>
+                <div class="col-mgr-name"><span class="sdot sr-${esc(c.role)}"></span><input class="input sm" value="${esc(c.name)}" data-col-name="${esc(c.id)}" maxlength="32" aria-label="Column name for ${esc(c.name)}"></div>
                 <select class="input sm" data-col-role="${esc(c.id)}" aria-label="Workflow role for ${esc(c.name)}">${ROLES.map(r => `<option value="${r}"${c.role === r ? ' selected' : ''}>${ROLE_LABELS[r]}</option>`).join('')}</select>
                 <span class="muted mono col-mgr-count">${count}</span>
                 <div class="col-mgr-act"><button type="button" class="btn sm danger" data-col-del="${esc(c.id)}" ${cols.length <= 1 ? 'disabled' : ''}>Delete</button></div>
@@ -528,7 +546,7 @@ DevHub.register({
             .join('')}
         </div>
         <form class="col-mgr-add" id="col-add-form">
-          <span class="col-mgr-add-lbl">+ Add column</span>
+          <label class="col-mgr-add-lbl" for="col-new-name">+ Add column</label>
           <input class="input sm" id="col-new-name" placeholder="e.g. In review" maxlength="32" required>
           <select class="input sm" id="col-new-role" aria-label="New column workflow role">${ROLES.map(r => `<option value="${r}"${r === 'active' ? ' selected' : ''}>${ROLE_LABELS[r]}</option>`).join('')}</select>
           <button type="submit" class="btn sm primary">Add column</button>
@@ -550,6 +568,8 @@ DevHub.register({
     }
     ui.refresh = refresh;
     ui.search = q => {
+      viewMode = 'main';
+      pendingDelCol = null;
       $('#tk-q', el).value = q;
       U.q = q;
       searchCtrl?.syncVal();
@@ -594,52 +614,87 @@ DevHub.register({
     $('#tk-new').addEventListener('click', () => newTicket());
 
     /* data & view options menu */
+    const menuBtn = $('#tk-menu', el);
     const pop = $('#tk-menu-pop', el);
-    $('#tk-menu', el).addEventListener('click', e => {
+    const setMenuOpen = open => {
+      pop.hidden = !open;
+      menuBtn.setAttribute('aria-expanded', String(open));
+    };
+    const menuItems = () => $$('[role="menuitem"], [role="menuitemcheckbox"]', pop);
+    menuBtn.addEventListener('click', e => {
       e.stopPropagation();
       if (!pop.hidden) {
-        pop.hidden = true;
+        setMenuOpen(false);
         return;
       }
       const doneN = DB.all().filter(t => DB.isDone(t) && !t.archived).length;
-      pop.innerHTML = `<label class="menu-check" role="menuitemcheckbox" aria-checked="${U.nest}"><input type="checkbox" id="tk-nest"${U.nest ? ' checked' : ''}> Nest subtasks</label>
-        <label class="menu-check" role="menuitemcheckbox" aria-checked="${U.archived}"><input type="checkbox" id="tk-arch"${U.archived ? ' checked' : ''}> Show archived</label>
-        <hr><button data-a="columns">${icon('sliders')} Customize columns…</button>
-        <hr><button data-a="export">${icon('download')} Export backup (.json)</button>
-        <button data-a="import">${icon('upload')} Import backup…</button>
-        <button data-a="csv">${icon('table')} Export as CSV</button><hr>
+      pop.innerHTML = `<button type="button" class="menu-check" id="tk-nest" role="menuitemcheckbox" aria-checked="${U.nest}" data-toggle-menu="nest"><span class="menu-chk-box" aria-hidden="true">${U.nest ? icon('check', 11) : ''}</span><span>Nest subtasks</span></button>
+        <button type="button" class="menu-check" id="tk-arch" role="menuitemcheckbox" aria-checked="${U.archived}" data-toggle-menu="arch"><span class="menu-chk-box" aria-hidden="true">${U.archived ? icon('check', 11) : ''}</span><span>Show archived</span></button>
+        <hr><button type="button" role="menuitem" data-a="columns">${icon('sliders')} Customize columns…</button>
+        <hr><button type="button" role="menuitem" data-a="export">${icon('download')} Export backup (.json)</button>
+        <button type="button" role="menuitem" data-a="import">${icon('upload')} Import backup…</button>
+        <button type="button" role="menuitem" data-a="csv">${icon('table')} Export as CSV</button><hr>
         ${
           dataFile.supported
             ? dataFile.status === 'none'
-              ? `<button data-a="link">${icon('link')} Save to a file…</button><button data-a="open">${icon('file')} Open existing data file…</button><div class="menu-note">Every change is then written to that file. Keep it in OneDrive, Dropbox or a git repo to sync between machines.</div>`
-              : `<button data-a="unlink">${icon('unlink')} Unlink ${esc(dataFile.name)}</button>`
+              ? `<button type="button" role="menuitem" data-a="link">${icon('link')} Save to a file…</button><button type="button" role="menuitem" data-a="open">${icon('file')} Open existing data file…</button><div class="menu-note">Every change is then written to that file. Keep it in OneDrive, Dropbox or a git repo to sync between machines.</div>`
+              : `<button type="button" role="menuitem" data-a="unlink">${icon('unlink')} Unlink ${esc(dataFile.name)}</button>`
             : `<div class="menu-note">Saving straight to a file needs Chrome or Edge. Use Export backup instead.</div>`
         }
-        <hr><button data-a="archive-done">${icon('archive')} Archive done tickets (${doneN})</button>
-        <button data-a="prefix">${icon('tag')} Ticket ID prefix: <b class="mono">${esc(DB.state.prefix)}</b></button>`;
-      pop.hidden = false;
+        <hr><button type="button" role="menuitem" data-a="archive-done">${icon('archive')} Archive done tickets (${doneN})</button>
+        <button type="button" role="menuitem" data-a="prefix">${icon('tag')} Ticket ID prefix: <b class="mono">${esc(DB.state.prefix)}</b></button>`;
+      setMenuOpen(true);
     });
-    pop.addEventListener('change', e => {
-      if (e.target.id === 'tk-nest') {
-        U.nest = e.target.checked;
-        e.target.closest('label')?.setAttribute('aria-checked', String(U.nest));
-        saveUI();
-        refresh();
-      } else if (e.target.id === 'tk-arch') {
-        U.archived = e.target.checked;
-        e.target.closest('label')?.setAttribute('aria-checked', String(U.archived));
-        saveUI();
-        refresh();
+    pop.addEventListener('click', e => {
+      const tog = e.target.closest('[data-toggle-menu]');
+      if (!tog) return;
+      e.stopPropagation();
+      const which = tog.dataset.toggleMenu;
+      if (which === 'nest') {
+        U.nest = !U.nest;
+        tog.setAttribute('aria-checked', String(U.nest));
+        const box = $('.menu-chk-box', tog);
+        if (box) box.innerHTML = U.nest ? icon('check', 11) : '';
+      } else if (which === 'arch') {
+        U.archived = !U.archived;
+        tog.setAttribute('aria-checked', String(U.archived));
+        const box = $('.menu-chk-box', tog);
+        if (box) box.innerHTML = U.archived ? icon('check', 11) : '';
+      }
+      saveUI();
+      refresh();
+    });
+    pop.addEventListener('keydown', e => {
+      const list = menuItems();
+      if (!list.length) return;
+      const idx = list.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        list[(idx + 1 + list.length) % list.length].focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        list[(idx - 1 + list.length) % list.length].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        list[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        list[list.length - 1].focus();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setMenuOpen(false);
+        menuBtn.focus();
       }
     });
     const closeMenu = e => {
-      if (!pop.hidden && !e.target.closest('#tk-menu-pop')) pop.hidden = true;
+      if (!pop.hidden && !e.target.closest('#tk-menu-pop')) setMenuOpen(false);
     };
     document.addEventListener('click', closeMenu);
     el.addEventListener('click', e => {
       const a = e.target.closest('[data-a]');
       if (!a) return;
-      pop.hidden = true;
+      setMenuOpen(false);
       ({
         columns: () => {
           viewMode = 'columns';
@@ -743,13 +798,23 @@ DevHub.register({
       }
       const colUp = e.target.closest('[data-col-up]');
       if (colUp) {
-        DB.moveColumn(colUp.dataset.colUp, -1);
-        return refresh();
+        DB.checkpoint();
+        const id = colUp.dataset.colUp;
+        if (DB.moveColumn(id, -1)) {
+          refresh();
+          DB.offerUndo(`Moved column “${statusName(id)}” left`);
+        }
+        return;
       }
       const colDown = e.target.closest('[data-col-down]');
       if (colDown) {
-        DB.moveColumn(colDown.dataset.colDown, 1);
-        return refresh();
+        DB.checkpoint();
+        const id = colDown.dataset.colDown;
+        if (DB.moveColumn(id, 1)) {
+          refresh();
+          DB.offerUndo(`Moved column “${statusName(id)}” right`);
+        }
+        return;
       }
       const colDel = e.target.closest('[data-col-del]');
       if (colDel) {
@@ -830,12 +895,26 @@ DevHub.register({
       }
       const roleSel = e.target.closest('[data-col-role]');
       if (roleSel) {
-        DB.updateColumn(roleSel.dataset.colRole, { role: roleSel.value });
-        return refresh();
+        DB.checkpoint();
+        const id = roleSel.dataset.colRole;
+        const role = roleSel.value;
+        DB.updateColumn(id, { role });
+        refresh();
+        DB.offerUndo(`Set “${statusName(id)}” role to ${ROLE_LABELS[role] || role}`);
+        return;
       }
       const nameInp = e.target.closest('[data-col-name]');
       if (nameInp) {
-        DB.updateColumn(nameInp.dataset.colName, { name: nameInp.value });
+        const id = nameInp.dataset.colName;
+        const oldName = statusName(id);
+        const nextName = nameInp.value.trim();
+        if (nextName && nextName !== oldName) {
+          DB.checkpoint();
+          DB.updateColumn(id, { name: nextName });
+          refresh();
+          DB.offerUndo(`Renamed column “${oldName}” to “${nextName}”`);
+          return;
+        }
         return refresh();
       }
     });
@@ -862,8 +941,10 @@ DevHub.register({
         const roleSel = $('#col-new-role', e.target);
         const name = nameInp.value.trim();
         if (!name) return;
-        DB.addColumn({ name, role: roleSel.value });
+        DB.checkpoint();
+        const col = DB.addColumn({ name, role: roleSel.value });
         refresh();
+        if (col) DB.offerUndo(`Added column “${col.name}”`);
         return;
       }
       const inp = $('input', e.target),
@@ -943,11 +1024,19 @@ DevHub.register({
         $('#tk-q', el).focus();
       } else if (e.key === 'b') {
         U.view = 'board';
+        viewMode = 'main';
+        pendingDelCol = null;
         saveUI();
         refresh();
       } else if (e.key === 'l') {
         U.view = 'list';
+        viewMode = 'main';
+        pendingDelCol = null;
         saveUI();
+        refresh();
+      } else if (e.key === 'Escape' && viewMode === 'columns' && pop.hidden && !modalStack.length) {
+        viewMode = 'main';
+        pendingDelCol = null;
         refresh();
       }
     });

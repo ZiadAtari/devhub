@@ -14,6 +14,14 @@
   }
   .banner .ic {
     color: var(--warn);
+    flex: none;
+  }
+  .banner > span {
+    flex: 1 1 260px;
+  }
+  .banner .btn {
+    flex: none;
+    white-space: nowrap;
   }
   .banner.banner-info {
     background: var(--panel);
