@@ -78,7 +78,16 @@ export function mergeTasks(base, ours, theirs, notes = []) {
     notes.push(`${o.id} was created on both copies, so this copy's ${o.id} is now ${id}`);
     return [t, { ...o, id }];
   });
-  return {
+  let columns;
+  if (Array.isArray(ours.columns) || Array.isArray(theirs.columns)) {
+    if (same(ours.columns, theirs.columns) || same(theirs.columns, base.columns)) columns = ours.columns;
+    else if (same(ours.columns, base.columns)) columns = theirs.columns;
+    else {
+      const theirsNewer = (+theirs.savedAt || 0) > (+ours.savedAt || 0);
+      columns = mergeItems(base.columns, ours.columns, theirs.columns, (o, t) => (theirsNewer ? t : o));
+    }
+  }
+  const out = {
     ...theirs,
     ...ours,
     seq,
@@ -86,6 +95,8 @@ export function mergeTasks(base, ours, theirs, notes = []) {
     active: ours.active || null,
     savedAt: Math.max(+ours.savedAt || 0, +theirs.savedAt || 0),
   };
+  if (columns !== undefined) out.columns = columns;
+  return out;
 }
 
 // A value shaped like { items: [{ id }] } (Snippets) or a bare array of { id } objects.

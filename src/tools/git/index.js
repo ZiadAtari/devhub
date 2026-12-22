@@ -35,7 +35,7 @@ DevHub.register({
     const T = DevHub.tasks;
     const open = T
       ? T.all()
-          .filter(t => !t.archived && t.status !== 'done')
+          .filter(t => !t.archived && (T.isDone ? !T.isDone(t) : t.status !== 'done'))
           .sort((a, b) => (T.active() && T.active().id === a.id ? -1 : 0) || b.updated - a.updated)
       : [];
     const pref = store.get('git', { type: 'feat', style: 'prefix', conventional: true });

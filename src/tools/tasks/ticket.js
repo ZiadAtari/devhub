@@ -7,7 +7,6 @@ import { createEditor, wireMarkup } from '../../lib/editor.js';
 import { render, toSlack, toJira, safeUrl } from '../../lib/markup.js';
 import {
   DB,
-  STATUSES,
   PRI,
   LINKS,
   LINK_ORDER,
@@ -35,7 +34,7 @@ export const editorOpts = extra =>
         q = q.toLowerCase();
         return DB.all()
           .filter(t => !t.archived && (!q || t.id.toLowerCase().includes(q) || t.title.toLowerCase().includes(q)))
-          .sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.updated - a.updated)
+          .sort((a, b) => DB.isDone(a) - DB.isDone(b) || b.updated - a.updated)
           .map(t => DB.ref(t.id));
       },
       mentions: () => DB.mentions(),
@@ -44,7 +43,7 @@ export const editorOpts = extra =>
   );
 
 export function chipFor(t) {
-  return `<button type="button" class="tk-chip${t.status === 'done' ? ' done' : ''}" data-open="${esc(t.id)}" title="${esc(t.id + ' · ' + statusName(t.status))}"><span class="sdot s-${t.status}"></span><span class="tid">${esc(t.id)}</span><span class="tk-chip-t">${esc(t.title || 'Untitled')}</span></button>`;
+  return `<button type="button" class="tk-chip${DB.isDone(t) ? ' done' : ''}" data-open="${esc(t.id)}" title="${esc(t.id + ' · ' + statusName(t.status))}"><span class="sdot s-${esc(t.status)} sr-${esc(DB.roleOf(t))}"></span><span class="tid">${esc(t.id)}</span><span class="tk-chip-t">${esc(t.title || 'Untitled')}</span></button>`;
 }
 
 export function copyContext(t, fmt) {
@@ -135,7 +134,9 @@ export function openTicket(id, isNew, trail) {
       </div>
       <aside class="tk-side">
         <div class="props">
-          <label class="prop"><span>Status</span><select class="ghost-in" data-f="status">${STATUSES.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}</select></label>
+          <label class="prop"><span>Status</span><select class="ghost-in" data-f="status">${DB.columns()
+            .map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`)
+            .join('')}</select></label>
           <label class="prop"><span>Priority</span><select class="ghost-in" data-f="priority">${Object.entries(PRI)
             .map(([k, v]) => `<option value="${k}">${v}</option>`)
             .join('')}</select></label>
@@ -395,7 +396,7 @@ export function openTicket(id, isNew, trail) {
       // promote to a linked subtask
       const n = DB.create({
         title: c.text,
-        status: c.done ? 'done' : 'todo',
+        status: c.done ? DB.defaultStatus('done') : DB.defaultStatus('todo'),
         priority: t.priority,
         tags: t.tags.slice(),
       });
@@ -533,7 +534,7 @@ export function openTicket(id, isNew, trail) {
   function renderLinks() {
     const groups = LINK_ORDER.map(type => [type, DB.linked(t, type).map(x => x.t)]).filter(([, ts]) => ts.length);
     const subs = DB.subtasks(t),
-      subDone = subs.filter(s => s.status === 'done').length;
+      subDone = subs.filter(s => DB.isDone(s)).length;
     $('#tk-links', B).innerHTML = groups
       .map(
         ([
@@ -564,7 +565,7 @@ export function openTicket(id, isNew, trail) {
     const inp = $('input', e.target),
       v = inp.value.trim();
     if (!v) return;
-    const n = DB.create({ title: v, status: 'todo', priority: t.priority, tags: t.tags.slice() });
+    const n = DB.create({ title: v, status: DB.defaultStatus('todo'), priority: t.priority, tags: t.tags.slice() });
     DB.link(n.id, 'parent', t.id);
     inp.value = '';
     renderLinks();
@@ -581,7 +582,7 @@ export function openTicket(id, isNew, trail) {
     let target = id && DB.get(id);
     if (!target) {
       if (id) return toast('No ticket ' + id, 'error');
-      target = DB.create({ title: v, status: 'todo' });
+      target = DB.create({ title: v, status: DB.defaultStatus('todo') });
       toast(`${target.id} created`);
     }
     const err = DB.link(t.id, type, target.id);
