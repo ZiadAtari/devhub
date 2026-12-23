@@ -58,17 +58,26 @@ const emit = () =>
 
 const emptyRecord = () => ({ version: VAULT_VERSION, mode: 'device', idleMinutes: DEFAULT_IDLE_MINUTES, items: {} });
 
+const sameBytes = (a, b) => String(a || '') === String(b || '');
+
+// Read the stored record. Another tab may have changed it since the last time, so it is never cached.
 async function load() {
-  if (record) return record;
   if (!loading) {
     loading = (async () => {
       let r = null;
       try {
         r = await backend.get();
       } catch (e) {
-        r = null;
+        if (record) return record;
       }
-      record = r && typeof r === 'object' && r.items ? r : emptyRecord();
+      const next = r && typeof r === 'object' && r.items ? r : emptyRecord();
+      // a passphrase set, changed or removed elsewhere makes the unlocked key useless
+      if (record && (record.mode !== next.mode || !sameBytes(record.salt, next.salt))) {
+        memKey = null;
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+      record = next;
       return record;
     })().finally(() => {
       loading = null;
@@ -77,9 +86,21 @@ async function load() {
   return loading;
 }
 
-async function persist() {
-  await backend.set(record);
-  emit();
+// One change at a time, here and across tabs: change what is stored now, not what this tab read earlier.
+let queue = Promise.resolve();
+function write(change) {
+  const run = async () => {
+    const r = await load();
+    const out = await change(r);
+    await backend.set(r);
+    record = r;
+    emit();
+    return out;
+  };
+  const locked = () => (globalThis.navigator?.locks ? globalThis.navigator.locks.request('devhub-vault', run) : run());
+  const result = queue.then(locked);
+  queue = result.catch(() => {});
+  return result;
 }
 
 async function encryptWith(key, text) {
@@ -226,40 +247,42 @@ export const vault = {
       throw new Error('Name must be 1-40 lowercase letters, digits or dashes, starting with a letter');
     }
     if (!SECRET_KINDS.includes(kind)) throw new Error(`Unknown secret kind "${kind}"`);
-    const r = await load();
-    const prev = r.items[id];
-    if (!prev && (value == null || String(value) === '')) throw new Error('Enter the secret value');
+    const current = await load();
+    if (!current.items[id] && (value == null || String(value) === '')) throw new Error('Enter the secret value');
     if (value != null && String(value).length > MAX_VALUE_CHARS) throw new Error('That secret is longer than 64 KB');
-    const now = Date.now();
-    const item = {
-      ...(prev || { created: now }),
-      id,
-      label:
-        String(label || id)
-          .trim()
-          .slice(0, 60) || id,
-      kind,
-      hosts: normalizeHosts(hosts),
-      notes: String(notes || '').slice(0, 500),
-      updated: now,
-    };
+    const cleanHosts = normalizeHosts(hosts);
+    let box = null,
+      last4 = '';
     if (value != null && String(value) !== '') {
       const text = String(value);
-      const key = await keyOrUnlock(true);
-      item.box = await encryptWith(key, text);
+      box = await encryptWith(await keyOrUnlock(true), text);
       // Only for single tokens: the tail of a link, a PEM block or .env lines says nothing useful.
-      item.last4 = LAST4_KINDS.has(kind) && text.length >= 12 ? text.slice(-4) : '';
+      last4 = LAST4_KINDS.has(kind) && text.length >= 12 ? text.slice(-4) : '';
     }
-    r.items[id] = item;
-    await persist();
-    return publicMeta(item);
+    return write(r => {
+      const prev = r.items[id];
+      const now = Date.now();
+      const item = {
+        ...(prev || { created: now }),
+        id,
+        label:
+          String(label || id)
+            .trim()
+            .slice(0, 60) || id,
+        kind,
+        hosts: cleanHosts,
+        notes: String(notes || '').slice(0, 500),
+        updated: now,
+      };
+      if (box) Object.assign(item, { box, last4 });
+      if (!item.box) throw new Error('Enter the secret value');
+      r.items[id] = item;
+      return publicMeta(item);
+    });
   },
   async remove(id) {
-    const r = await load();
-    if (!r.items[id]) return false;
-    delete r.items[id];
-    await persist();
-    return true;
+    if (!(await load()).items[id]) return false;
+    return write(r => delete r.items[id]);
   },
 
   // ---- values: only for DevHub's own code (secret-ops, sync adapters, the Secrets page) ----
@@ -275,29 +298,31 @@ export const vault = {
     } catch (e) {
       throw new Error(`Secret "${id}" could not be decrypted`);
     }
-    it.lastUsed = Date.now();
-    backend.set(r).catch(() => {});
+    write(now => {
+      if (now.items[id]) now.items[id].lastUsed = Date.now();
+    }).catch(() => {});
     return text;
   },
 
   // ---- passphrase mode ----
   async enablePassphrase(passphrase, { idleMinutes } = {}) {
     if (!passphrase || String(passphrase).length < 8) throw new Error('Use a passphrase of at least 8 characters');
-    const r = await load();
-    if (r.mode === 'passphrase') throw new Error('A passphrase is already set');
-    const oldKey = await currentKey({ create: true });
-    const values = {};
-    for (const [id, it] of Object.entries(r.items)) values[id] = await decryptWith(oldKey, it.box);
-    const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
-    const key = await deriveKey(passphrase, salt);
-    for (const [id, it] of Object.entries(r.items)) it.box = await encryptWith(key, values[id]);
-    r.mode = 'passphrase';
-    r.salt = salt;
-    r.check = await encryptWith(key, CHECK_TEXT);
-    if (idleMinutes) r.idleMinutes = Math.max(1, Math.min(1440, Number(idleMinutes) || DEFAULT_IDLE_MINUTES));
-    delete r.deviceKey;
-    memKey = key;
-    await persist();
+    await currentKey({ create: true });
+    await write(async r => {
+      if (r.mode === 'passphrase') throw new Error('A passphrase is already set');
+      const oldKey = r.deviceKey;
+      const values = {};
+      for (const [id, it] of Object.entries(r.items)) values[id] = await decryptWith(oldKey, it.box);
+      const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+      const key = await deriveKey(passphrase, salt);
+      for (const [id, it] of Object.entries(r.items)) it.box = await encryptWith(key, values[id]);
+      r.mode = 'passphrase';
+      r.salt = salt;
+      r.check = await encryptWith(key, CHECK_TEXT);
+      if (idleMinutes) r.idleMinutes = Math.max(1, Math.min(1440, Number(idleMinutes) || DEFAULT_IDLE_MINUTES));
+      delete r.deviceKey;
+      memKey = key;
+    });
     bumpIdle();
   },
   async unlock(passphrase) {
@@ -323,43 +348,44 @@ export const vault = {
   },
   /** Back to device mode. Needs the vault unlocked (or the passphrase). */
   async disablePassphrase(passphrase) {
-    const r = await load();
-    if (r.mode !== 'passphrase') return;
+    if ((await load()).mode !== 'passphrase') return;
     if (!memKey && !(await this.unlock(passphrase))) throw new Error('Wrong passphrase');
-    const values = {};
-    for (const [id, it] of Object.entries(r.items)) values[id] = await decryptWith(memKey, it.box);
-    const key = await newDeviceKey();
-    for (const [id, it] of Object.entries(r.items)) it.box = await encryptWith(key, values[id]);
-    r.mode = 'device';
-    r.deviceKey = key;
-    delete r.salt;
-    delete r.check;
-    memKey = null;
-    clearTimeout(idleTimer);
-    await persist();
+    await write(async r => {
+      const values = {};
+      for (const [id, it] of Object.entries(r.items)) values[id] = await decryptWith(memKey, it.box);
+      const key = await newDeviceKey();
+      for (const [id, it] of Object.entries(r.items)) it.box = await encryptWith(key, values[id]);
+      r.mode = 'device';
+      r.deviceKey = key;
+      delete r.salt;
+      delete r.check;
+      memKey = null;
+      clearTimeout(idleTimer);
+    });
   },
   async setIdleMinutes(mins) {
-    const r = await load();
-    r.idleMinutes = Math.max(1, Math.min(1440, Number(mins) || DEFAULT_IDLE_MINUTES));
-    await persist();
+    await write(r => {
+      r.idleMinutes = Math.max(1, Math.min(1440, Number(mins) || DEFAULT_IDLE_MINUTES));
+    });
     bumpIdle();
   },
   async changePassphrase(newPassphrase, { idleMinutes } = {}) {
     if (!newPassphrase || String(newPassphrase).length < 8)
       throw new Error('Use a passphrase of at least 8 characters');
-    const r = await load();
-    if (r.mode !== 'passphrase') throw new Error('No passphrase is set');
-    if (!memKey) throw new Error('Unlock the vault first');
-    const values = {};
-    for (const [id, it] of Object.entries(r.items)) values[id] = await decryptWith(memKey, it.box);
-    const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
-    const key = await deriveKey(newPassphrase, salt);
-    for (const [id, it] of Object.entries(r.items)) it.box = await encryptWith(key, values[id]);
-    r.salt = salt;
-    r.check = await encryptWith(key, CHECK_TEXT);
-    if (idleMinutes) r.idleMinutes = Math.max(1, Math.min(1440, Number(idleMinutes) || DEFAULT_IDLE_MINUTES));
-    memKey = key;
-    await persist();
+    await load();
+    await write(async r => {
+      if (r.mode !== 'passphrase') throw new Error('No passphrase is set');
+      if (!memKey) throw new Error('Unlock the vault first');
+      const values = {};
+      for (const [id, it] of Object.entries(r.items)) values[id] = await decryptWith(memKey, it.box);
+      const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+      const key = await deriveKey(newPassphrase, salt);
+      for (const [id, it] of Object.entries(r.items)) it.box = await encryptWith(key, values[id]);
+      r.salt = salt;
+      r.check = await encryptWith(key, CHECK_TEXT);
+      if (idleMinutes) r.idleMinutes = Math.max(1, Math.min(1440, Number(idleMinutes) || DEFAULT_IDLE_MINUTES));
+      memKey = key;
+    });
     bumpIdle();
   },
   /** Erases all saved secrets and returns the vault to device mode (recovery for a forgotten passphrase). */
@@ -367,7 +393,9 @@ export const vault = {
     clearTimeout(idleTimer);
     idleTimer = null;
     memKey = null;
-    record = emptyRecord();
-    await persist();
+    await write(r => {
+      Object.keys(r).forEach(k => delete r[k]);
+      Object.assign(r, emptyRecord());
+    });
   },
 };

@@ -504,9 +504,22 @@ function bindStudioEvents() {
     };
   }
 
+  // One undo step for each edit of a control: taken at its first input, closed by its change event.
+  let editing = null;
+  const beginEdit = t => {
+    if (t === editing || t.id === 'st-tok-q') return;
+    if (!(t.dataset.stSeed || t.dataset.stTok || t.dataset.stRange || t.id === 'st-logo-txt' || t.id === 'st-css-ed'))
+      return;
+    editing = t;
+    appearance.checkpoint();
+    const undo = $('#st-undo', studioEl);
+    if (undo) undo.disabled = false;
+  };
+
   studioEl.oninput = e => {
     const t = e.target;
     const scheme = themes.activeScheme();
+    beginEdit(t);
     if (t.dataset.stSeed) {
       appearance.updateDraft(
         'seed',
@@ -588,6 +601,7 @@ function bindStudioEvents() {
   studioEl.onchange = async e => {
     const t = e.target;
     appearance.flushPending();
+    editing = null;
     if (t.dataset.stSeed || t.dataset.stTok) {
       renderStudio();
       return;

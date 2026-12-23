@@ -114,3 +114,21 @@ describe('vault (passphrase mode)', () => {
     expect(await vault.list()).toEqual([]);
   });
 });
+
+describe('two tabs on one vault', () => {
+  it('keeps a secret another tab added', async () => {
+    await vault.save({ id: 'mine', value: 'one' });
+    const rec = mem.peek();
+    await mem.set({ ...rec, items: { ...rec.items, theirs: { ...rec.items.mine, id: 'theirs' } } });
+    await vault.save({ id: 'mine-too', value: 'two' });
+    expect(Object.keys(mem.peek().items).sort()).toEqual(['mine', 'mine-too', 'theirs']);
+  });
+  it('locks when another tab set a passphrase, and keeps that passphrase', async () => {
+    await vault.save({ id: 'mine', value: 'one' });
+    const rec = mem.peek();
+    await mem.set({ ...rec, mode: 'passphrase', salt: new Uint8Array(16), check: rec.items.mine.box });
+    await vault.remove('mine');
+    expect(mem.peek().mode).toBe('passphrase');
+    expect((await vault.load()).locked).toBe(true);
+  });
+});
