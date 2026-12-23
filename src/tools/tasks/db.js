@@ -13,16 +13,45 @@ import { refsIn, mentionsIn } from '../../lib/markup.js';
 
 const { data, todayStr } = DevHub;
 
-// Edit these to change workflow columns / priorities.
-export const STATUSES = [
-  { id: 'backlog', name: 'Backlog' },
-  { id: 'todo', name: 'To do' },
-  { id: 'doing', name: 'In progress' },
-  { id: 'blocked', name: 'Blocked' },
-  { id: 'done', name: 'Done' },
+// Workflow roles drive Standup, Up Next, Start working, and Archive done regardless of custom column names.
+export const ROLES = ['backlog', 'todo', 'active', 'blocked', 'done'];
+export const ROLE_LABELS = { backlog: 'Backlog', todo: 'To do', active: 'Active', blocked: 'Blocked', done: 'Done' };
+export const DEFAULT_COLUMNS = [
+  { id: 'backlog', name: 'Backlog', role: 'backlog' },
+  { id: 'todo', name: 'To do', role: 'todo' },
+  { id: 'doing', name: 'In progress', role: 'active' },
+  { id: 'blocked', name: 'Blocked', role: 'blocked' },
+  { id: 'done', name: 'Done', role: 'done' },
 ];
+export const STATUSES = DEFAULT_COLUMNS;
 export const PRI = { 1: 'Urgent', 2: 'High', 3: 'Normal', 4: 'Low' };
-export const statusName = id => (STATUSES.find(s => s.id === id) || { name: id }).name;
+const LEGACY_ROLE = { backlog: 'backlog', todo: 'todo', doing: 'active', blocked: 'blocked', done: 'done' };
+const cloneDefaults = () => DEFAULT_COLUMNS.map(c => ({ ...c }));
+
+export function normalizeColumns(raw) {
+  if (!Array.isArray(raw) || !raw.length) return cloneDefaults();
+  const seen = new Set();
+  const out = [];
+  raw.forEach((c, i) => {
+    if (!c || typeof c !== 'object') return;
+    let id = String(c.id || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    if (!id) id = 'col-' + (i + 1);
+    let base = id,
+      n = 2;
+    while (seen.has(id)) id = `${base}-${n++}`;
+    seen.add(id);
+    const name = String(c.name || '').trim() || id;
+    const role = ROLES.includes(c.role) ? c.role : LEGACY_ROLE[id] || 'todo';
+    out.push({ id, name, role });
+  });
+  return out.length ? out : cloneDefaults();
+}
+
+export const statusName = id => (DB.column(id) || DEFAULT_COLUMNS.find(s => s.id === id) || { name: id }).name;
 
 // Jira-style link types. Each has an inverse that is stored on the other ticket.
 export const LINKS = {
@@ -93,13 +122,14 @@ export function resTitle(kind, v) {
 }
 
 // History lines. The same line twice within 10 minutes is kept once.
-function logEvent(t, at, text) {
+function logEvent(t, at, text, extra) {
   const last = t.log[t.log.length - 1];
   if (last && last.kind === 'event' && last.text === text && at - last.at < 10 * 6e4) {
     last.at = at;
+    if (extra) Object.assign(last, extra);
     return;
   }
-  t.log.push({ at, kind: 'event', text });
+  t.log.push(extra ? { at, kind: 'event', text, ...extra } : { at, kind: 'event', text });
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export function normalizePeople(raw) {
@@ -128,10 +158,114 @@ export const DB = {
   state: null,
   listeners: new Set(),
   _idx: null,
+  columns() {
+    return this.state && Array.isArray(this.state.columns) && this.state.columns.length
+      ? this.state.columns
+      : DEFAULT_COLUMNS;
+  },
+  column(id) {
+    return this.columns().find(c => c.id === id) || null;
+  },
+  roleOf(statusOrTicket) {
+    const id = statusOrTicket && typeof statusOrTicket === 'object' ? statusOrTicket.status : statusOrTicket;
+    const col = this.column(id);
+    return col ? col.role : LEGACY_ROLE[id] || 'todo';
+  },
+  isDone(statusOrTicket) {
+    return this.roleOf(statusOrTicket) === 'done';
+  },
+  defaultStatus(role = 'todo') {
+    const cols = this.columns();
+    const match = cols.find(c => c.role === role);
+    if (match) return match.id;
+    const nonDone = cols.find(c => c.role !== 'done');
+    return (nonDone || cols[0]).id;
+  },
+  addColumn({ name, role } = {}) {
+    const cols = this.columns();
+    const cleanName = String(name || '').trim();
+    if (!cleanName) return null;
+    const slug =
+      cleanName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'col';
+    let id = slug,
+      n = 2;
+    while (cols.some(c => c.id === id)) id = `${slug}-${n++}`;
+    const col = { id, name: cleanName, role: ROLES.includes(role) ? role : 'todo' };
+    cols.push(col);
+    this.state.columns = cols;
+    this.save();
+    return col;
+  },
+  updateColumn(id, patch = {}) {
+    const col = this.column(id);
+    if (!col) return null;
+    if (patch.name !== undefined) {
+      const cleanName = String(patch.name || '').trim();
+      if (cleanName) col.name = cleanName;
+    }
+    if (patch.role !== undefined && ROLES.includes(patch.role)) col.role = patch.role;
+    this.save();
+    return col;
+  },
+  moveColumn(id, delta) {
+    const cols = this.columns();
+    const i = cols.findIndex(c => c.id === id);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= cols.length) return false;
+    const tmp = cols[i];
+    cols[i] = cols[j];
+    cols[j] = tmp;
+    this.save();
+    return true;
+  },
+  removeColumn(id, targetId) {
+    const cols = this.columns();
+    if (cols.length <= 1 || !cols.some(c => c.id === id)) return 0;
+    const remaining = cols.filter(c => c.id !== id);
+    const dest = remaining.some(c => c.id === targetId) ? targetId : remaining[0].id;
+    let moved = 0;
+    this.state.tasks.forEach(t => {
+      if (t.status === id) {
+        t.status = dest;
+        t.updated = Date.now();
+        moved++;
+      }
+    });
+    this.state.columns = remaining;
+    this.save();
+    return moved;
+  },
+  resetColumns() {
+    const prevRoles = new Map(this.columns().map(c => [c.id, c.role]));
+    const defaults = cloneDefaults();
+    this.state.columns = defaults;
+    this.state.tasks.forEach(t => {
+      if (!defaults.some(c => c.id === t.status)) {
+        const r = prevRoles.get(t.status) || 'todo';
+        const match = defaults.find(c => c.role === r);
+        t.status = (match || defaults.find(c => c.role === 'todo') || defaults[0]).id;
+      }
+    });
+    this.save();
+  },
   normalize(s) {
     if (!s || !Array.isArray(s.tasks))
-      s = { app: 'devhub', version: 1, prefix: 'T', seq: 0, tasks: [], lastBackup: null, savedAt: 0 };
+      s = {
+        app: 'devhub',
+        version: 1,
+        prefix: 'T',
+        seq: 0,
+        columns: cloneDefaults(),
+        tasks: [],
+        lastBackup: null,
+        savedAt: 0,
+      };
     s.prefix = s.prefix || 'T';
+    s.columns = normalizeColumns(s.columns);
+    const fallbackStatus = (s.columns.find(c => c.role === 'todo') || s.columns[0]).id;
     s.tasks = s.tasks.filter(t => t && typeof t === 'object');
     s.tasks.forEach(t => {
       t.title = t.title || '';
@@ -140,7 +274,7 @@ export const DB = {
       t.people = normalizePeople(t.people);
       t.checklist = Array.isArray(t.checklist) ? t.checklist : [];
       t.log = Array.isArray(t.log) ? t.log : [];
-      if (!STATUSES.some(x => x.id === t.status)) t.status = 'todo';
+      if (!s.columns.some(x => x.id === t.status)) t.status = fallbackStatus;
       t.priority = [1, 2, 3, 4].includes(+t.priority) ? +t.priority : 3;
       if (typeof t.order !== 'number') t.order = 0;
       t.created = t.created || Date.now();
@@ -302,7 +436,7 @@ export const DB = {
   // for the markup renderer
   ref(id) {
     const t = DB.get(id);
-    return t ? { id: t.id, title: t.title, done: t.status === 'done', statusName: statusName(t.status) } : null;
+    return t ? { id: t.id, title: t.title, done: this.isDone(t), statusName: statusName(t.status) } : null;
   },
   mentionedIn(id) {
     return [...(this.index().refsTo.get(String(id).toUpperCase()) || [])].map(x => this.get(x)).filter(Boolean);
@@ -324,7 +458,7 @@ export const DB = {
   create(f) {
     f = f || {};
     const now = Date.now(),
-      status = f.status || 'todo';
+      status = f.status && this.column(f.status) ? f.status : this.defaultStatus('todo');
     const col = this.state.tasks.filter(t => t.status === status).map(t => t.order);
     const t = {
       id: this.state.prefix + '-' + ++this.state.seq,
@@ -358,8 +492,11 @@ export const DB = {
     if (!t) return;
     const unblocked = [];
     if (patch.status && patch.status !== t.status) {
-      logEvent(t, Date.now(), `${statusName(t.status)} → ${statusName(patch.status)}`);
-      if (patch.status === 'done') {
+      logEvent(t, Date.now(), `${statusName(t.status)} → ${statusName(patch.status)}`, {
+        toStatus: patch.status,
+        toRole: this.roleOf(patch.status),
+      });
+      if (this.isDone(patch.status)) {
         t.doneAt = Date.now();
         if (this.state.active && this.state.active.id === t.id) this.stopWork(true);
         // tickets this one was blocking, that now have no open blockers
@@ -369,8 +506,8 @@ export const DB = {
           .forEach(o => {
             if (
               o &&
-              o.status !== 'done' &&
-              !o.links.some(l => l.type === 'blocked-by' && l.id !== t.id && (this.get(l.id) || {}).status !== 'done')
+              !this.isDone(o) &&
+              !o.links.some(l => l.type === 'blocked-by' && l.id !== t.id && !this.isDone(this.get(l.id) || {}))
             )
               unblocked.push(o);
           });
@@ -485,7 +622,7 @@ export const DB = {
   openBlockers(t) {
     return this.linked(t, 'blocked-by')
       .map(x => x.t)
-      .filter(o => o.status !== 'done' && !o.archived);
+      .filter(o => !this.isDone(o) && !o.archived);
   },
   subtasks(t) {
     return this.linked(t, 'child').map(x => x.t);
@@ -555,7 +692,8 @@ export const DB = {
     if (this.state.active) this.stopWork(true);
     this.state.active = { id: t.id, since: Date.now() };
     logEvent(t, Date.now(), 'Started working');
-    if (t.status === 'backlog' || t.status === 'todo' || t.status === 'blocked') this.update(t.id, { status: 'doing' });
+    if (['backlog', 'todo', 'blocked'].includes(this.roleOf(t)))
+      this.update(t.id, { status: this.defaultStatus('active') });
     else {
       t.updated = Date.now();
       this.save();
@@ -583,10 +721,10 @@ export const DB = {
 
   stats() {
     const today = todayStr(),
-      open = this.state.tasks.filter(t => !t.archived && t.status !== 'done');
+      open = this.state.tasks.filter(t => !t.archived && !this.isDone(t));
     return {
       open: open.length,
-      doing: open.filter(t => t.status === 'doing').length,
+      doing: open.filter(t => this.roleOf(t) === 'active').length,
       overdue: open.filter(t => t.due && t.due < today).length,
       today: open.filter(t => t.due === today).length,
     };
@@ -594,11 +732,12 @@ export const DB = {
   urgency(t) {
     // lower = more urgent; used for "Up next"
     const today = todayStr();
+    const role = this.roleOf(t);
     const dueScore = !t.due ? 50 : t.due < today ? 0 : t.due === today ? 5 : 20;
     return (
       dueScore +
       t.priority * 10 +
-      (t.status === 'doing' ? -15 : t.status === 'blocked' ? 8 : 0) +
+      (role === 'active' ? -15 : role === 'blocked' ? 8 : 0) +
       (this.openBlockers(t).length ? 12 : 0)
     );
   },

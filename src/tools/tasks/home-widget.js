@@ -159,6 +159,10 @@ export const tasksStandupWidget = {
         since,
         active: (DB.active()?.t || {}).id,
         blockers: t => DB.openBlockers(t),
+        roleOf: s => DB.roleOf(s),
+        doneNames: DB.columns()
+          .filter(c => c.role === 'done')
+          .map(c => c.name),
         dayName: () => label,
       });
       su = r.markup;
@@ -210,7 +214,10 @@ export const tasksQueueWidget = {
       const s = DB.stats();
       const today = DevHub.todayStr();
       const next = DB.all()
-        .filter(t => !t.archived && t.status !== 'done' && t.status !== 'backlog')
+        .filter(t => {
+          const r = DB.roleOf(t.status);
+          return !t.archived && r !== 'done' && r !== 'backlog';
+        })
         .sort((a, b) => DB.urgency(a) - DB.urgency(b))
         .slice(0, 7);
 

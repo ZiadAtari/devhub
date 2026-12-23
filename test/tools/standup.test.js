@@ -61,6 +61,68 @@ describe('buildStandup', () => {
   });
 });
 
+describe('buildStandup with custom columns', () => {
+  it('uses custom roleOf and doneNames for renamed Done, Active, and Blocked columns', () => {
+    const roleMap = {
+      triage: 'backlog',
+      ready: 'todo',
+      review: 'active',
+      waiting: 'blocked',
+      shipped: 'done',
+    };
+    const tasks = [
+      tk('T-1', {
+        status: 'shipped',
+        log: [{ at: at('2026-12-08T15:00:00'), kind: 'event', text: 'In review → Shipped' }],
+      }),
+      tk('T-2', {
+        status: 'review',
+        log: [{ at: at('2026-12-08T11:00:00'), kind: 'note', text: 'Needs a second pair of eyes' }],
+      }),
+      tk('T-3', { status: 'waiting' }),
+      tk('T-4', { status: 'ready', due: '2026-12-09' }),
+    ];
+    const s = buildStandup(tasks, {
+      now,
+      roleOf: status => roleMap[status] || 'todo',
+      doneNames: ['Shipped'],
+      dayName: () => 'Tuesday',
+    });
+
+    expect(s.markup).toContain(
+      '*Since Tuesday*\n- Done: T-1 Ticket T-1\n- T-2 Ticket T-2 (Needs a second pair of eyes)',
+    );
+    expect(s.markup).toContain('*Today*\n- T-2 Ticket T-2\n- T-4 Ticket T-4 (due today)');
+    expect(s.markup).toContain('*Blocked*\n- T-3 Ticket T-3');
+    expect(s.counts).toEqual({ done: 1, worked: 1, today: 2, blocked: 1 });
+  });
+
+  it('keeps done tickets when a Done column is renamed mid-day via toRole', () => {
+    const tasks = [
+      tk('T-1', {
+        status: 'done',
+        log: [
+          {
+            at: at('2026-12-08T15:00:00'),
+            kind: 'event',
+            text: 'In progress → Done',
+            toStatus: 'done',
+            toRole: 'done',
+          },
+        ],
+      }),
+    ];
+    const s = buildStandup(tasks, {
+      now,
+      roleOf: status => (status === 'done' ? 'done' : 'todo'),
+      doneNames: ['Shipped'],
+      dayName: () => 'Tuesday',
+    });
+    expect(s.markup).toContain('- Done: T-1 Ticket T-1');
+    expect(s.counts.done).toBe(1);
+  });
+});
+
 describe('tasksHomeWidget', () => {
   it('renders notes editor, standup, and up next with active and blocked tickets', () => {
     localStorage.clear();

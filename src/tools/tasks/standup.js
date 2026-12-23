@@ -46,12 +46,24 @@ export function buildStandup(tasks, opts = {}) {
   const live = tasks.filter(t => !t.archived || (t.log || []).some(e => e.at >= since));
   const ref = t => `${t.id} ${short(t.title, 70)}`;
 
+  const LEGACY_ROLE = { backlog: 'backlog', todo: 'todo', doing: 'active', blocked: 'blocked', done: 'done' };
+  const roleOf = opts.roleOf || (s => LEGACY_ROLE[s] || 'todo');
+  const doneNames = Array.isArray(opts.doneNames) && opts.doneNames.length ? opts.doneNames : ['Done'];
+
   const done = [],
     worked = [];
   for (const t of live) {
     const recent = (t.log || []).filter(e => e.at >= since && e.at <= +now);
     if (!recent.length) continue;
-    const finished = recent.some(e => e.kind === 'event' && / → Done$/.test(e.text)) && t.status === 'done';
+    const finished =
+      roleOf(t.status) === 'done' &&
+      recent.some(
+        e =>
+          e.kind === 'event' &&
+          (e.toRole === 'done' ||
+            (e.toStatus && roleOf(e.toStatus) === 'done') ||
+            doneNames.some(n => e.text.endsWith(' → ' + n))),
+      );
     const notes = recent.filter(e => e.kind === 'note');
     const line = ref(t) + (notes.length ? ` (${gist(notes[notes.length - 1].text)})` : '');
     if (finished) done.push(line);
@@ -64,18 +76,20 @@ export function buildStandup(tasks, opts = {}) {
       worked.push(line);
   }
 
-  const isBlocked = t => t.status === 'blocked' || blockers(t).length > 0;
-  const open = live.filter(t => !t.archived && t.status !== 'done');
+  const isBlocked = t => roleOf(t.status) === 'blocked' || blockers(t).length > 0;
+  const open = live.filter(t => !t.archived && roleOf(t.status) !== 'done');
   const rank = t =>
     (t.id === opts.active ? 0 : 10) +
-    (t.status === 'doing' ? 0 : 5) +
+    (roleOf(t.status) === 'active' ? 0 : 5) +
     (t.due && t.due <= todayStr ? 0 : 3) +
     (+t.priority || 3);
   const todayList = open
     .filter(
       t =>
         !isBlocked(t) &&
-        (t.id === opts.active || t.status === 'doing' || (t.status === 'todo' && t.due && t.due <= todayStr)),
+        (t.id === opts.active ||
+          roleOf(t.status) === 'active' ||
+          (roleOf(t.status) === 'todo' && t.due && t.due <= todayStr)),
     )
     .sort((a, b) => rank(a) - rank(b))
     .slice(0, 8)

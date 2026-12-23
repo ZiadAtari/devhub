@@ -976,6 +976,21 @@
     text-decoration: underline;
     cursor: pointer;
   }
+  .toast-x {
+    background: none;
+    border: 0;
+    padding: 0 4px;
+    border-radius: var(--radius-sm);
+    color: inherit;
+    opacity: 0.78;
+    font: 600 16px/1 var(--sans);
+    cursor: pointer;
+  }
+  .toast-x:hover,
+  .toast-x:focus-visible {
+    opacity: 1;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+  }
   .toast.error {
     background: var(--err);
     color: #fff;
@@ -1039,6 +1054,7 @@
     box-shadow: var(--shadow);
     padding: 5px;
     z-index: 40;
+    isolation: isolate;
     transform-origin: top right;
   }
   .menu:not([hidden]):not(.dh-select-menu) {
