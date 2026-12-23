@@ -11,14 +11,17 @@ export function diffArrays(A, B, maxD = 4000) {
     m = b.length,
     ops = [];
   for (let i = 0; i < pre; i++) ops.push({ t: '=', a: i, b: i });
+  let gaveUp = false;
   if (n || m) {
     const mid =
       n === 0 ? b.map((_, j) => ({ t: '+', b: j })) : m === 0 ? a.map((_, i) => ({ t: '-', a: i })) : core(a, b, maxD);
+    gaveUp = !!mid.gaveUp;
     mid.forEach(o =>
       ops.push({ t: o.t, a: o.a != null ? o.a + pre : undefined, b: o.b != null ? o.b + pre : undefined }),
     );
   }
   for (let i = 0; i < suf; i++) ops.push({ t: '=', a: A.length - suf + i, b: B.length - suf + i });
+  if (gaveUp) ops.gaveUp = true; // the middle part is shown as all removed, then all added
   return ops;
 }
 function core(a, b, maxD) {
@@ -49,7 +52,10 @@ function core(a, b, maxD) {
     }
     if (found) break;
   }
-  if (!found) return [...a.map((_, i) => ({ t: '-', a: i })), ...b.map((_, j) => ({ t: '+', b: j }))];
+  if (!found)
+    return Object.assign([...a.map((_, i) => ({ t: '-', a: i })), ...b.map((_, j) => ({ t: '+', b: j }))], {
+      gaveUp: true,
+    });
   // backtrack
   const out = [];
   let x = n,

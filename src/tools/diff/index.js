@@ -91,13 +91,13 @@ DevHub.register({
     let lastOps = null,
       la = [],
       lb = [];
-    function prep(s) {
+    function prep(s, side) {
       if (o.json) {
         // compare the text with sorted keys, not parsed values: parsing rounds big integers (…890 vs …891 looked equal)
         try {
           JSON.parse(s);
         } catch (e) {
-          throw new Error('Not valid JSON: ' + e.message);
+          throw new Error(`${side} is not valid JSON: ${e.message}`);
         }
         try {
           s = stringifyLossless(sortLossless(parseLossless(s)), 2);
@@ -120,9 +120,11 @@ DevHub.register({
         return;
       }
       try {
-        la = prep(A.value);
-        lb = prep(B.value);
+        la = prep(A.value, 'Original');
+        lb = prep(B.value, 'Changed');
       } catch (e) {
+        lastOps = null; // no result, so no old summary and no old patch
+        $('#df-stat', el).innerHTML = '';
         out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
         return;
       }
@@ -138,6 +140,11 @@ DevHub.register({
         add || del
           ? `<div class="row" style="gap:8px;margin-bottom:10px"><span class="chip ok">+${add}</span><span class="chip err">−${del}</span><span class="faint" style="font-size:12.5px">${la.length} → ${lb.length} lines</span></div>`
           : `<div class="msg ok" style="margin:0 0 10px">${icon('check', 14)} No differences${o.ws || o.cs || o.json ? ' (with the options above)' : ''}.</div>`;
+      if (ops.gaveUp)
+        $('#df-stat', el).insertAdjacentHTML(
+          'beforeend',
+          '<div class="msg warn" style="margin:0 0 10px">These texts differ too much for a line-by-line match. The changed block is shown as all removed, then all added.</div>',
+        );
       // build rows: pair runs of - and + into "changed" rows
       const rows = [];
       for (let i = 0; i < ops.length;) {
@@ -252,7 +259,11 @@ DevHub.register({
       [A.value, B.value] = [B.value, A.value];
       run();
     };
-    $('#df-patch', el).onclick = () => DevHub.copy(patch(), 'Unified patch copied');
+    $('#df-patch', el).onclick = () => {
+      run(); // the fields may have changed since the last delayed run
+      if (!lastOps) return DevHub.toast('Nothing to copy yet', 'error');
+      DevHub.copy(patch(), 'Unified patch copied');
+    };
     const deb = DevHub.debounce(run, 200);
     A.oninput = deb;
     B.oninput = deb;

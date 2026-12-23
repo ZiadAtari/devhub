@@ -301,7 +301,8 @@ DevHub.register({
       if (!f) return;
       try {
         const d = JSON.parse(f.text),
-          inc = (d.items || d).filter(s => s && typeof s.body === 'string');
+          // clean() fixes wrong types first, so a bad file cannot save data the list cannot draw
+          inc = (d.items || d).filter(s => s && typeof s.body === 'string').map(clean);
         const have = new Set(items.map(s => s.title + '\n' + s.body));
         const add = inc
           .filter(s => !have.has(s.title + '\n' + s.body))

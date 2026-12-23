@@ -34,6 +34,23 @@ function looksLikeDate(s) {
     .filter(Boolean);
   return w.every(x => WORD_RE.test(x)) && w.some(x => MON_RE.test(x)) && w.some(x => /^\d{4}$/.test(x));
 }
+// Date.parse turns 30 February into 2 March without a word, so check the day against its month.
+export function impossibleDate(s) {
+  let y, mo, d, m;
+  if ((m = /^\+?(\d{4,6})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s))) [, y, mo, d] = m.map(Number);
+  else if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s))) [, mo, d, y] = m.map(Number);
+  else {
+    const months = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+    const words = s.toLowerCase().split(/[\s,]+|(?<=[a-z.])-(?=\d)|(?<=\d)-(?=[a-z])|(?<=\d)-(?=\d{4})/);
+    const word = words.find(w => new RegExp(`^(${months.join('|')})`).test(w));
+    const day = words.find(w => /^\d{1,2}(st|nd|rd|th)?$/.test(w));
+    const year = words.find(w => /^\d{4}$/.test(w));
+    if (!word || !day || !year) return false;
+    [y, mo, d] = [+year, months.indexOf(word.slice(0, 3)) + 1, parseInt(day, 10)];
+  }
+  const leap = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+  return mo >= 1 && mo <= 12 && d > [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+}
 function parse(s) {
   s = s.trim();
   if (!s) return null;
@@ -46,6 +63,7 @@ function parse(s) {
     return { ms: n / 1e6, as: 'Unix nanoseconds' };
   }
   const ms = looksLikeDate(s) ? Date.parse(s) : NaN;
+  if (!isNaN(ms) && impossibleDate(s)) throw new Error('That date does not exist: the month has fewer days');
   if (isNaN(ms)) throw new Error('Could not read that as a timestamp or date');
   return { ms, as: 'Date string' };
 }

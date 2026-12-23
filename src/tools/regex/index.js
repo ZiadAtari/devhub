@@ -155,6 +155,41 @@ function explain(src) {
   }
   return out;
 }
+// A JavaScript replacement string ($& $1 $<name> $$) written the way another language reads it.
+export function portRepl(lang, repl, groups) {
+  const lit = {
+    py: c => (c === '\\' ? '\\\\' : c),
+    java: c => (c === '\\' || c === '$' ? '\\' + c : c),
+    cs: c => (c === '$' ? '$$' : c),
+    go: c => (c === '$' ? '$$' : c),
+  }[lang];
+  const ref = n =>
+    lang === 'py' ? `\\g<${n}>` : lang === 'go' ? '${' + n + '}' : /^\d/.test(n) ? '$' + n : '${' + n + '}';
+  let out = '';
+  for (let i = 0; i < repl.length; i++) {
+    const rest = repl.slice(i);
+    let m;
+    if (rest.startsWith('$$')) {
+      out += lit('$');
+      i++;
+    } else if (rest.startsWith('$&')) {
+      out += ref('0');
+      i++;
+    } else if ((m = /^\$<([A-Za-z_]\w*)>/.exec(rest))) {
+      out += ref(m[1]);
+      i += m[0].length - 1;
+    } else if ((m = /^\$(\d\d?)/.exec(rest))) {
+      // like JavaScript: $12 is group 1 then "2" when there is no group 12; a missing group stays as text
+      let n = m[1];
+      if (+n > groups || +n === 0) n = n.length === 2 && +n[0] >= 1 && +n[0] <= groups ? n[0] : '';
+      if (n) {
+        out += ref(String(+n));
+        i += n.length;
+      } else out += lit('$');
+    } else out += lit(repl[i]);
+  }
+  return out;
+}
 function codeFor(lang, src, flags, repl) {
   const g = flags.includes('g');
   const pyFlags = [
@@ -193,13 +228,13 @@ function codeFor(lang, src, flags, repl) {
   if (lang === 'js')
     return `const re = /${src.replace(/\\[\s\S]|\//g, c => (c === '/' ? '\\/' : c))}/${flags};\n${g ? `for (const m of text.matchAll(re)) {\n  console.log(m[0], m.index, m.groups);\n}` : `const m = text.match(re);`}${repl != null ? `\nconst result = text.replace(re, ${jstr(repl)});` : ''}`;
   if (lang === 'py')
-    return `import re\n\npattern = re.compile(${pyStr(pySrc)}${pyFlags ? ', ' + pyFlags : ''})\nfor m in pattern.finditer(text):\n    print(m.group(0), m.start(), m.groupdict())${repl != null ? `\nresult = pattern.sub(${jstr(repl.replace(/\$(\d)/g, '\\$1').replace(/\$<(\w+)>/g, '\\g<$1>'))}, text)` : ''}`;
+    return `import re\n\npattern = re.compile(${pyStr(pySrc)}${pyFlags ? ', ' + pyFlags : ''})\nfor m in pattern.finditer(text):\n    print(m.group(0), m.start(), m.groupdict())${repl != null ? `\nresult = pattern.sub(${jstr(portRepl('py', repl, groupNames(src).length))}, text)` : ''}`;
   if (lang === 'java')
-    return `Pattern p = Pattern.compile(${jstr(src)}${javaFlags ? ', ' + javaFlags : ''});\nMatcher m = p.matcher(text);\nwhile (m.find()) {\n    System.out.println(m.group() + " at " + m.start());\n}${repl != null ? `\nString result = p.matcher(text).replaceAll(${jstr(repl.replace(/\$<(\w+)>/g, '${$1}'))});` : ''}`;
+    return `Pattern p = Pattern.compile(${jstr(src)}${javaFlags ? ', ' + javaFlags : ''});\nMatcher m = p.matcher(text);\nwhile (m.find()) {\n    System.out.println(m.group() + " at " + m.start());\n}${repl != null ? `\nString result = p.matcher(text).replaceAll(${jstr(portRepl('java', repl, groupNames(src).length))});` : ''}`;
   if (lang === 'cs')
-    return `var re = new Regex(@"${src.replace(/"/g, '""')}"${csFlags ? ', ' + csFlags : ''});\nforeach (Match m in re.Matches(text))\n{\n    Console.WriteLine($"{m.Value} at {m.Index}");\n}${repl != null ? `\nvar result = re.Replace(text, ${jstr(repl.replace(/\$<(\w+)>/g, '${$1}'))});` : ''}`;
+    return `var re = new Regex(@"${src.replace(/"/g, '""')}"${csFlags ? ', ' + csFlags : ''});\nforeach (Match m in re.Matches(text))\n{\n    Console.WriteLine($"{m.Value} at {m.Index}");\n}${repl != null ? `\nvar result = re.Replace(text, ${jstr(portRepl('cs', repl, groupNames(src).length))});` : ''}`;
   if (lang === 'go')
-    return `re := regexp.MustCompile(\`${(flags.match(/[ims]/g) || []).length ? '(?' + (flags.match(/[ims]/g) || []).join('') + ')' : ''}${src.replace(/\(\?<(\w+)>/g, '(?P<$1>')}\`)\nfor _, m := range re.FindAllStringSubmatchIndex(text, -1) {\n\tfmt.Println(text[m[0]:m[1]], m[0])\n}${repl != null ? `\nresult := re.ReplaceAllString(text, ${jstr(repl.replace(/\$(\d)/g, '${$1}').replace(/\$<(\w+)>/g, '${$1}'))})` : ''}\n// Note: Go's RE2 has no lookarounds or backreferences.`;
+    return `re := regexp.MustCompile(\`${(flags.match(/[ims]/g) || []).length ? '(?' + (flags.match(/[ims]/g) || []).join('') + ')' : ''}${src.replace(/\(\?<(\w+)>/g, '(?P<$1>')}\`)\nfor _, m := range re.FindAllStringSubmatchIndex(text, -1) {\n\tfmt.Println(text[m[0]:m[1]], m[0])\n}${repl != null ? `\nresult := re.ReplaceAllString(text, ${jstr(portRepl('go', repl, groupNames(src).length))})` : ''}\n// Note: Go's RE2 has no lookarounds or backreferences.`;
   return '';
 }
 

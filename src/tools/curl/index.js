@@ -39,22 +39,34 @@ function shellSplit(s) {
     if (c === '$' && s[i + 1] === "'") {
       // $'…' ANSI-C quoting (Chrome "Copy as cURL (bash)")
       i += 2;
+      let bytes = [];
+      const flush = () => {
+        if (bytes.length) cur += new TextDecoder().decode(new Uint8Array(bytes));
+        bytes = [];
+      };
       while (i < s.length && s[i] !== "'") {
-        if (s[i] === '\\') {
-          const n = s[++i];
-          cur +=
-            n === 'n'
-              ? '\n'
-              : n === 't'
-                ? '\t'
-                : n === 'r'
-                  ? '\r'
-                  : n === 'u'
-                    ? String.fromCharCode(parseInt(s.substr(i + 1, 4), 16)) + ((i += 4), '')
-                    : n;
-        } else cur += s[i];
-        i++;
+        if (s[i] !== '\\') {
+          flush();
+          cur += s[i++];
+          continue;
+        }
+        const rest = s.slice(i + 1, i + 11);
+        let m;
+        if ((m = /^x([0-9a-fA-F]{1,2})/.exec(rest))) bytes.push(parseInt(m[1], 16));
+        else if ((m = /^[0-7]{1,3}/.exec(rest))) bytes.push(parseInt(m[0], 8) & 255);
+        else {
+          flush();
+          if ((m = /^(?:u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8}))/.exec(rest)))
+            cur += String.fromCodePoint(Math.min(parseInt(m[1] || m[2], 16), 0x10ffff));
+          else {
+            m = [rest[0] || ''];
+            cur +=
+              { n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', f: '\f', v: '\v', e: '\x1b', E: '\x1b' }[m[0]] ?? m[0];
+          }
+        }
+        i += 1 + m[0].length;
       }
+      flush();
       has = true;
       continue;
     }
@@ -159,8 +171,11 @@ export function parseCurl(cmd) {
     insecure: false,
     follow: false,
   };
-  const data = [];
-  let get = false;
+  const data = [],
+    extraUrls = [];
+  let get = false,
+    upload = '',
+    json = false;
   for (let i = 1; i < a.length; i++) {
     if (/^-[^-]./.test(a[i])) {
       // split -sSL into -s -S -L; a value-taking option takes the rest (-XPOST, -d@f)
@@ -188,7 +203,11 @@ export function parseCurl(cmd) {
     else if (x === '-H' || x === '--header') {
       const h = v(),
         k = h.indexOf(':');
-      if (k > 0) r.headers.push([h.slice(0, k).trim(), h.slice(k + 1).trim()]);
+      // "Name: value" sends a header, "Name;" sends it empty, and "Name:" removes one curl would add
+      if (k > 0) {
+        const val = h.slice(k + 1).trim();
+        if (val) r.headers.push([h.slice(0, k).trim(), val]);
+      } else if (/^[^\s:;]+;\s*$/.test(h)) r.headers.push([h.trim().slice(0, -1), '']);
     } else if (['-d', '--data', '--data-binary', '--data-ascii'].includes(x)) {
       const d = v();
       data.push(d[0] === '@' ? { file: d.slice(1) === '-' ? '/dev/stdin' : d.slice(1) } : d);
@@ -197,18 +216,23 @@ export function parseCurl(cmd) {
     else if (x === '--data-urlencode') {
       const d = v(),
         k = d.indexOf('=');
-      data.push(k >= 0 ? d.slice(0, k + 1) + encodeURIComponent(d.slice(k + 1)) : encodeURIComponent(d));
+      // "=content" encodes the content and leaves the = out
+      data.push((k > 0 ? d.slice(0, k + 1) : '') + encodeURIComponent(d.slice(k + 1)));
     } else if (x === '--json') {
       const d = v();
+      json = true;
       data.push(d[0] === '@' ? { file: d.slice(1) === '-' ? '/dev/stdin' : d.slice(1) } : d);
       if (!r.headers.some(h => /^content-type$/i.test(h[0]))) r.headers.push(['Content-Type', 'application/json']);
       if (!r.headers.some(h => /^accept$/i.test(h[0]))) r.headers.push(['Accept', 'application/json']);
     } else if (x === '-F' || x === '--form' || x === '--form-string') {
       const f = v(),
         k = f.indexOf('=');
-      r.form.push([f.slice(0, k), f.slice(k + 1)]);
+      r.form.push([f.slice(0, k), f.slice(k + 1), ...(x === '--form-string' ? [true] : [])]); // true: "@" is just text
     } else if (x === '-u' || x === '--user') r.auth = v();
-    else if (x === '-b' || x === '--cookie') r.headers.push(['Cookie', v()]);
+    else if (x === '-b' || x === '--cookie') {
+      const c = v();
+      if (c.includes('=')) r.headers.push(['Cookie', c]); // without "=" it names a cookie file
+    } else if (x === '-T' || x === '--upload-file') upload = v();
     else if (x === '-A' || x === '--user-agent') r.headers.push(['User-Agent', v()]);
     else if (x === '-e' || x === '--referer') r.headers.push(['Referer', v()]);
     else if (x === '-k' || x === '--insecure') r.insecure = true;
@@ -231,8 +255,6 @@ export function parseCurl(cmd) {
         '--cacert',
         '--cert',
         '--key',
-        '-T',
-        '--upload-file',
         '-c',
         '--cookie-jar',
         '-r',
@@ -339,12 +361,30 @@ export function parseCurl(cmd) {
     else if (/^-/.test(x)) {
       /* flags without values: -s -v --compressed -i … */
     } else if (!r.url) r.url = x;
+    else extraUrls.push(x);
   }
+  if (extraUrls.length) r.extraUrls = extraUrls;
   if (data.length === 1 && data[0].file != null && !get) r.bodyFile = data[0].file;
   else if (data.length) {
     const d = data.map(x => (x.file != null ? `<contents of ${x.file}>` : x)).join('&');
     if (get) r.url += (r.url.includes('?') ? '&' : '?') + d;
     else r.body = d;
+  }
+  // Repeated headers become one, because most of the target languages keep only the last of a name.
+  const merged = new Map();
+  for (const [k, v] of r.headers) {
+    const key = k.toLowerCase(),
+      had = merged.get(key);
+    if (had) had[1] = [had[1], v].filter(Boolean).join(key === 'cookie' ? '; ' : ', ');
+    else merged.set(key, [k, v]);
+  }
+  r.headers = [...merged.values()];
+  // -d sends a form content type unless a header says otherwise; other libraries need to be told
+  if (data.length && !get && !json && !merged.has('content-type'))
+    r.headers.push(['Content-Type', 'application/x-www-form-urlencoded']);
+  if (upload) {
+    r.bodyFile = upload === '-' || upload === '.' ? '/dev/stdin' : upload;
+    if (!r.method) r.method = 'PUT';
   }
   if (!r.method) r.method = r.body || r.bodyFile || r.form.length ? 'POST' : 'GET';
   if (r.url && !/^[a-z]+:\/\//i.test(r.url)) r.url = 'http://' + r.url;
@@ -392,6 +432,72 @@ const allHeaders = r => {
   return h;
 };
 const sq = s => "'" + s.replace(/'/g, "'\\''") + "'";
+const headerArg = ([k, v]) => (v === '' && k ? k + ';' : k + ': ' + v);
+// -F values: "@path" (plus optional ;type=…) sends a file, unless it came from --form-string
+const formFile = ([, v, literal]) => (!literal && v.startsWith('@') ? v.slice(1).split(';')[0] : null);
+const noCT = (r, h) => h.filter(([k]) => !(r.form.length && /^content-type$/i.test(k)));
+const pyFiles = r => {
+  const pairs = r.form.map(f => {
+    const file = formFile(f);
+    return [
+      JSON.stringify(f[0]),
+      file != null ? `open(${JSON.stringify(file)}, "rb")` : `(None, ${JSON.stringify(f[1])})`,
+    ];
+  });
+  return new Set(r.form.map(f => f[0])).size === r.form.length
+    ? `\n    files={${pairs.map(p => p.join(': ')).join(', ')}},`
+    : `\n    files=[${pairs.map(p => `(${p.join(', ')})`).join(', ')}],`;
+};
+const goForm = r => {
+  let n = 0;
+  return `body := &bytes.Buffer{}\n\tform := multipart.NewWriter(body)\n${r.form
+    .map(f => {
+      const file = formFile(f);
+      if (file == null) return `\tform.WriteField(${JSON.stringify(f[0])}, ${JSON.stringify(f[1])})\n`;
+      n++;
+      return `\tfile${n}, err := os.Open(${JSON.stringify(file)})\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\tdefer file${n}.Close()\n\tpart${n}, err := form.CreateFormFile(${JSON.stringify(f[0])}, filepath.Base(${JSON.stringify(file)}))\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\tio.Copy(part${n}, file${n})\n`;
+    })
+    .join('')}\tform.Close()\n\t`;
+};
+const csForm = r =>
+  `\nvar form = new MultipartFormDataContent();\n${r.form
+    .map(f => {
+      const file = formFile(f);
+      return file != null
+        ? `form.Add(new ByteArrayContent(await File.ReadAllBytesAsync(${JSON.stringify(file)})), ${JSON.stringify(f[0])}, Path.GetFileName(${JSON.stringify(file)}));`
+        : `form.Add(new StringContent(${JSON.stringify(f[1])}), ${JSON.stringify(f[0])});`;
+    })
+    .join('\n')}\nrequest.Content = form;`;
+// java.net.http has no multipart builder, so the body is put together here
+const javaForm = r => {
+  const write = s => `parts.write((${s}).getBytes(StandardCharsets.UTF_8));\n`;
+  return `String boundary = java.util.UUID.randomUUID().toString();\nvar parts = new ByteArrayOutputStream();\n${r.form
+    .map(f => {
+      const file = formFile(f),
+        head = `"--" + boundary + "\\r\\nContent-Disposition: form-data; name=\\"" + ${JSON.stringify(f[0])} + "\\""`;
+      return file == null
+        ? write(`${head} + "\\r\\n\\r\\n" + ${JSON.stringify(f[1])} + "\\r\\n"`)
+        : write(
+            `${head} + "; filename=\\"" + Path.of(${JSON.stringify(file)}).getFileName() + "\\"\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n"`,
+          ) + `parts.write(Files.readAllBytes(Path.of(${JSON.stringify(file)})));\n${write('"\\r\\n"')}`;
+    })
+    .join('')}${write('"--" + boundary + "--\\r\\n"')}`;
+};
+const psForm = r => {
+  const fields = new Map();
+  for (const f of r.form) {
+    const file = formFile(f);
+    fields.set(f[0], [...(fields.get(f[0]) || []), file != null ? `(Get-Item ${ps(file)})` : ps(f[1])]);
+  }
+  return `$form = @{\n${[...fields].map(([k, v]) => `    ${ps(k)} = ${v.length > 1 ? `@(${v.join(', ')})` : v[0]}`).join('\n')}\n}\n`;
+};
+const jsForm = r =>
+  `const form = new FormData();\n${r.form
+    .map(f => {
+      const file = formFile(f);
+      return `form.append(${JSON.stringify(f[0])}, ${file != null ? `fileInput.files[0] /* ${file} */` : JSON.stringify(f[1])});`;
+    })
+    .join('\n')}\n\n`;
 const ps = s => "'" + s.replace(/'/g, "''") + "'";
 const nodeRead = r => (r.bodyFile ? "import { readFile } from 'node:fs/promises';\n\n" : '');
 const cmdq = s => '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/%/g, '%%') + '"';
@@ -407,7 +513,7 @@ export const GEN = {
             : '') +
           ' ' +
           sq(r.url),
-        ...r.headers.map(([k, v]) => `-H ${sq(k + ': ' + v)}`),
+        ...r.headers.map(([k, v]) => `-H ${sq(headerArg([k, v]))}`),
         ...(r.auth ? [`-u ${sq(r.auth)}`] : []),
         ...(r.body ? [`--data-raw ${sq(r.body)}`] : r.bodyFile ? [`--data-binary ${sq('@' + r.bodyFile)}`] : []),
         ...r.form.map(([k, v]) => `-F ${sq(k + '=' + v)}`),
@@ -420,7 +526,7 @@ export const GEN = {
     gen: r =>
       [
         'curl' + (r.method !== 'GET' ? ' -X ' + r.method : '') + ' ' + cmdq(r.url),
-        ...r.headers.map(([k, v]) => `-H ${cmdq(k + ': ' + v)}`),
+        ...r.headers.map(([k, v]) => `-H ${cmdq(headerArg([k, v]))}`),
         ...(r.auth ? [`-u ${cmdq(r.auth)}`] : []),
         ...(r.body ? [`--data-raw ${cmdq(r.body)}`] : r.bodyFile ? [`--data-binary ${cmdq('@' + r.bodyFile)}`] : []),
         ...r.form.map(([k, v]) => `-F ${cmdq(k + '=' + v)}`),
@@ -432,7 +538,7 @@ export const GEN = {
     gen: r =>
       [
         'curl.exe' + (r.method !== 'GET' ? ' -X ' + r.method : '') + ' ' + ps(r.url),
-        ...r.headers.map(([k, v]) => `-H ${ps(k + ': ' + v)}`),
+        ...r.headers.map(([k, v]) => `-H ${ps(headerArg([k, v]))}`),
         ...(r.auth ? [`-u ${ps(r.auth)}`] : []),
         ...(r.body
           ? [`--data-raw ${ps(r.body.replace(/\\/g, '\\\\').replace(/"/g, '\\"'))}`]
@@ -441,6 +547,7 @@ export const GEN = {
             : []),
         ...r.form.map(([k, v]) => `-F ${ps(k + '=' + v)}`),
         ...(r.insecure ? ['-k'] : []),
+        ...(r.follow ? ['-L'] : []),
       ].join(' `\n  '),
   },
   fetch: {
@@ -459,9 +566,7 @@ export const GEN = {
             : null;
       return (
         nodeRead(r) +
-        (r.form.length
-          ? `const form = new FormData();\n${r.form.map(([k, v]) => `form.append(${JSON.stringify(k)}, ${v.startsWith('@') ? `fileInput.files[0] /* ${v.slice(1)} */` : JSON.stringify(v)});`).join('\n')}\n\n`
-          : '') +
+        (r.form.length ? jsForm(r) : '') +
         `const res = await fetch(${JSON.stringify(r.url)}, {\n  method: ${JSON.stringify(r.method)},${
           h.length
             ? `\n  headers: {\n${h
@@ -476,11 +581,12 @@ export const GEN = {
   axios: {
     name: 'axios',
     gen: r => {
-      const h = allHeaders(r).filter(([k]) => !/^authorization$/i.test(k) || !r.auth),
+      const h = noCT(r, allHeaders(r)).filter(([k]) => !/^authorization$/i.test(k) || !r.auth),
         jb = isJSON(r) && jsonBody(r);
       return (
         nodeRead(r) +
-        `const { data } = await axios({\n  method: ${JSON.stringify(r.method.toLowerCase())},\n  url: ${JSON.stringify(r.url)},${h.length ? `\n  headers: {\n${h.map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)},`).join('\n')}\n  },` : ''}${r.auth ? `\n  auth: { username: ${JSON.stringify(r.auth.split(':')[0])}, password: ${JSON.stringify(r.auth.split(':').slice(1).join(':'))} },` : ''}${r.body ? `\n  data: ${jb ? JSON.stringify(jb, null, 2).replace(/\n/g, '\n  ') : JSON.stringify(r.body)},` : r.bodyFile ? `\n  data: await readFile(${JSON.stringify(r.bodyFile)}),` : ''}\n});`
+        (r.form.length ? jsForm(r) : '') +
+        `const { data } = await axios({\n  method: ${JSON.stringify(r.method.toLowerCase())},\n  url: ${JSON.stringify(r.url)},${h.length ? `\n  headers: {\n${h.map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)},`).join('\n')}\n  },` : ''}${r.auth ? `\n  auth: { username: ${JSON.stringify(r.auth.split(':')[0])}, password: ${JSON.stringify(r.auth.split(':').slice(1).join(':'))} },` : ''}${r.form.length ? '\n  data: form,' : r.body ? `\n  data: ${jb ? JSON.stringify(jb, null, 2).replace(/\n/g, '\n  ') : JSON.stringify(r.body)},` : r.bodyFile ? `\n  data: await readFile(${JSON.stringify(r.bodyFile)}),` : ''}\n});`
       );
     },
   },
@@ -496,13 +602,18 @@ export const GEN = {
               .map(([k, v]) => `        ${JSON.stringify(k)}: ${JSON.stringify(v)},`)
               .join('\n')}\n    },`
           : ''
-      }${r.auth ? `\n    auth=(${JSON.stringify(r.auth.split(':')[0])}, ${JSON.stringify(r.auth.split(':').slice(1).join(':'))}),` : ''}${r.body ? (jb ? `\n    json=${pyRepr(jb)},` : `\n    data=${JSON.stringify(r.body)},`) : r.bodyFile ? `\n    data=open(${JSON.stringify(r.bodyFile)}, "rb"),` : ''}${r.form.length ? `\n    files={${r.form.map(([k, v]) => `${JSON.stringify(k)}: ${v.startsWith('@') ? `open(${JSON.stringify(v.slice(1))}, "rb")` : `(None, ${JSON.stringify(v)})`}`).join(', ')}},` : ''}${r.insecure ? '\n    verify=False,' : ''}\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.${isJSON(r) ? 'json()' : 'text'})`;
+      }${r.auth ? `\n    auth=(${JSON.stringify(r.auth.split(':')[0])}, ${JSON.stringify(r.auth.split(':').slice(1).join(':'))}),` : ''}${r.body ? (jb ? `\n    json=${pyRepr(jb)},` : `\n    data=${JSON.stringify(r.body)},`) : r.bodyFile ? `\n    data=open(${JSON.stringify(r.bodyFile)}, "rb"),` : ''}${r.form.length ? pyFiles(r) : ''}${r.insecure ? '\n    verify=False,' : ''}\n    timeout=30,\n)\nresponse.raise_for_status()\nprint(response.${isJSON(r) ? 'json()' : 'text'})`;
     },
   },
   go: {
     name: 'Go',
     gen: r => {
-      const h = allHeaders(r);
+      const h = noCT(r, allHeaders(r)),
+        files = r.form.some(f => formFile(f) != null);
+      if (r.form.length) {
+        const imports = ['bytes', 'fmt', 'io', 'mime/multipart', 'net/http', ...(files ? ['os', 'path/filepath'] : [])];
+        return `package main\n\nimport (\n${imports.map(i => `\t"${i}"`).join('\n')}\n)\n\nfunc main() {\n\t${goForm(r)}req, err := http.NewRequest(${JSON.stringify(r.method)}, ${JSON.stringify(r.url)}, body)\n\tif err != nil {\n\t\tpanic(err)\n\t}\n${h.map(([k, v]) => `\treq.Header.Set(${JSON.stringify(k)}, ${JSON.stringify(v)})\n`).join('')}\treq.Header.Set("Content-Type", form.FormDataContentType())\n\n\tresp, err := http.DefaultClient.Do(req)\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\tdefer resp.Body.Close()\n\tout, _ := io.ReadAll(resp.Body)\n\tfmt.Println(resp.Status, string(out))\n}`;
+      }
       return `package main\n\nimport (\n\t"fmt"\n\t"io"\n\t"net/http"${r.body ? '\n\t"strings"' : r.bodyFile ? '\n\t"os"' : ''}\n)\n\nfunc main() {\n\t${r.body ? `body := strings.NewReader(${'`' + r.body.replace(/`/g, '` + "`" + `') + '`'})\n\t` : r.bodyFile ? `body, err := os.Open(${JSON.stringify(r.bodyFile)})\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\tdefer body.Close()\n\t` : ''}req, err := http.NewRequest(${JSON.stringify(r.method)}, ${JSON.stringify(r.url)}, ${r.body || r.bodyFile ? 'body' : 'nil'})\n\tif err != nil {\n\t\tpanic(err)\n\t}\n${h.map(([k, v]) => `\treq.Header.Set(${JSON.stringify(k)}, ${JSON.stringify(v)})`).join('\n')}\n\n\tresp, err := http.DefaultClient.Do(req)\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\tdefer resp.Body.Close()\n\tout, _ := io.ReadAll(resp.Body)\n\tfmt.Println(resp.Status, string(out))\n}`;
     },
   },
@@ -516,14 +627,14 @@ export const GEN = {
         .map(([k, v]) => `request.Headers.TryAddWithoutValidation(${JSON.stringify(k)}, ${JSON.stringify(v)});`)
         .join(
           '\n',
-        )}${r.body ? `\nrequest.Content = new StringContent(${'@"' + r.body.replace(/"/g, '""') + '"'}, Encoding.UTF8, ${JSON.stringify(ct ? ct[1].split(';')[0] : isJSON(r) ? 'application/json' : 'application/x-www-form-urlencoded')});` : r.bodyFile ? `\nrequest.Content = new ByteArrayContent(await File.ReadAllBytesAsync(${JSON.stringify(r.bodyFile)}));\nrequest.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(${JSON.stringify(ct ? ct[1] : 'application/x-www-form-urlencoded')});` : ''}\n\nusing var response = await client.SendAsync(request);\nresponse.EnsureSuccessStatusCode();\nvar body = await response.Content.ReadAsStringAsync();`;
+        )}${r.form.length ? csForm(r) : r.body ? `\nrequest.Content = new StringContent(${'@"' + r.body.replace(/"/g, '""') + '"'}, Encoding.UTF8, ${JSON.stringify(ct ? ct[1].split(';')[0] : isJSON(r) ? 'application/json' : 'application/x-www-form-urlencoded')});` : r.bodyFile ? `\nrequest.Content = new ByteArrayContent(await File.ReadAllBytesAsync(${JSON.stringify(r.bodyFile)}));\nrequest.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(${JSON.stringify(ct ? ct[1] : 'application/x-www-form-urlencoded')});` : ''}\n\nusing var response = await client.SendAsync(request);\nresponse.EnsureSuccessStatusCode();\nvar body = await response.Content.ReadAsStringAsync();`;
     },
   },
   java: {
     name: 'Java HttpClient',
     gen: r => {
-      const h = allHeaders(r);
-      return `HttpClient client = HttpClient.newHttpClient();\nHttpRequest request = HttpRequest.newBuilder()\n    .uri(URI.create(${JSON.stringify(r.url)}))\n${h.map(([k, v]) => `    .header(${JSON.stringify(k)}, ${JSON.stringify(v)})`).join('\n')}${h.length ? '\n' : ''}    .method(${JSON.stringify(r.method)}, ${r.body ? `HttpRequest.BodyPublishers.ofString(${JSON.stringify(r.body)})` : r.bodyFile ? `HttpRequest.BodyPublishers.ofFile(Path.of(${JSON.stringify(r.bodyFile)}))` : 'HttpRequest.BodyPublishers.noBody()'})\n    .build();\nHttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());\nSystem.out.println(response.statusCode() + " " + response.body());`;
+      const h = noCT(r, allHeaders(r));
+      return `${r.form.length ? javaForm(r) + '\n' : ''}HttpClient client = HttpClient.newHttpClient();\nHttpRequest request = HttpRequest.newBuilder()\n    .uri(URI.create(${JSON.stringify(r.url)}))\n${h.map(([k, v]) => `    .header(${JSON.stringify(k)}, ${JSON.stringify(v)})`).join('\n')}${h.length ? '\n' : ''}${r.form.length ? '    .header("Content-Type", "multipart/form-data; boundary=" + boundary)\n' : ''}    .method(${JSON.stringify(r.method)}, ${r.form.length ? 'HttpRequest.BodyPublishers.ofByteArray(parts.toByteArray())' : r.body ? `HttpRequest.BodyPublishers.ofString(${JSON.stringify(r.body)})` : r.bodyFile ? `HttpRequest.BodyPublishers.ofFile(Path.of(${JSON.stringify(r.bodyFile)}))` : 'HttpRequest.BodyPublishers.noBody()'})\n    .build();\nHttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());\nSystem.out.println(response.statusCode() + " " + response.body());`;
     },
   },
   powershell: {
@@ -532,23 +643,27 @@ export const GEN = {
       const h = allHeaders(r).filter(([k]) => !/^(content-type|user-agent)$/i.test(k)),
         ct = hasH(r, 'content-type'),
         ua = hasH(r, 'user-agent');
-      return `${h.length ? `$headers = @{\n${h.map(([k, v]) => `    ${ps(k)} = ${ps(v)}`).join('\n')}\n}\n` : ''}${r.body ? `$body = @'\n${r.body}\n'@\n` : ''}$response = Invoke-RestMethod -Uri ${ps(r.url)} -Method ${r.method[0] + r.method.slice(1).toLowerCase()}${h.length ? ' -Headers $headers' : ''}${r.body ? ' -Body $body' : r.bodyFile ? ' -InFile ' + ps(r.bodyFile) : ''}${ct ? ' -ContentType ' + ps(ct[1]) : r.body && isJSON(r) ? " -ContentType 'application/json'" : ''}${ua ? ' -UserAgent ' + ps(ua[1]) : ''}${r.insecure ? ' -SkipCertificateCheck' : ''}\n$response | ConvertTo-Json -Depth 10`;
+      return `${h.length ? `$headers = @{\n${h.map(([k, v]) => `    ${ps(k)} = ${ps(v)}`).join('\n')}\n}\n` : ''}${r.form.length ? psForm(r) : ''}${r.body ? `$body = @'\n${r.body}\n'@\n` : ''}$response = Invoke-RestMethod -Uri ${ps(r.url)} -Method ${r.method[0] + r.method.slice(1).toLowerCase()}${h.length ? ' -Headers $headers' : ''}${r.form.length ? ' -Form $form' : r.body ? ' -Body $body' : r.bodyFile ? ' -InFile ' + ps(r.bodyFile) : ''}${ct && !r.form.length ? ' -ContentType ' + ps(ct[1]) : r.body && isJSON(r) ? " -ContentType 'application/json'" : ''}${ua ? ' -UserAgent ' + ps(ua[1]) : ''}${r.insecure ? ' -SkipCertificateCheck' : ''}\n$response | ConvertTo-Json -Depth 10`;
     },
   },
   httpie: {
     name: 'HTTPie',
     gen: r => {
       const jb = isJSON(r) && jsonBody(r);
-      return `http ${r.method} ${sq(r.url)}${r.headers.map(([k, v]) => ` \\\n  ${sq(k + ':' + v)}`).join('')}${r.auth ? ` \\\n  -a ${sq(r.auth)}` : ''}${
-        jb && typeof jb === 'object' && !Array.isArray(jb)
-          ? Object.entries(jb)
-              .map(([k, v]) => ` \\\n  ${typeof v === 'string' ? sq(k + '=' + v) : sq(k + ':=' + JSON.stringify(v))}`)
-              .join('')
-          : r.body
-            ? ` \\\n  --raw ${sq(r.body)}`
-            : r.bodyFile
-              ? ` \\\n  < ${sq(r.bodyFile)}`
-              : ''
+      return `http ${r.form.length ? '--multipart ' : ''}${r.method} ${sq(r.url)}${noCT(r, r.headers)
+        .map(([k, v]) => ` \\\n  ${sq(v === '' ? k + ';' : k + ':' + v)}`)
+        .join('')}${r.auth ? ` \\\n  -a ${sq(r.auth)}` : ''}${
+        r.form.length
+          ? r.form.map(f => ` \\\n  ${sq(f[0] + (formFile(f) != null ? '@' + formFile(f) : '=' + f[1]))}`).join('')
+          : jb && typeof jb === 'object' && !Array.isArray(jb)
+            ? Object.entries(jb)
+                .map(([k, v]) => ` \\\n  ${typeof v === 'string' ? sq(k + '=' + v) : sq(k + ':=' + JSON.stringify(v))}`)
+                .join('')
+            : r.body
+              ? ` \\\n  --raw ${sq(r.body)}`
+              : r.bodyFile
+                ? ` \\\n  < ${sq(r.bodyFile)}`
+                : ''
       }${r.insecure ? ' \\\n  --verify=no' : ''}`;
     },
   },
@@ -669,6 +784,9 @@ DevHub.register({
       try {
         req = parseCurl(s);
         sync();
+        if (req.extraUrls)
+          $('#cu-err', el).innerHTML =
+            `<div class="msg warn">Only the first URL is used. Left out: <span class="mono">${esc(req.extraUrls.join(' '))}</span></div>`;
       } catch (e) {
         $('#cu-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
       }
