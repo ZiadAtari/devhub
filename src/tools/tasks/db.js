@@ -182,9 +182,68 @@ export const fmtDur = ms => {
   return h ? `${h}h ${m % 60}m` : `${m}m`;
 };
 
+const clone = x => JSON.parse(JSON.stringify(x));
+const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/* ---- undoing one change ----
+   `before` and `after` are the data around that change; `now` is the data today. Only what differs between
+   `before` and `after` is put back, and only where `now` still holds what the change left there. */
+function revertFields(now, before, after) {
+  const out = { ...now };
+  new Set([...Object.keys(before), ...Object.keys(after)]).forEach(k => {
+    if (sameValue(before[k], after[k])) return;
+    if (sameValue(now[k], after[k])) out[k] = before[k];
+    else if ((k === 'links' || k === 'log') && Array.isArray(now[k])) {
+      // lists that others add to: take out what the change added, put back what it took away
+      const has = (list, x) => (list || []).some(y => sameValue(x, y));
+      out[k] = now[k]
+        .filter(x => !(has(after[k], x) && !has(before[k], x)))
+        .concat((before[k] || []).filter(x => !has(after[k], x) && !has(now[k], x)));
+    }
+  });
+  return out;
+}
+function revertList(now, before, after) {
+  const byId = list => new Map(list.map(x => [x.id, x]));
+  const B = byId(before),
+    A = byId(after),
+    N = byId(now);
+  const out = [];
+  now.forEach(x => {
+    const b = B.get(x.id),
+      a = A.get(x.id);
+    if (!a)
+      out.push(x); // made since
+    else if (b) out.push(revertFields(x, b, a));
+    // else: the change added it
+  });
+  before.forEach((b, i) => {
+    if (!A.has(b.id) && !N.has(b.id)) out.splice(Math.min(i, out.length), 0, b); // the change removed it
+  });
+  // put the old order back if the change moved things and nothing has moved since
+  const order = (list, keep) => list.map(x => x.id).filter(id => keep.has(id));
+  const shared = new Map([...B].filter(([id]) => A.has(id)));
+  if (!sameValue(order(before, shared), order(after, shared)) && sameValue(order(now, shared), order(after, shared))) {
+    const at = new Map(before.map((x, i) => [x.id, i]));
+    out.sort((x, y) => (at.has(x.id) ? at.get(x.id) : before.length) - (at.has(y.id) ? at.get(y.id) : before.length));
+  }
+  return out;
+}
+function revertChange(now, before, after) {
+  const out = revertFields(
+    { ...now, tasks: null, columns: null },
+    { ...before, tasks: null, columns: null, seq: 0, savedAt: 0 },
+    { ...after, tasks: null, columns: null, seq: 0, savedAt: 0 },
+  );
+  out.tasks = revertList(now.tasks, before.tasks, after.tasks);
+  out.columns = revertList(now.columns, before.columns, after.columns);
+  return clone(out);
+}
+
 export const DB = {
   state: null,
   listeners: new Set(),
+  reloaded: new Set(), // called after load(): the data was replaced from outside this dialog or board
   _idx: null,
   columns() {
     return this.state && Array.isArray(this.state.columns) && this.state.columns.length
@@ -446,6 +505,13 @@ export const DB = {
         });
         return Object.assign(o, t);
       });
+    [...this.reloaded].forEach(f => {
+      try {
+        f();
+      } catch (e) {
+        console.error(e);
+      }
+    });
   },
   save() {
     this.state.savedAt = Date.now();
@@ -595,31 +661,38 @@ export const DB = {
 
   /* ---- undo ----
      Call checkpoint() just before a change you want to be undoable (delete, archive, move), then
-     offerUndo() after it. Undo puts every ticket back as it was at the checkpoint. It is offered for
-     a short time only, so little else can have changed in between. */
-  _undo: null,
+     offerUndo() after it. Each offer remembers only what its own change did (the tickets before and after),
+     so undoing it keeps everything done since. It is offered for a short time only. */
+  _undo: null, // checkpoint waiting for its offerUndo()
+  _undos: [], // offered and not used yet, newest last
   afterUndo() {}, // the board sets this to redraw itself
   checkpoint(label) {
-    this._undo = { label: label || '', snap: JSON.parse(JSON.stringify(this.state)), at: Date.now() };
+    this._undo = { label: label || '', before: clone(this.state), after: null, at: Date.now() };
   },
-  canUndo() {
-    return !!this._undo && Date.now() - this._undo.at < 60e3;
+  canUndo(rec) {
+    const r = rec || this._undo || this._undos[this._undos.length - 1];
+    return !!r && !r.used && Date.now() - r.at < 60e3;
   },
-  undo() {
-    if (!this.canUndo()) return null;
-    const { label, snap } = this._undo;
-    this._undo = null;
-    const a = this.state.active;
-    snap.active = a && snap.tasks.some(t => t.id === a.id) ? a : snap.active;
-    data.set('tasks', packTasks(snap));
+  undo(rec) {
+    const r = rec || this._undo || this._undos[this._undos.length - 1];
+    if (!this.canUndo(r)) return null;
+    r.used = true;
+    if (r === this._undo) this._undo = null;
+    this._undos = this._undos.filter(x => x !== r && this.canUndo(x));
+    data.set('tasks', packTasks(revertChange(this.state, r.before, r.after || this.state)));
     this.load(); // keeps open tickets' objects, updated in place
     this.save();
     this.afterUndo();
-    return label;
+    return r.label;
   },
   offerUndo(msg) {
-    this._undo && (this._undo.label = msg);
-    DevHub.toast(msg, '', { action: { label: 'Undo', run: () => this.undo() != null && DevHub.toast('Undone') } });
+    const r = this._undo;
+    if (!r) return;
+    this._undo = null;
+    r.label = msg;
+    r.after = clone(this.state);
+    this._undos = this._undos.filter(x => this.canUndo(x)).concat(r);
+    DevHub.toast(msg, '', { action: { label: 'Undo', run: () => this.undo(r) != null && DevHub.toast('Undone') } });
   },
 
   /* ---- links ---- */

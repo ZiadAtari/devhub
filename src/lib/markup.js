@@ -192,11 +192,11 @@ function inline(text, o, depth) {
     .replace(/(^|[^\w*\\])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\w])/g, '$1<strong>$2</strong>')
     .replace(/(^|[^\w\\])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, '$1<em>$2</em>')
     .replace(/~~(?=\S)([^\n]*?\S)~~/g, '<del>$1</del>')
-    .replace(/(^|[^\w~])~(?=[^\s~])([^~\n]*?[^\s~])~(?![\w~])/g, '$1<del>$2</del>')
+    .replace(/(^|[^\w~])~(?=[^\s~/])([^~\n]*?[^\s~])~(?![\w~])/g, '$1<del>$2</del>')
     .replace(/==(?=\S)([^\n]*?\S)==/g, '<mark>$1</mark>')
     .replace(/\|\|(?=\S)([^\n]*?\S)\|\|/g, '<span class="spoiler" title="Click to reveal">$1</span>')
     .replace(/:([a-z0-9_+-]{1,30}):/g, (m, n) => EMOJI[n] || m)
-    .replace(/\\([\\`*_{}[\]()#+\-.!~|>=@])/g, '$1');
+    .replace(/\\([\\`*_{}[\]()#+\-.!~|>=@:])/g, '$1');
 
   // 4. put protected pieces back (they can nest)
   for (let i = 0; i < 4 && s.indexOf('\u0000') >= 0; i++) s = s.replace(/\u0000(\d+)\u0001/g, (m, n) => toks[+n]);
@@ -471,13 +471,19 @@ export function toggleTask(src, line, on) {
   return lines.join('\n');
 }
 /** Plain-text preview (for cards and search hints). */
+// a backslash escape, as typed text is saved (see escapeLiteral)
+const ESCAPED = /\\([\\`*_{}[\]()#+\-.!~|>=@:])/g;
+
 export function toPlain(src) {
+  const kept = [];
   return String(src || '')
     .replace(/```[\s\S]*?```/g, ' [code] ')
     .replace(/\{(code|noformat)[^}]*\}[\s\S]*?\{\1\}/g, ' [code] ')
     .replace(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/<(https?:[^|>]+)\|([^>]+)>/g, '$2')
+    .replace(ESCAPED, (m, c) => '\u0000' + (kept.push(c) - 1) + '\u0001')
     .replace(/[*_~`#>|=]+/g, '')
+    .replace(/\u0000(\d+)\u0001/g, (m, n) => kept[+n])
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -509,6 +515,7 @@ function swapInline(l, map) {
   const keep = [];
   const k = s => '\u0000' + (keep.push(s) - 1) + '\u0001';
   l = l.replace(/`[^`\n]+`/g, m => k(map.code ? map.code(m.slice(1, -1)) : m));
+  l = l.replace(ESCAPED, (m, c) => k(map.escape ? map.escape(c) : m));
   l = l.replace(/\[([^\]\n]+)\]\(\s*([^\s)]+)\s*\)/g, (m, t, u) => k(map.link(t, u)));
   l = l
     .replace(/\*\*(?=\S)(.*?\S)\*\*/g, (m, x) => k(map.bold(x)))
@@ -527,7 +534,12 @@ export function toSlack(src) {
         .replace(/^(\s*)[-*+]\s+\[[xX]\]\s+/, '$1✅ ')
         .replace(/^(\s*)[-*+]\s+\[ \]\s+/, '$1☐ ')
         .replace(/^(\s*)[-*+]\s+/, '$1• ');
-      return swapInline(l, { bold: x => `*${x}*`, strike: x => `~${x}~`, link: (t, u) => `<${u}|${t}>` });
+      return swapInline(l, {
+        bold: x => `*${x}*`,
+        strike: x => `~${x}~`,
+        link: (t, u) => `<${u}|${t}>`,
+        escape: c => c, // Slack has no backslash escapes
+      });
     },
     code => '```\n' + code + '\n```',
   );
@@ -707,11 +719,80 @@ export const htmlHasFormatting = html =>
 
 /* ---- rich-text editor DOM -> markup (the inverse of render with { editable: true }) ---- */
 const BLOCK = /^(P|DIV|H[1-6]|UL|OL|PRE|BLOCKQUOTE|TABLE|HR)$/;
+
+/* Text in the editor is what the person means literally: anything they wanted formatted is already an element.
+   So text that would read as markup when it is rendered again gets a backslash. Links, @mentions and ticket
+   ids are left alone, because those are meant to work as typed. */
+const KEPT =
+  /((?:https?:\/\/|www\.|mailto:)[^\s<>"'`]+|!?\[[^\]\n]*\]\([^)\n]*\)|(?<![\w@.\/])@[a-zA-Z][\w.-]*|`[^`\n]+`|\{\{[^{}\n]+\}\})/;
+const EMPHASIS = [
+  /\*\*(?=\S)[^\n]*?\S\*\*/g,
+  /(?<![^\W_])__(?=\S)[^\n]*?\S__(?!\w)/g,
+  /(?<![\w*\\])\*(?=[^\s*])[^*\n]*?[^\s*]\*(?![*\w])/g,
+  /(?<![\w\\])_(?=[^\s_])[^_\n]*?[^\s_]_(?!\w)/g,
+  /~~(?=\S)[^\n]*?\S~~/g,
+  /(?<![\w~])~(?=[^\s~/])[^~\n]*?[^\s~]~(?![\w~])/g,
+  /==(?=\S)[^\n]*?\S==/g,
+  /\|\|(?=\S)[^\n]*?\S\|\|/g,
+];
+function escapeLiteral(text) {
+  return text
+    .split(KEPT)
+    .map((part, i) => {
+      if (i % 2) return part;
+      // a backslash the renderer would swallow
+      let s = part.replace(/\\(?=[\\`*_{}[\]()#+\-.!~|>=@:])/g, '\\\\');
+      const marks = new Set();
+      EMPHASIS.forEach(re => {
+        for (const m of s.matchAll(re)) {
+          const mark = m[0][0],
+            end = m.index + m[0].length;
+          for (let k = m.index; s[k] === mark; k++) marks.add(k);
+          for (let k = end - 1; s[k] === mark; k--) marks.add(k);
+        }
+      });
+      for (const m of s.matchAll(/:([a-z0-9_+-]{1,30}):/g))
+        if (EMOJI[m[1]]) marks.add(m.index).add(m.index + m[0].length - 1);
+      if (marks.size) s = Array.from({ length: s.length }, (_, k) => (marks.has(k) ? '\\' : '') + s[k]).join('');
+      return s;
+    })
+    .join('');
+}
+// a typed paragraph that would turn into a heading, list, quote or rule
+function escapeLineStart(line) {
+  if (RE.hr.test(line)) {
+    const at = line.search(/[-*_]/); // one backslash before the first mark is enough to stop the rule
+    return line.slice(0, at) + '\\' + line.slice(at);
+  }
+  return line
+    .replace(/^(\s*\d{1,9})([.)])(?=\s)/, '$1\\$2')
+    .replace(/^(\s*)([-+*>#])(?=\s|$)/, '$1\\$2')
+    .replace(/^(\s*)(#{2,6}\s)/, '$1\\$2')
+    .replace(/^(\s*)>/, '$1\\>');
+}
+// inline nodes to markup; neighbouring text nodes are joined first, so `__a` + `__` is seen as one
+function inlineAll(nodes) {
+  let out = '',
+    text = '';
+  const flush = () => {
+    out += escapeLiteral(text);
+    text = '';
+  };
+  Array.from(nodes).forEach(n => {
+    if (n.nodeType === 3) text += n.nodeValue.replace(/\u200b/g, '').replace(/\u00a0/g, ' ');
+    else {
+      flush();
+      out += inlineMd(n);
+    }
+  });
+  flush();
+  return out;
+}
 function inlineMd(n) {
-  if (n.nodeType === 3) return n.nodeValue.replace(/​/g, '').replace(/ /g, ' ');
+  if (n.nodeType === 3) return inlineAll([n]);
   if (n.nodeType !== 1) return '';
   const tag = n.tagName,
-    kids = () => Array.from(n.childNodes).map(inlineMd).join('');
+    kids = () => inlineAll(n.childNodes);
   const wrap = (a, b) => {
     const t = kids();
     if (!t.trim()) return t;
@@ -779,9 +860,7 @@ function listMd(list, depth) {
       (c.nodeType === 1 && (c.tagName === 'UL' || c.tagName === 'OL') ? nested : inner).push(c),
     );
     const text = inner
-      .map(c =>
-        c.nodeType === 1 && /^(P|DIV)$/.test(c.tagName) ? Array.from(c.childNodes).map(inlineMd).join('') : inlineMd(c),
-      )
+      .map(c => (c.nodeType === 1 && /^(P|DIV)$/.test(c.tagName) ? inlineAll(c.childNodes) : inlineMd(c)))
       .join('')
       .replace(/\n+/g, ' ')
       .trim();
@@ -797,10 +876,10 @@ function blockItems(root) {
   let buf = [];
   const flush = () => {
     if (!buf.length) return;
-    const t = buf.map(inlineMd).join('');
+    const t = inlineAll(buf);
     buf = [];
     t.split('\n').forEach(line =>
-      items.push(line.trim() ? { kind: 'p', text: line.replace(/\s+$/, '') } : { kind: 'empty' }),
+      items.push(line.trim() ? { kind: 'p', text: escapeLineStart(line.replace(/\s+$/, '')) } : { kind: 'empty' }),
     );
   };
   root.childNodes.forEach(n => {
@@ -823,14 +902,16 @@ function blockItems(root) {
         blockItems(n).forEach(x => items.push(x));
         return;
       }
-      const t = Array.from(n.childNodes).map(inlineMd).join('');
+      const t = inlineAll(n.childNodes);
       t.replace(/\n$/, '')
         .split('\n')
-        .forEach(line => items.push(line.trim() ? { kind: 'p', text: line.replace(/\s+$/, '') } : { kind: 'empty' }));
+        .forEach(line =>
+          items.push(line.trim() ? { kind: 'p', text: escapeLineStart(line.replace(/\s+$/, '')) } : { kind: 'empty' }),
+        );
       return;
     }
     if (/^H[1-6]$/.test(tag)) {
-      const t = Array.from(n.childNodes).map(inlineMd).join('').replace(/\n/g, ' ').trim();
+      const t = inlineAll(n.childNodes).replace(/\n/g, ' ').trim();
       if (t) items.push({ kind: 'block', text: '#'.repeat(+tag[1]) + ' ' + t });
       return;
     }
@@ -857,11 +938,11 @@ function blockItems(root) {
     if (tag === 'TABLE') {
       const rows = Array.from(n.querySelectorAll('tr')).map(tr =>
         Array.from(tr.children).map(c =>
-          Array.from(c.childNodes)
-            .map(inlineMd)
-            .join('')
+          inlineAll(c.childNodes)
             .replace(/\s*\n\s*/g, ' ')
-            .replace(/\|/g, '\\|')
+            // add one backslash before each pipe; cells() removes exactly that one again
+            .split('|')
+            .join('\\|')
             .trim(),
         ),
       );

@@ -57,6 +57,12 @@ export const tasksNotesWidget = {
     </div>`;
 
     let day = dayStr(new Date());
+    let saved = notes.get(day); // what the editor was last given or last saved
+    const save = v => {
+      if (v === saved) return;
+      saved = v;
+      notes.set(day, v);
+    };
     const ed = createEditor(
       $('#hn-ed', box),
       editorOpts({
@@ -64,7 +70,7 @@ export const tasksNotesWidget = {
         placeholder: 'Notes, links, checklists… (# to link a ticket)',
         minHeight: 156,
         onChange: v => {
-          notes.set(day, v);
+          save(v);
           window.dispatchEvent(new CustomEvent(NOTES_EVENT));
         },
         onRef: id => go('tasks', id),
@@ -73,12 +79,13 @@ export const tasksNotesWidget = {
 
     const showDay = d => {
       const v = ed.value;
-      if (v !== notes.get(day)) {
-        notes.set(day, v);
+      if (v !== saved) {
+        save(v);
         window.dispatchEvent(new CustomEvent(NOTES_EVENT));
       }
       day = d;
-      ed.set(notes.get(day));
+      saved = notes.get(day);
+      ed.set(saved);
       const t = dayStr(new Date());
       $('#hn-day', box).textContent =
         day === t
@@ -99,14 +106,17 @@ export const tasksNotesWidget = {
     showDay(day);
 
     const offNotes = notes.on(({ external }) => {
-      if (external && !ed.input.contains(document.activeElement)) ed.set(notes.get(day));
+      if (!external || notes.get(day) === saved) return;
+      const typing = ed.input.contains(document.activeElement);
+      saved = notes.get(day);
+      ed.set(saved);
+      if (typing) ed.focus();
     });
 
     if (arg === 'notes') setTimeout(() => ed.focus(), 0);
 
     return () => {
-      const v = ed.value;
-      if (v !== notes.get(day)) notes.set(day, v);
+      save(ed.value);
       offNotes();
     };
   },

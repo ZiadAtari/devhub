@@ -1078,11 +1078,18 @@ function handleArg(arg) {
 }
 
 /* ---- "Working on": the current ticket, shown in the sidebar and reachable from anywhere ---- */
+let captureDraft = { id: '', text: '' }; // a quick note closed before it was added
 function quickCapture(prefill) {
   const a = DB.active();
   if (!a) return toast('Start working on a ticket first', 'error');
   const t = a.t;
-  const m = modal({ cls: 'qc-modal' });
+  let ed = null;
+  const m = modal({
+    cls: 'qc-modal',
+    onClose() {
+      captureDraft = { id: t.id, text: ed && ed.value.trim() ? ed.value : '' };
+    },
+  });
   m.box.innerHTML = `<div class="qc"><div class="row" style="gap:8px;margin-bottom:10px"><span class="pulse"></span><b class="tid" style="font-size:12.5px">${esc(t.id)}</b><b class="qc-t">${esc(t.title || 'Untitled')}</b><div class="spacer"></div><button type="button" class="btn ghost sm icon" data-close aria-label="Close">${icon('x')}</button></div>
     <div id="qc-ed"></div>
     <div class="row" style="margin-top:10px;gap:6px"><span class="faint" style="font-size:12px">Ctrl+Enter adds it as a note</span><div class="spacer"></div>
@@ -1092,18 +1099,27 @@ function quickCapture(prefill) {
     if (!v) return;
     t.log.push({ at: Date.now(), kind: 'note', text: v });
     DB.update(t.id, { log: t.log });
+    ed.set('');
     m.close();
     toast('Note added to ' + t.id);
   };
-  const ed = createEditor(
+  const kept = captureDraft.id === t.id ? captureDraft.text : '';
+  ed = createEditor(
     $('#qc-ed', m.box),
-    editorOpts({ value: prefill || '', bar: 'always', minHeight: 70, placeholder: `Note for ${t.id}`, onSubmit: note }),
+    editorOpts({
+      value: [kept, prefill].filter(Boolean).join('\n'),
+      bar: 'always',
+      minHeight: 70,
+      placeholder: `Note for ${t.id}`,
+      onSubmit: note,
+    }),
   );
   $('#qc-note', m.box).onclick = note;
   $('#qc-res', m.box).onclick = () => {
     const v = ed.value.trim();
     if (!v) return;
     if (DB.addResource(t.id, { value: v })) {
+      ed.set('');
       m.close();
       toast('Attached to ' + t.id);
     }

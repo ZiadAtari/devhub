@@ -91,6 +91,34 @@ const FENCE_LANGS = new Set(
   ).split(' '),
 );
 
+/* ---- what a plain-text paste is ---- */
+function looksLikeCode(text) {
+  if (!/\n/.test(text) || /^\s{0,3}(```|~~~|\{code)/m.test(text)) return false;
+  if (/^(diff --git |@@ -\d|--- a\/|\+\+\+ b\/|Traceback \(most recent call last\))/m.test(text)) return true;
+  const lines = text.split('\n').filter(l => l.trim());
+  const code = lines.filter(
+    l =>
+      /[{};]\s*$/.test(l) ||
+      /^\s*(def |class |function |import |from \S+ import |const |let |var |return\b|if\s*\(|for\s*\(|#include|public |private )/.test(
+        l,
+      ) ||
+      (/^( {4}|\t)\s*\S/.test(l) && !/^\s*([-*+]|\d+[.)])\s/.test(l)),
+  );
+  return code.length >= 2 && code.length >= lines.length / 3;
+}
+const looksLikeMarkup = text =>
+  /(\*\*(?=\S)[^\n]*\S\*\*|`[^`\n]+`|^\s{0,3}(#{1,6}|[-*+>]|\d{1,9}[.)]) |^\s*(```|~~~|\{code)|\[[^\]\n]+\]\(|<https?:|^\s*\|.*\|\s*$)/m.test(
+    text,
+  );
+const codeHtml = text =>
+  `<pre class="md-pre" data-lang="">${esc(text.replace(/\r\n?/g, '\n').replace(/\n+$/, ''))}\n</pre><p><br></p>`;
+const plainHtml = text =>
+  text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map(l => `<p>${l ? esc(l) : '<br>'}</p>`)
+    .join('');
+
 export function createEditor(host, opts) {
   const o = Object.assign({ value: '', placeholder: '', minHeight: 0, bar: 'focus' }, opts);
   host.innerHTML = `<div class="rx rx-bar-${o.bar}">
@@ -267,6 +295,33 @@ export function createEditor(host, opts) {
   const html = h => {
     document.execCommand('insertHTML', false, h);
   };
+
+  // execCommand's cost grows with the square of what it inserts, so a large paste goes straight into the DOM.
+  // The editor keeps its own undo history, so Ctrl+Z still takes it out.
+  const isBig = s => s.length > 10000 || s.split('\n').length > 150;
+  function insertBig(content) {
+    const r = range();
+    pushHist();
+    let after = r ? r.startContainer : null;
+    if (r) r.deleteContents();
+    const last = content.nodeType === 3 ? content : content.lastChild;
+    if (content.nodeType === 3) r ? r.insertNode(content) : ed.appendChild(content);
+    else {
+      while (after && after !== ed && after.parentNode !== ed) after = after.parentNode;
+      if (!after || after === ed) ed.appendChild(content);
+      else {
+        const empty = !after.textContent.replace(/\u200b/g, '').trim();
+        after.after(content);
+        if (empty) after.remove();
+      }
+    }
+    const end = document.createRange();
+    end.selectNodeContents(last?.parentNode ? last : ed);
+    end.collapse(false);
+    sel().removeAllRanges();
+    sel().addRange(end);
+    pushHist();
+  }
 
   /* ---- commands ---- */
   function wrapInline(tag, cls) {
@@ -604,7 +659,7 @@ export function createEditor(host, opts) {
     [/(^|[^\w*])\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, 'strong'],
     [/(^|[^\w*])\*([^*\s](?:[^*]*[^*\s])?)\*$/, 'strong'],
     [/(^|[^\w])_([^_\s](?:[^_]*[^_\s])?)_$/, 'em'],
-    [/(^|[^\w~])~~?([^~\s](?:[^~]*[^~\s])?)~~?$/, 'del'],
+    [/(^|[^\w~])(?:~~|~(?!\/))([^~\s](?:[^~]*[^~\s])?)~~?$/, 'del'], // ~/ is a home folder, not a strike
     [/(^|[^\w`])`([^`]+)`$/, 'code'],
     [/(^|[^=])==([^=\s](?:[^=]*[^=\s])?)==$/, 'mark'],
   ];
@@ -1153,7 +1208,9 @@ export function createEditor(host, opts) {
     const r = range();
     if (r && inTag(r.startContainer, 'PRE')) {
       e.preventDefault();
-      document.execCommand('insertText', false, text);
+      // insertText would turn the line breaks into <br>, which a code block doesn't keep
+      if (/\n/.test(text)) insertBig(document.createTextNode(text.replace(/\r\n?/g, '\n')));
+      else document.execCommand('insertText', false, text);
       return changed();
     }
     if (r && !r.collapsed && safeUrl(text.trim()) && !/\s/.test(text.trim())) {
@@ -1182,12 +1239,20 @@ export function createEditor(host, opts) {
       sel().addRange(rr);
       return changed();
     }
-    let md = null;
+    let md = null,
+      literal = null;
     if (htmlIn && htmlHasFormatting(htmlIn)) md = htmlToMarkup(htmlIn);
-    else if (/\n/.test(text) || /(\*\*|`|^\s*[-*] |^#{1,3} |\[[^\]]+\]\(|<https?:)/m.test(text)) md = text;
-    if (md == null) return; // plain one-liner: let the browser paste it
+    else if (looksLikeCode(text)) literal = codeHtml(text);
+    else if (looksLikeMarkup(text)) md = text;
+    else if (/\n/.test(text)) literal = plainHtml(text);
+    if (md == null && literal == null) return; // plain one-liner: let the browser paste it
     e.preventDefault();
-    html(render(md, rOpts()) || esc(md));
+    const out = literal ?? (render(md, rOpts()) || esc(md));
+    if (isBig(md ?? text)) {
+      const t = document.createElement('template');
+      t.innerHTML = out;
+      insertBig(t.content);
+    } else html(out);
     disablePreSpellcheck();
     changed();
   });
