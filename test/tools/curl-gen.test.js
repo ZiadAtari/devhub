@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GEN } from '../../src/tools/curl/index.js';
+import { GEN, parseCurl } from '../../src/tools/curl/index.js';
 
 describe('curl command generators', () => {
   const req = {
@@ -14,11 +14,15 @@ describe('curl command generators', () => {
     follow: false,
   };
 
-  it('escapes backslashes before double quotes in curl (cmd)', () => {
-    const out = GEN['curl-cmd'].gen(req);
-    expect(out).toContain('"https://example.com/api?p=C:\\\\tmp"');
-    expect(out).toContain('-H "X-Test: a\\\\b\\"c%%d"');
-    expect(out).toContain('--data-raw "{\\"path\\":\\"C:\\\\\\\\tmp\\",\\"msg\\":\\"a\\\\\\"b\\"}"');
+  it('escapes quotes, backslashes and shell characters in curl (cmd)', () => {
+    const nasty = { ...req, body: '{"q":"a&calc>x|y","path":"C:\\\\tmp\\\\"}' };
+    const out = GEN['curl-cmd'].gen(nasty);
+    // cmd must never see an unescaped quote or operator
+    expect(out.replace(/\^[\s\S]/g, '')).not.toMatch(/["&|<>]/);
+    const back = parseCurl(out);
+    expect(back.url).toBe(req.url);
+    expect(back.headers).toContainEqual(['X-Test', 'a\\b"c%d']);
+    expect(back.body).toBe(nasty.body);
   });
 
   it('escapes backslashes before double quotes in curl.exe (PowerShell)', () => {

@@ -394,7 +394,12 @@ const allHeaders = r => {
 const sq = s => "'" + s.replace(/'/g, "'\\''") + "'";
 const ps = s => "'" + s.replace(/'/g, "''") + "'";
 const nodeRead = r => (r.bodyFile ? "import { readFile } from 'node:fs/promises';\n\n" : '');
-const cmdq = s => '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/%/g, '%%') + '"';
+// Windows cmd does not know \" and would treat & | < > after it as commands. So every quote and special character
+// gets a ^, which cmd removes before curl reads the line (the same form as Chrome's "Copy as cURL (cmd)").
+const cmdq = s =>
+  ('"' + s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"')
+    .replace(/[()%!^"<>&|]/g, '^$&')
+    .replace(/\r?\n/g, '^\n\n');
 
 export const GEN = {
   'curl-bash': {
@@ -425,6 +430,7 @@ export const GEN = {
         ...(r.body ? [`--data-raw ${cmdq(r.body)}`] : r.bodyFile ? [`--data-binary ${cmdq('@' + r.bodyFile)}`] : []),
         ...r.form.map(([k, v]) => `-F ${cmdq(k + '=' + v)}`),
         ...(r.insecure ? ['-k'] : []),
+        ...(r.follow ? ['-L'] : []),
       ].join(' ^\n  '),
   },
   'curl-ps': {

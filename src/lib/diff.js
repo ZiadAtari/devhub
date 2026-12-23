@@ -21,6 +21,44 @@ export function diffArrays(A, B, maxD = 4000) {
   for (let i = 0; i < suf; i++) ops.push({ t: '=', a: A.length - suf + i, b: B.length - suf + i });
   return ops;
 }
+/** A unified diff that `patch` and `git apply` accept. `a` and `b` are the texts split on newlines; `eolA` and
+    `eolB` say whether each text ended with one. */
+export function unifiedPatch(a, b, { eolA = true, eolB = true, key = s => s } = {}) {
+  // a final newline is not a line of its own
+  const lines = (list, eol) => (eol && list.length && list[list.length - 1] === '' ? list.slice(0, -1) : list);
+  const A = lines(a, eolA),
+    B = lines(b, eolB);
+  // a last line without a newline differs from the same text with one
+  const keys = (list, eol) => list.map((s, i) => key(s) + (!eol && i === list.length - 1 ? '\n\\' : ''));
+  const ops = diffArrays(keys(A, eolA), keys(B, eolB));
+  const out = ['--- original', '+++ changed'],
+    // group changes closer than 7 lines into one hunk, with 3 lines of context around it
+    groups = [];
+  ops.forEach((x, i) => {
+    if (x.t === '=') return;
+    const g = groups[groups.length - 1];
+    if (g && i - g[1] <= 7) g[1] = i;
+    else groups.push([i, i]);
+  });
+  const push = (mark, list, i, eol) => {
+    out.push(mark + list[i]);
+    if (!eol && i === list.length - 1) out.push('\\ No newline at end of file');
+  };
+  for (const [f, l] of groups) {
+    const s0 = Math.max(0, f - 3),
+      seg = ops.slice(s0, Math.min(ops.length, l + 4)),
+      pre = ops.slice(0, s0);
+    const na = seg.filter(x => x.t !== '+').length,
+      nb = seg.filter(x => x.t !== '-').length,
+      a0 = pre.filter(x => x.t !== '+').length,
+      b0 = pre.filter(x => x.t !== '-').length;
+    // a side with no lines starts at the line before the hunk
+    out.push(`@@ -${a0 + (na ? 1 : 0)},${na} +${b0 + (nb ? 1 : 0)},${nb} @@`);
+    seg.forEach(x => (x.t === '+' ? push('+', B, x.b, eolB) : push(x.t === '=' ? ' ' : '-', A, x.a, eolA)));
+  }
+  return out.join('\n') + '\n';
+}
+
 function core(a, b, maxD) {
   const n = a.length,
     m = b.length,

@@ -74,12 +74,13 @@ export function parseEnv(text) {
       let body = rest.slice(1),
         end = closeAt(body, quote),
         j = i;
-      if (end < 0 && quote === '"') {
-        // multi-line double-quoted value
+      // dotenv lets any quoted value run over several lines, as long as the quote closes
+      const closesLater = end < 0 && lines.slice(i + 1).some(l => closeAt(l, quote) >= 0);
+      if (end < 0 && (quote === '"' || closesLater)) {
         const parts = [body];
         while (++j < lines.length) {
           const l = lines[j].replace(/\r$/, '');
-          const e = closeAt(l, '"');
+          const e = closeAt(l, quote);
           if (e >= 0) {
             parts.push(l.slice(0, e));
             rest = l.slice(e + 1);
@@ -239,7 +240,11 @@ const short = v => (v.length > 24 ? v.slice(0, 22) + '…' : v);
 
 /* ---- masking ---- */
 const SECRET_KEY =
-  /(SECRET|TOKEN|PASSW(OR)?D|PASS$|PWD|PRIVATE|CREDENTIAL|API_?KEY|ACCESS_?KEY|_KEY$|^KEY$|AUTH|COOKIE|SESSION|SALT|SIGNING|DSN|WEBHOOK)/i;
+  /(SECRET|TOKEN|PASS|PWD|PRIVATE|CREDENTIAL|API_?KEY|ACCESS_?KEY|_KEY$|^KEY$|AUTH|COOKIE|SESSION|SALT|SIGNING|DSN|HOOK|(^|_)PIN($|_))/i;
+// scheme://user:password@host. The password may hold spaces or another @, so it runs to the last @.
+const URL_PASSWORD = /^([a-z][\w+.-]*:\/\/[^:/@\s]*:)(.+)(@[^@\s]*)$/i;
+const QUERY_SECRET = /([?&](?:access_token|api_?key|key|token|secret|password|sig|signature)=)[^&#\s]+/gi;
+const HOOK_URL = /^https:\/\/(hooks\.slack\.com\/services|discord(app)?\.com\/api\/webhooks)\//i;
 function entropy(s) {
   const f = {};
   for (const c of s) f[c] = (f[c] || 0) + 1;
@@ -248,7 +253,7 @@ function entropy(s) {
 export function isSecret(key, value) {
   if (!value) return false;
   if (SECRET_KEY.test(key)) return true;
-  if (/^[a-z][\w+.-]*:\/\/[^:/\s]+:[^@\s]+@/i.test(value)) return true; // URL with a password
+  if (URL_PASSWORD.test(value) || HOOK_URL.test(value) || value.search(QUERY_SECRET) >= 0) return true;
   if (/-----BEGIN [A-Z0-9 ]*(PRIVATE KEY|CERTIFICATE)-----/.test(value)) return true;
   if (/^(sk|pk|rk)_(live|test)_|^gh[pousr]_|^xox[abp]-|^AKIA[0-9A-Z]{16}$|^AIza|^eyJ[\w-]+\.eyJ/.test(value))
     return true;
@@ -257,38 +262,64 @@ export function isSecret(key, value) {
   );
 }
 function maskValue(v, mode) {
-  const url = /^([a-z][\w+.-]*:\/\/[^:/\s]+:)([^@\s]+)(@.*)$/i.exec(v);
-  if (url) return url[1] + '****' + url[3];
+  const url = URL_PASSWORD.exec(v);
+  if (url) return url[1] + '****' + url[3].replace(QUERY_SECRET, '$1****');
+  if (v.search(QUERY_SECRET) >= 0 && !HOOK_URL.test(v)) return v.replace(QUERY_SECRET, '$1****');
   if (mode === 'keep') return v.length <= 8 ? '****' : v.slice(0, 3) + '…' + v.slice(-2) + ` (${v.length} chars)`;
   if (mode === 'length') return '*'.repeat(Math.min(v.length, 40));
   return '****';
 }
-function masked(text, parsed, mode, all) {
+// A line dotenv does not read as `KEY=value` can still hold a secret: a commented-out setting, a `KEY: value`
+// line, or the later lines of a key pasted without quotes.
+const OTHER_SETTING = /^(\s*(?:#+\s*)?(?:export\s+)?)([A-Za-z_][\w.-]*)(\s*[=:]\s*)(.+)$/;
+export function masked(text, parsed, mode, all) {
   const byLine = new Map(parsed.entries.map(e => [e.line, e])),
     lines = String(text).split('\n'),
     out = [];
   for (let i = 0; i < lines.length; i++) {
-    const e = byLine.get(i + 1);
-    if (!e || (!all && !isSecret(e.key, e.value))) {
-      out.push(lines[i]);
+    const e = byLine.get(i + 1),
+      line = lines[i].replace(/\r$/, '');
+    if (e) {
+      // A multi-line value (a PEM key, say) is masked as a whole and its continuation lines are dropped.
+      if (!all && !isSecret(e.key, e.value)) {
+        for (let k = i; k < Math.max(e.endLine, i + 1); k++) out.push(lines[k]);
+        i = Math.max(e.endLine, i + 1) - 1;
+        continue;
+      }
+      if (e.endLine > e.line) i = e.endLine - 1;
+      const q = e.quote || '',
+        v = e.value.includes('\n') ? '****' : maskValue(e.value, mode);
+      out.push(`${e.exported ? 'export ' : ''}${e.key}=${q}${v}${q}`);
       continue;
     }
-    // A multi-line value (a PEM key, say) is masked as a whole and its continuation lines are dropped.
-    if (e.endLine > e.line) i = e.endLine - 1;
-    const q = e.quote || '',
-      v = e.value.includes('\n') ? '****' : maskValue(e.value, mode);
-    out.push(`${e.exported ? 'export ' : ''}${e.key}=${q}${v}${q}`);
+    const m = OTHER_SETTING.exec(line);
+    if (!line.trim()) out.push(line);
+    else if (m) out.push(all || isSecret(m[2], m[4].trim()) ? m[1] + m[2] + m[3] + '****' : line);
+    else if (/^\s*#/.test(line)) out.push(/:\/\/\S*:\S*@|[A-Za-z0-9+/_-]{24,}/.test(line) ? '# ****' : line);
+    else out.push('****');
   }
   return out.join('\n');
 }
-const exampleOf = text =>
-  String(text)
-    .split('\n')
-    .map(l => {
-      const m = /^(\s*(?:export\s+)?[A-Za-z_][\w.-]*\s*=)/.exec(l);
-      return m ? m[1].replace(/\s*=$/, '=') : l;
-    })
-    .join('\n');
+export function exampleOf(text) {
+  const parsed = parseEnv(text),
+    byLine = new Map(parsed.entries.map(e => [e.line, e])),
+    lines = String(text).split('\n'),
+    out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const e = byLine.get(i + 1),
+      line = lines[i].replace(/\r$/, '');
+    if (e) {
+      out.push(`${e.exported ? 'export ' : ''}${e.key}=`);
+      if (e.endLine > e.line) i = e.endLine - 1;
+      continue;
+    }
+    const m = OTHER_SETTING.exec(line);
+    if (m) out.push(m[1] + m[2] + '=');
+    else if (!line.trim() || (/^\s*#/.test(line) && !/:\/\/\S*:\S*@|[A-Za-z0-9+/_-]{24,}/.test(line))) out.push(line);
+    // anything else is left out: it may be the rest of an unquoted key
+  }
+  return out.join('\n');
+}
 
 DevHub.register({
   id: 'dotenv',
