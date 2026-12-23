@@ -623,6 +623,13 @@ DevHub.register({
     $('#tk-new').addEventListener('click', () => newTicket());
 
     /* data & view options menu */
+    let pointerDown = false;
+    el.addEventListener('pointerdown', () => (pointerDown = true), true);
+    for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => (pointerDown = false), true);
+    const afterPointer = fn => {
+      if (!pointerDown) return fn();
+      document.addEventListener('pointerup', () => setTimeout(fn), { once: true });
+    };
     const menuBtn = $('#tk-menu', el);
     const pop = $('#tk-menu-pop', el);
     const setMenuOpen = open => {
@@ -653,6 +660,14 @@ DevHub.register({
         <hr><button type="button" role="menuitem" data-a="archive-done">${icon('archive')} Archive done tickets (${doneN})</button>
         <button type="button" role="menuitem" data-a="prefix">${icon('tag')} Ticket ID prefix: <b class="mono">${esc(DB.state.prefix)}</b></button>`;
       setMenuOpen(true);
+      menuItems()[0]?.focus();
+    });
+    menuBtn.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !pop.hidden) {
+        e.preventDefault();
+        e.stopPropagation();
+        setMenuOpen(false);
+      }
     });
     pop.addEventListener('click', e => {
       const tog = e.target.closest('[data-toggle-menu]');
@@ -885,7 +900,9 @@ DevHub.register({
         U.sortDir = U.sortKey === k ? -U.sortDir : k === 'updated' ? -1 : 1;
         U.sortKey = k;
         saveUI();
-        return renderList();
+        renderList();
+        $(`th[data-k="${k}"] .th-sort`, body)?.focus();
+        return;
       }
       const c = e.target.closest('.card,tr[data-id]');
       if (c) openTicket(c.dataset.id);
@@ -920,11 +937,11 @@ DevHub.register({
         if (nextName && nextName !== oldName) {
           DB.checkpoint();
           DB.updateColumn(id, { name: nextName });
-          refresh();
+          afterPointer(refresh);
           DB.offerUndo(`Renamed column “${oldName}” to “${nextName}”`);
           return;
         }
-        return refresh();
+        return afterPointer(refresh);
       }
     });
     // hovering a card highlights the tickets it's linked to
@@ -960,8 +977,9 @@ DevHub.register({
         title = inp.value.trim();
       if (!title) return;
       const status = e.target.closest('.col').dataset.status;
-      DB.create({ title, status });
+      const made = DB.create({ title, status });
       refresh();
+      if (made && !filtered().some(t => t.id === made.id)) toast(`Added ${made.id}. The current filter hides it.`);
       const again = $(`.col[data-status="${status}"] .quick-add input`, body);
       if (again) again.focus();
     });
@@ -1011,12 +1029,22 @@ DevHub.register({
         if (n === ph) finalIds.push(dragId);
         else if (n.dataset.id !== dragId) finalIds.push(n.dataset.id);
       });
-      finalIds.forEach((id, i) => {
+      const t = DB.get(dragId),
+        status = col.dataset.status;
+      // Cards hidden by a filter keep their place: move only the dragged card.
+      const full = DB.all()
+        .filter(x => x.status === status && x.id !== dragId)
+        .sort((a, b) => a.order - b.order)
+        .map(x => x.id);
+      const at = finalIds.indexOf(dragId);
+      let pos = full.length;
+      if (at > 0) pos = full.indexOf(finalIds[at - 1]) + 1;
+      else if (finalIds.length > 1) pos = full.indexOf(finalIds[at + 1]);
+      full.splice(pos, 0, dragId);
+      full.forEach((id, i) => {
         const x = DB.get(id);
         if (x) x.order = i;
       });
-      const t = DB.get(dragId),
-        status = col.dataset.status;
       if (t && t.status !== status) {
         DB.update(dragId, { status });
         DB.offerUndo(`Moved ${t.id} to ${statusName(status)}`);

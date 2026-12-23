@@ -167,6 +167,11 @@ DevHub.register({
       };
     }
     inp.oninput = DevHub.debounce(render, 120);
+    inp.onkeydown = e => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault();
+      render();
+    };
     inp.value = last;
     render();
     inp.focus();

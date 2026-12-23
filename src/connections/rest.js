@@ -119,6 +119,8 @@ export const restAdapter = {
       } catch (e) {
         return toast('Enter a valid endpoint URL', 'error');
       }
+      const allowed = connection.isHostAllowed(url, { ignoreOffline: connection.canToggleOnline() });
+      if (!allowed.ok) return toast(allowed.reason, 'error');
       const typed = $('#rs-auth', el).value.trim();
       const method = $('#rs-method', el).value;
       const finishSave = async () => {

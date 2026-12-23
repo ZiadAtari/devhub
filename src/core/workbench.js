@@ -244,6 +244,10 @@ export const workbench = {
       Hub?.toast?.('Split pane is available on wider screens — use tabs on mobile');
       return false;
     }
+    if (id && id === primaryId && inputText != null && Hub) {
+      Hub.send(id, inputText);
+      return true;
+    }
     let target = id;
     if ((!target || target === 'home' || target === primaryId) && Hub) {
       const candidates = [...readTabs(Hub), ...Hub.visibleTools().map(t => t.id)].filter(
@@ -508,6 +512,14 @@ export const workbench = {
     if (tabsEl && !tabsEl.dataset.edgeBound) {
       tabsEl.dataset.edgeBound = '1';
       tabsEl.addEventListener('scroll', syncEdges, { passive: true });
+      // The scrollbar is hidden, so let a mouse wheel move through the tabs.
+      tabsEl.addEventListener(
+        'wheel',
+        e => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) tabsEl.scrollLeft += e.deltaY;
+        },
+        { passive: true },
+      );
     }
     // Reading layout here (scrollIntoView, scrollWidth) forced a full style + layout of the tool that
     // openTool had just rendered, before select enhancement and the tool's own late DOM writes, so

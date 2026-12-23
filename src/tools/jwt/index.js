@@ -2,6 +2,7 @@
    JWT: decode, verify (HS/RS/PS/ES), create HS tokens
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { keepFields } from '../../lib/keep.js';
 import { savedKeyField } from '../../core/secret-picker.js';
 import { parseLossless, stringifyLossless } from '../json/lossless.js';
 import './jwt.css';
@@ -68,6 +69,11 @@ async function hmac(hash, key, data) {
   const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash }, false, ['sign']);
   return new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
 }
+// WebCrypto only says "DataError" for a key it cannot read.
+const badKey = () => {
+  throw new Error('That key could not be read. Check that it is complete and matches the algorithm in the header.');
+};
+
 async function importPub(text, alg, kid) {
   const [imp] = ASYM[alg];
   text = text.trim();
@@ -80,7 +86,7 @@ async function importPub(text, alg, kid) {
     delete jwk.key_ops;
     delete jwk.use;
     delete jwk.alg;
-    return crypto.subtle.importKey('jwk', jwk, imp, false, ['verify']);
+    return crypto.subtle.importKey('jwk', jwk, imp, false, ['verify']).catch(badKey);
   }
   if (/BEGIN RSA PUBLIC KEY/.test(text))
     throw new Error(
@@ -89,7 +95,9 @@ async function importPub(text, alg, kid) {
   if (/BEGIN CERTIFICATE/.test(text))
     throw new Error('That is a certificate. Extract the public key: openssl x509 -pubkey -noout -in cert.pem');
   if (/PRIVATE KEY/.test(text)) throw new Error('That is a PRIVATE key. Paste the public key only.');
-  return crypto.subtle.importKey('spki', b64ToBytes(text.replace(/-----[^-]+-----/g, '')), imp, false, ['verify']);
+  return crypto.subtle
+    .importKey('spki', b64ToBytes(text.replace(/-----[^-]+-----/g, '')), imp, false, ['verify'])
+    .catch(badKey);
 }
 
 DevHub.register({
@@ -355,10 +363,21 @@ DevHub.register({
       $('#view').scrollTop = 0;
     });
     inp.addEventListener('input', decode);
-    if (ctx.input != null) {
-      inp.value = ctx.input.trim();
-      decode();
-    }
+    // secrets and keys are not kept
+    const keep = keepFields(el, 'jwt', ['#jw-in', '#jc-h', '#jc-p']);
+    if (ctx.input != null) inp.value = ctx.input.trim();
+    if (inp.value) decode();
+    // a result belongs to the key it was checked with
+    $('#jw-parts', el).addEventListener('input', () => ($('#jw-vres', el).innerHTML = ''));
+    $('#jw-parts', el).addEventListener('change', () => ($('#jw-vres', el).innerHTML = ''));
+    el.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      if (e.target.id === 'jv-s') $('#jv-go', el)?.click();
+      else if (e.target.id === 'jc-s') $('#jc-go', el).click();
+      else return;
+      e.preventDefault();
+    });
     inp.focus();
+    return keep;
   },
 });

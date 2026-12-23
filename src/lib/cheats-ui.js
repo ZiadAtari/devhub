@@ -90,6 +90,7 @@ export function renderCheatSheet(el, ctx, sheets, prefKey) {
   };
   draw();
   qi.focus();
+  searchCtrl.close(); // the suggestions open on a click or typing, not over the categories on load
 }
 
 export const cheatPaletteSource =

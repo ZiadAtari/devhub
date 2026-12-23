@@ -306,7 +306,8 @@ export const vault = {
 
   // ---- passphrase mode ----
   async enablePassphrase(passphrase, { idleMinutes } = {}) {
-    if (!passphrase || String(passphrase).length < 8) throw new Error('Use a passphrase of at least 8 characters');
+    if (!passphrase || String(passphrase).trim().length < 8)
+      throw new Error('Use a passphrase of at least 8 characters');
     await currentKey({ create: true });
     await write(async r => {
       if (r.mode === 'passphrase') throw new Error('A passphrase is already set');
@@ -370,7 +371,7 @@ export const vault = {
     bumpIdle();
   },
   async changePassphrase(newPassphrase, { idleMinutes } = {}) {
-    if (!newPassphrase || String(newPassphrase).length < 8)
+    if (!newPassphrase || String(newPassphrase).trim().length < 8)
       throw new Error('Use a passphrase of at least 8 characters');
     await load();
     await write(async r => {

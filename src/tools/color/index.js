@@ -154,13 +154,15 @@ DevHub.register({
       try {
         b = parse(bg.value || '#fff');
       } catch (e) {
-        b = { r: 255, g: 255, b: 255, a: 1 };
+        $('#co-con', el).innerHTML = `<div class="msg err">Second colour: ${esc(e.message)}</div>`;
       }
-      const bo = over(b, { r: 255, g: 255, b: 255 }),
-        cr = contrast(over(c, bo), bo),
-        pass = (t, r) => `<span class="chip ${cr >= r ? 'ok' : 'err'}">${cr >= r ? '✓' : '✗'} ${t}</span>`;
-      $('#co-con', el).innerHTML =
-        `<div class="co-prev" style="background:${toHex(bo)};color:${hx}"><b>Aa</b> The quick brown fox <span style="font-size:12px">small text</span></div><div class="row" style="margin-top:10px;gap:6px"><b style="font-size:20px;margin-right:6px">${cr.toFixed(2)}:1</b>${pass('AA text', 4.5)}${pass('AA large', 3)}${pass('AAA text', 7)}${pass('UI / icons', 3)}</div>${c.a < 1 || b.a < 1 ? '<div class="faint" style="font-size:12px;margin-top:6px">Transparent colours are blended over the background (and a transparent background over white) before measuring.</div>' : ''}`;
+      if (b) {
+        const bo = over(b, { r: 255, g: 255, b: 255 }),
+          cr = contrast(over(c, bo), bo),
+          pass = (t, r) => `<span class="chip ${cr >= r ? 'ok' : 'err'}">${cr >= r ? '✓' : '✗'} ${t}</span>`;
+        $('#co-con', el).innerHTML =
+          `<div class="co-prev" style="background:${toHex(bo)};color:${hx}"><b>Aa</b> The quick brown fox <span style="font-size:12px">small text</span></div><div class="row" style="margin-top:10px;gap:6px"><b style="font-size:20px;margin-right:6px">${cr.toFixed(2)}:1</b>${pass('AA text', 4.5)}${pass('AA large', 3)}${pass('AAA text', 7)}${pass('UI / icons', 3)}</div>${c.a < 1 || b.a < 1 ? '<div class="faint" style="font-size:12px;margin-top:6px">Transparent colours are blended over the background (and a transparent background over white) before measuring.</div>' : ''}`;
+      }
       const steps = [95, 90, 80, 70, 60, 50, 40, 30, 20, 10];
       const scale = steps.map(l => toHex(fromHsl(h.h, h.s, l)));
       $('#co-scale', el).innerHTML = scale

@@ -3,6 +3,7 @@
    and the side panel (properties, linked tickets, context, mentions).
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { confirmDialog, promptDialog } from '../../core/ui.js';
 import { createEditor, wireMarkup } from '../../lib/editor.js';
 import { render, toSlack, toJira, safeUrl } from '../../lib/markup.js';
 import {
@@ -525,11 +526,19 @@ export function openTicket(id, isNew, trail) {
       editing = i;
       return renderLog();
     }
-    if (!confirm('Delete this note?')) return;
-    t.log.splice(i, 1);
-    upd({ log: t.log });
-    renderLog();
-    renderBackrefs();
+    const entry = t.log[i];
+    confirmDialog({
+      title: 'Delete this note?',
+      message: 'The note is removed from the ticket.',
+      onConfirm: () => {
+        const at = t.log.indexOf(entry);
+        if (at < 0) return;
+        t.log.splice(at, 1);
+        upd({ log: t.log });
+        renderLog();
+        renderBackrefs();
+      },
+    });
   });
   wireMarkup($('#log-list', B), { onRef: id => jump(id) });
   $('#log-list', B).addEventListener('change', e => {
@@ -659,11 +668,16 @@ export function openTicket(id, isNew, trail) {
       return DevHub.copy(s ? s.body : r.value.replace(/^\$\s+/, ''));
     }
     if (b.hasAttribute('data-rename')) {
-      const v = prompt('Name (leave empty to show the value):', r.title || '');
-      if (v == null) return;
-      r.title = v.trim();
-      upd({ resources: t.resources });
-      return renderRes();
+      return promptDialog({
+        title: 'Name this context item',
+        message: 'Leave empty to show the value.',
+        value: r.title || '',
+        onConfirm: v => {
+          r.title = v.trim();
+          upd({ resources: t.resources });
+          renderRes();
+        },
+      });
     }
     if (b.hasAttribute('data-tosnip')) {
       const s = snippets.add({

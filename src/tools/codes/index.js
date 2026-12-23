@@ -9,6 +9,13 @@ import './codes.css';
 
 const { $, esc, icon, store } = DevHub;
 
+/** "404 Not Found" or "HTTP/1.1 404 Not Found" to "404", when the phrase belongs to the code. */
+function httpPhrase(s) {
+  const m = /^(?:HTTP\/[\d.]+\s+)?([1-5]\d\d)\s+(.+)$/i.exec(s);
+  const hit = m && CATS.http.rows.find(r => r[0] === m[1] && r[1].toLowerCase() === m[2].trim().toLowerCase());
+  return hit ? hit[0] : '';
+}
+
 DevHub.register({
   id: 'codes',
   order: 25,
@@ -20,6 +27,11 @@ DevHub.register({
   keywords:
     'http status code errno exit code signal sqlstate mysql oracle postgres grpc websocket hresult 404 500 137 econnrefused',
   detect: [
+    {
+      id: 'codes-http-phrase',
+      priority: 47,
+      test: ({ raw, one }) => one && !!httpPhrase(raw) && { what: 'an HTTP status', label: 'Look up this status code' },
+    },
     {
       id: 'codes-http',
       priority: 47,
@@ -48,7 +60,7 @@ DevHub.register({
   ],
   render(el, ctx) {
     let cat = store.get('codes-cat', 'all'),
-      q = ctx.input != null ? ctx.input.trim() : ctx.arg || '';
+      q = ctx.input != null ? httpPhrase(ctx.input.trim()) || ctx.input.trim() : ctx.arg || '';
     if (q) cat = 'all';
     el.innerHTML = `<div class="row" style="margin-bottom:14px"><div class="dh-search" style="--search-w:210px;--search-w-open:330px">${icon('search', 14)}<input class="input" id="cd-q" placeholder="Search codes…" autocomplete="off" spellcheck="false"></div>
       <div class="seg" id="cd-cat"><button data-v="all">All</button>${Object.entries(CATS)
@@ -90,7 +102,7 @@ DevHub.register({
       draw();
     };
     qi.oninput = draw;
-    attachSearchSuggestions(qi, {
+    const suggest = attachSearchSuggestions(qi, {
       title: 'Examples',
       mode: 'replace',
       hideWhenTyping: true,
@@ -98,5 +110,6 @@ DevHub.register({
     });
     draw();
     qi.focus();
+    suggest.close(); // the examples open on a click or typing, not over the categories on load
   },
 });

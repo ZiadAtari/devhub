@@ -92,7 +92,8 @@ function field(s, min, max, names, isDow, quartz) {
     if (a < min || b > max || a > b) throw new Error(`"${s}" is out of range (${min}–${max})`);
     for (let i = a; i <= b; i += step) set.add(isDow && i === 7 && !quartz ? 0 : i);
   }
-  return { set, last, nth, lastDow, any: any || set.size === max - min + 1 };
+  // Cron looks at how the day fields are written: "*" or "*/2" differs from "1-31".
+  return { set, last, nth, lastDow, any: any || set.size === max - min + 1, star: /^[*?]/.test(s) };
   function num(x) {
     if (/^\d+$/.test(x)) {
       let n = +x;
@@ -137,12 +138,10 @@ function dayMatch(c, d) {
     c.dow.set.has(wd) ||
     (c.dow.nth && c.dow.nth.d === wd && Math.ceil(day / 7) === c.dow.nth.n) ||
     (c.dow.lastDow != null && c.dow.lastDow === wd && day + 7 > dim);
-  const domStar = c.dom.any && !c.dom.last,
-    dowStar = c.dow.any && !c.dow.nth && c.dow.lastDow == null;
-  if (domStar && dowStar) return true;
-  if (domStar) return dowOk;
-  if (dowStar) return domOk;
-  return c.quartz ? domOk && dowOk : domOk || dowOk; // Unix cron: either matches (OR)
+  // With a star day field both must match; with two restricted ones, either is enough.
+  // Unix cron: either matches (OR).
+  if (c.quartz || c.dom.star || c.dow.star) return domOk && dowOk;
+  return domOk || dowOk;
 }
 export function nextRuns(c, from, n, utc) {
   const out = [],
@@ -197,7 +196,7 @@ export function nextRuns(c, from, n, utc) {
   }
   return out;
 }
-function describe(c) {
+export function describe(c) {
   const r = c.raw,
     list = (f, fmt) => {
       const a = [...f.set].sort((x, y) => x - y);
@@ -236,8 +235,9 @@ function describe(c) {
     time =
       `${c.min.any ? 'every minute' : step(r.mi, 'minute') || 'at minute ' + list(c.min, String)} ${c.hour.any ? '' : 'during hour ' + list(c.hour, h => pad2(h) + ':00')}`.trim();
   let days = '';
-  const domStar = c.dom.any && !c.dom.last,
-    dowStar = c.dow.any && !c.dow.nth && c.dow.lastDow == null;
+  const domFull = c.dom.set.size === 31,
+    dowFull = c.dow.set.size === 7;
+  const star = c.dom.star || c.dow.star;
   const domTxt = c.dom.last
     ? 'on the last day of the month'
     : step(r.dom, 'day')
@@ -253,10 +253,12 @@ function describe(c) {
             : a.join(',') === '0,6'
               ? 'on weekends'
               : 'on ' + list(c.dow, d => DOWN[d]))([...c.dow.set].sort());
-  if (!domStar && !dowStar)
-    days = c.quartz ? `${domTxt} if it is ${dowTxt.replace(/^on /, 'a ')}` : `${domTxt} OR ${dowTxt}`;
-  else if (!domStar) days = domTxt;
-  else if (!dowStar) days = dowTxt;
+  // Two restricted fields where one lists every day match every day.
+  if (!star && (domFull || dowFull)) days = '';
+  else if (!domFull && !dowFull)
+    days = c.quartz || star ? `${domTxt} if it is ${dowTxt.replace(/^on /, 'a ')}` : `${domTxt} OR ${dowTxt}`;
+  else if (!domFull) days = domTxt;
+  else if (!dowFull) days = dowTxt;
   const mon = c.mon.any ? '' : 'in ' + list(c.mon, m => MONN[m - 1]);
   return (
     [secPart + time, days, mon, c.year ? 'in ' + c.year : '']

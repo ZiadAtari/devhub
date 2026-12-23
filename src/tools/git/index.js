@@ -2,6 +2,7 @@
    GIT HELPERS: a branch name and a Conventional Commit message from a ticket,
    and a commit message linter.
    ============================================================================= */
+import { keepFields } from '../../lib/keep.js';
 import DevHub from '../../core/hub.js';
 import './git.css';
 import { TYPES, branchName, commitMessage, commitCommand, lintCommit } from './commit.js';
@@ -147,15 +148,21 @@ DevHub.register({
     });
 
     // the ticket being worked on, or the one in the address (#/git/T-12), is picked by default
+    const fields = ['#g-ticket', '#g-scope', '#g-subject', '#g-body', '#g-break', '#g-refs', '#g-lint-in'];
     const want = (ctx.arg && String(ctx.arg).toUpperCase()) || (T && T.active && T.active() && T.active().id);
     if (want && open.some(t => t.id === want)) {
       $('#g-ticket', el).value = want;
       pickTicket();
-    } else update();
+    }
+    // what you typed wins over the summary filled in from the ticket (but not over a ticket in the address)
+    const keep = keepFields(el, ctx.arg ? 'git/' + ctx.arg : 'git', fields);
+    update();
+    lint();
     if (ctx.input != null) {
       lin.value = ctx.input;
       lint();
       lin.focus();
     }
+    return keep;
   },
 });

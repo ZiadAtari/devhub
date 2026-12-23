@@ -504,6 +504,21 @@ export function renderSecretsSection(body, { rerender }) {
           wireEyeToggle(btn, () => $('#sf-value', form));
         } else cur.replaceWith(next);
       });
+      // The first Esc must not drop a half-typed secret; the second one closes as usual.
+      let escArmed = false;
+      const typed = () => [...form.querySelectorAll('input, textarea')].some(x => x.value !== x.defaultValue);
+      form.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || escArmed || !typed()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        escArmed = true;
+        $('#sf-err', form).textContent = 'Press Esc again to discard what you typed.';
+      });
+      form.addEventListener('input', () => {
+        if (!escArmed) return;
+        escArmed = false;
+        $('#sf-err', form).textContent = '';
+      });
       $('#sf-cancel', form).addEventListener('click', () => {
         editing = null;
         prefill = null;

@@ -96,19 +96,27 @@ export const store = {
       return d;
     }
   },
+  unsaved: new Set(),
   set(k, v) {
     try {
       localStorage.setItem(this.key(k), JSON.stringify(v));
       this.failed = false;
+      if (this.unsaved.delete(k) && !this.unsaved.size) {
+        this._warning?.close();
+        this._warning = null;
+      }
       this._emit(k);
       return true;
     } catch (e) {
-      // one warning per failure streak, not one per keystroke
-      if (!this.failed)
-        toast(
+      this.unsaved.add(k);
+      // one warning while anything is unsaved, not one per keystroke
+      if (!this._warning?.el.isConnected)
+        this._warning = toast(
           'Could not write to browser storage' +
-            (e && e.name === 'QuotaExceededError' ? ': it is full. Changes stay in this tab until there is room.' : ''),
+            (e && e.name === 'QuotaExceededError' ? ': it is full.' : '.') +
+            ' Your latest changes are only in this tab and are lost if you close it.',
           'error',
+          { sticky: true, action: { label: 'OK', run() {} } },
         );
       this.failed = true;
       return false;
@@ -615,6 +623,12 @@ const flushData = () => {
 };
 window.addEventListener('pagehide', flushData);
 window.addEventListener('beforeunload', flushData);
+// Registered after the flush, so a write that fails while leaving is counted too.
+window.addEventListener('beforeunload', e => {
+  if (!store.unsaved.size) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') flushData();
 });

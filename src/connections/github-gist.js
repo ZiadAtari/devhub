@@ -159,9 +159,16 @@ export const githubGistAdapter = {
     };
     const saveBtn = $('#gs-save', el);
     const testBtn = $('#gs-test', el);
+    // nothing is saved until you agree to go online
+    const ready = () => {
+      if ($('#gs-tok', el).value.trim() || token.has(getCfg())) return true;
+      toast('Enter a GitHub personal access token (gist scope)', 'error');
+      return false;
+    };
     saveBtn.onclick = async () => {
-      if (!(await apply())) return;
+      if (!ready()) return;
       const finishConnect = async () => {
+        if (!(await apply())) return;
         saveBtn.disabled = true;
         testBtn.disabled = true;
         saveBtn.textContent = 'Connecting…';
@@ -188,8 +195,9 @@ export const githubGistAdapter = {
       await finishConnect();
     };
     testBtn.onclick = async () => {
-      if (!(await apply())) return;
+      if (!ready()) return;
       const runTest = async () => {
+        if (!(await apply())) return;
         saveBtn.disabled = true;
         testBtn.disabled = true;
         testBtn.textContent = 'Testing…';
