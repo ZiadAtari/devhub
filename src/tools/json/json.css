@@ -16,6 +16,8 @@
   }
   .j-q .input.bad {
     border-color: var(--err);
+    /* an error message is long: reserve its space so it never covers the query */
+    padding-right: 50%;
   }
   .j-q-ic {
     position: absolute;
@@ -28,7 +30,7 @@
     position: absolute;
     right: 11px;
     font-size: 12.5px;
-    max-width: 55%;
+    max-width: 40%;
     text-align: right;
     white-space: nowrap;
     overflow: hidden;

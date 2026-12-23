@@ -90,6 +90,10 @@
     border-radius: var(--radius);
     background: var(--panel2);
   }
+  .rx-m,
+  .rx-exp {
+    word-break: break-all;
+  }
   .rx-m code,
   .rx-exp code,
   .msg code {
@@ -122,7 +126,7 @@
   }
   .rx-exp div {
     display: grid;
-    grid-template-columns: minmax(60px, auto) 1fr;
+    grid-template-columns: fit-content(45%) 1fr;
     gap: 12px;
   }
   .rx-exp code {
