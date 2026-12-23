@@ -94,11 +94,14 @@ function renderAvatarsCompact(people, maxVisible = 3) {
   return `<div class="avatar-stack" role="img" title="${esc(tip)}" aria-label="${esc(tip)}">${shown.map(p => `<span class="avatar-chip">${esc(initials(p))}</span>`).join('')}${extra > 0 ? `<span class="avatar-chip more">+${extra}</span>` : ''}</div>`;
 }
 
-function hasVisibleAncestor(t, visibleIds) {
+// True when `t` shows in the subtask tray of a ticket that has its own card. The tray leaves out archived
+// tickets (and all that is under them) unless they are shown, so an archived ticket breaks the chain.
+export function hasVisibleAncestor(t, visibleIds, showArchived) {
   let cur = DB.parentOf(t);
   let depth = 0;
   while (cur && depth < 50) {
     if (visibleIds.has(cur.id)) return true;
+    if (cur.archived && !showArchived) return false;
     cur = DB.parentOf(cur);
     depth++;
   }
@@ -106,7 +109,7 @@ function hasVisibleAncestor(t, visibleIds) {
 }
 
 function cardHTML(t, opts = {}) {
-  const { nest = false, expanded = false, subs = [], isOrphan = false } = opts;
+  const { nest = false, expanded = false, subs = [], isOrphan = false, showArchived = false } = opts;
   const today = todayStr();
   const dt = taskCount(t.desc),
     clTotal = t.checklist.length + dt.total,
@@ -152,7 +155,7 @@ function cardHTML(t, opts = {}) {
           ${renderAvatarsCompact(sub.people, 2)}
         </div>
       </div>`);
-      const kids = DB.subtasks(sub).filter(x => !x.archived || sub.archived);
+      const kids = DB.subtasks(sub).filter(x => showArchived || !x.archived);
       if (kids.length && depth < 10) {
         out.push(...renderSubRows(kids, depth + 1, seen));
       }
@@ -396,7 +399,7 @@ DevHub.register({
             const items = tasks
               .filter(t => {
                 if (t.status !== s.id) return false;
-                if (U.nest && hasVisibleAncestor(t, visibleIds)) return false;
+                if (U.nest && hasVisibleAncestor(t, visibleIds, U.archived)) return false;
                 return true;
               })
               .sort((a, b) => a.order - b.order);
@@ -406,7 +409,13 @@ DevHub.register({
                 const p = DB.parentOf(t);
                 const isOrphan = !!(p && !visibleIds.has(p.id));
                 const subs = DB.subtasks(t).filter(x => U.archived || !x.archived);
-                return cardHTML(t, { nest: U.nest, expanded: !!U.expanded[t.id], subs, isOrphan });
+                return cardHTML(t, {
+                  nest: U.nest,
+                  expanded: !!U.expanded[t.id],
+                  subs,
+                  isOrphan,
+                  showArchived: U.archived,
+                });
               })
               .join('')}</div>
             <form class="quick-add"><input class="input sm" placeholder="+ Add ticket" aria-label="Add ticket to ${esc(s.name)}" maxlength="300"></form></section>`;
