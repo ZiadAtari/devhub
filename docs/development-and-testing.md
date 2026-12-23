@@ -75,7 +75,7 @@ _(Note: `.gitignore` excludes `./devhub.config.json` and `custom-tools/` by defa
 
 ## 4. CI & Release Pipeline (`.github/workflows/ci.yml`)
 
-The **CI** workflow runs on every pull request (including forks), every push to `dev` and `main`, and every `v*` tag push. Contributors merge work into `dev`. Only release PRs merge from `dev` into `main` ([versioning.md](versioning.md#6-branches-and-releases)). CI runs read-only by default. Only the `release` job can write, and it never runs on pull requests. A new push to a PR cancels the previous run for that PR.
+The **CI** workflow runs on every pull request (including forks), every push to `dev` and `main`, and every `v*` tag push. Contributors merge work into `dev`. Only release PRs merge from `dev` into `main` ([versioning.md](versioning.md#6-branches-and-releases)). CI runs read-only by default. Only the `release` and `dev-build` jobs can write, and they never run on pull requests. A new push to a PR cancels the previous run for that PR.
 
 | Job                                               | Runs on            | What it does                                                                                                                                                                                                                                                                                                   | Blocks a PR?                          |
 | ------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
@@ -86,8 +86,17 @@ The **CI** workflow runs on every pull request (including forks), every push to 
 | **Visual changes** (`visual`)                     | PRs                | Builds the base branch and runs `scripts/checks/visual-compare.mjs`. The job summary lists changed screens, and the `visual-report` artifact holds before/after/diff images                                                                                                                                    | Never                                 |
 | **CI passed** (`ci-passed`)                       | always             | Passes only when every blocking job above passed or didn't apply. Require this and **Changelog** in branch rules                                                                                                                                                                                               | Yes                                   |
 | **Release** (`release`)                           | `main`, `v*` tags  | When a release PR raises `package.json` to an untagged version, tags it and publishes a GitHub Release. Attaches `DevHub.html` and `DevHub-vX.Y.Z.html`, with notes from that `CHANGELOG.md` section.                                                                                                          | n/a                                   |
+| **Publish dev build** (`dev-build`)               | `dev`              | Puts the full build in the **Dev build** pre-release, after `checks` and `build` pass                                                                                                                                                                                                                          | n/a                                   |
 
 Run `npm run version:check` before you open a PR to check the changelog and version. Dependabot (`.github/dependabot.yml`) opens grouped monthly PRs for dev tools and Actions. `.github/CODEOWNERS` requests a maintainer review on every PR.
+
+### Dev build
+
+After each merge into `dev`, the `dev-build` job replaces `DevHub.html` in the **Dev build** pre-release. The download link stays the same: <https://github.com/ZiadAtari/devhub/releases/download/dev-build/DevHub.html>.
+
+- There is only one dev build. The release notes show its commit, and the `dev-build` tag moves to that commit.
+- It is a pre-release, so GitHub never shows it as the latest release. It does not change the version or the versioned releases.
+- To publish it again, open **Actions → CI → Run workflow** and select `dev`.
 
 ### Repository settings for maintainers
 
@@ -121,7 +130,7 @@ The repository stores rulesets as JSON in [`.github/rulesets/`](../.github/rules
 
 - **Actions permissions:** Select "Allow ZiadAtari, and select non-ZiadAtari, actions and reusable workflows". Enable **Allow actions created by GitHub**. The workflows use only `actions/*`.
 - **Approval for running fork pull request workflows:** Select **Require approval for all external contributors**. No external workflow runs until you review it.
-- **Workflow permissions:** Select **Read repository contents and packages permissions**. The release job requests `contents: write` itself.
+- **Workflow permissions:** Select **Read repository contents and packages permissions**. The `release` and `dev-build` jobs request `contents: write` themselves.
 - **Allow GitHub Actions to create and approve pull requests:** Disable this option.
 
 #### General (Settings → General)
