@@ -26,6 +26,7 @@ export const DEFAULT_COLUMNS = [
 export const STATUSES = DEFAULT_COLUMNS;
 export const PRI = { 1: 'Urgent', 2: 'High', 3: 'Normal', 4: 'Low' };
 const LEGACY_ROLE = { backlog: 'backlog', todo: 'todo', doing: 'active', blocked: 'blocked', done: 'done' };
+const ROLE_STATUS = { backlog: 'backlog', todo: 'todo', active: 'doing', blocked: 'blocked', done: 'done' };
 const cloneDefaults = () => DEFAULT_COLUMNS.map(c => ({ ...c }));
 
 export function normalizeColumns(raw) {
@@ -49,6 +50,33 @@ export function normalizeColumns(raw) {
     out.push({ id, name, role });
   });
   return out.length ? out : cloneDefaults();
+}
+
+/* ---- stored form of a ticket's column ----
+   DevHub 1.1.0 and older only know the five default statuses. They reset any other status to "To do" and save
+   it, which then syncs back. So the saved data always holds a default status with the same role, and a ticket in
+   any other column also gets `column: { id, status }`: its real column, and the default status saved with it. If
+   `status` no longer matches, an older version moved the ticket, and that move wins. In memory, `t.status` is
+   always the column id and `column` is never set. */
+export function packTasks(state) {
+  const roles = new Map(state.columns.map(c => [c.id, c.role]));
+  return {
+    ...state,
+    tasks: state.tasks.map(t => {
+      const status = ROLE_STATUS[roles.get(t.status)] || t.status;
+      return status === t.status ? t : { ...t, status, column: { id: t.status, status } };
+    }),
+  };
+}
+
+function unpackStatus(t, columns) {
+  const has = id => columns.some(c => c.id === id);
+  const saved = t.column && typeof t.column === 'object' ? t.column : null;
+  if (saved && saved.status === t.status && has(saved.id)) return saved.id;
+  const role = LEGACY_ROLE[t.status];
+  // A move made by an older version means the role, so a default column that now has another role doesn't count.
+  if (columns.some(c => c.id === t.status && (!saved || c.role === role))) return t.status;
+  return (columns.find(c => c.role === role) || columns.find(c => c.role === 'todo') || columns[0]).id;
 }
 
 export const statusName = id => (DB.column(id) || DEFAULT_COLUMNS.find(s => s.id === id) || { name: id }).name;
@@ -265,7 +293,6 @@ export const DB = {
       };
     s.prefix = s.prefix || 'T';
     s.columns = normalizeColumns(s.columns);
-    const fallbackStatus = (s.columns.find(c => c.role === 'todo') || s.columns[0]).id;
     s.tasks = s.tasks.filter(t => t && typeof t === 'object');
     s.tasks.forEach(t => {
       t.title = t.title || '';
@@ -274,7 +301,8 @@ export const DB = {
       t.people = normalizePeople(t.people);
       t.checklist = Array.isArray(t.checklist) ? t.checklist : [];
       t.log = Array.isArray(t.log) ? t.log : [];
-      if (!s.columns.some(x => x.id === t.status)) t.status = fallbackStatus;
+      t.status = unpackStatus(t, s.columns);
+      delete t.column;
       t.priority = [1, 2, 3, 4].includes(+t.priority) ? +t.priority : 3;
       if (typeof t.order !== 'number') t.order = 0;
       t.created = t.created || Date.now();
@@ -365,7 +393,11 @@ export const DB = {
     // Keep the same object for each ticket that still exists, updated in place: an open ticket dialog holds
     // a reference, and a stale copy would write old notes/checklists over changes made in another tab.
     const old = this.state ? new Map(this.state.tasks.map(t => [t.id, t])) : null;
-    this.state = this.normalize(data.get('tasks', null));
+    // Normalize a copy: the stored tickets must keep their packed status (see packTasks).
+    const saved = data.get('tasks', null);
+    this.state = this.normalize(
+      saved && Array.isArray(saved.tasks) ? { ...saved, tasks: saved.tasks.map(t => t && { ...t }) } : saved,
+    );
     this._idx = null;
     if (old)
       this.state.tasks = this.state.tasks.map(t => {
@@ -380,7 +412,7 @@ export const DB = {
   save() {
     this.state.savedAt = Date.now();
     this._idx = null;
-    data.set('tasks', this.state); // also written to the linked data file, if any
+    data.set('tasks', packTasks(this.state)); // also written to the linked data file, if any
     this.listeners.forEach(f => {
       try {
         f();
@@ -555,7 +587,7 @@ export const DB = {
     this._undo = null;
     const a = this.state.active;
     snap.active = a && snap.tasks.some(t => t.id === a.id) ? a : snap.active;
-    data.set('tasks', snap);
+    data.set('tasks', packTasks(snap));
     this.load(); // keeps open tickets' objects, updated in place
     this.save();
     this.afterUndo();
