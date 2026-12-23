@@ -239,6 +239,9 @@
     border-radius: calc(var(--radius-lg) * 1.5);
     margin-bottom: 16px;
   }
+  .list-scroll {
+    overflow-x: auto;
+  }
   table.list {
     width: 100%;
     border-collapse: separate;
@@ -989,6 +992,10 @@
     color: var(--bg);
     background: var(--panel);
   }
+  /* `.menu button .ic` is muted grey, which disappears on the checked box */
+  .menu-check .menu-chk-box .ic {
+    color: inherit;
+  }
   .menu-check[aria-checked='true'] .menu-chk-box {
     background: var(--accent);
     border-color: var(--accent);
@@ -1149,9 +1156,15 @@
   }
   .sub-row-meta {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
+    min-width: 0;
+  }
+  /* people drop to their own line when the status list leaves no room */
+  .sub-row-meta > .avatar-stack {
+    margin-left: auto;
   }
   .sub-status-pill {
     display: inline-flex;
@@ -1161,6 +1174,8 @@
     border-radius: var(--radius-sm);
     background: var(--panel);
     padding: 1px 4px 1px 6px;
+    min-width: 0;
+    max-width: 100%;
   }
   .sub-status-pill:focus-within {
     outline: 2px solid var(--accent);
@@ -1178,6 +1193,8 @@
     border: 0;
     background: transparent;
     color: var(--text);
+    min-width: 0;
+    text-overflow: ellipsis;
     font-size: 11.5px;
     padding: 1px 2px;
     cursor: pointer;

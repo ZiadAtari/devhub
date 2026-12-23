@@ -487,7 +487,7 @@ DevHub.register({
         emitTree(t, 0, isOrphan);
       });
       body.innerHTML = rows.length
-        ? `<table class="list"><thead><tr>${cols.map(([c, n]) => `<th data-k="${c}" aria-sort="${c === k ? (dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-sort">${n}${c === k ? (dir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`
+        ? `<div class="list-scroll"><table class="list"><thead><tr>${cols.map(([c, n]) => `<th data-k="${c}" aria-sort="${c === k ? (dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-sort">${n}${c === k ? (dir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
         : `<div class="empty-hint">${DB.all().length ? 'No tickets match these filters.' : 'No tickets yet. Press <span class="kbd">N</span> to create one.'}</div>`;
     }
     function renderColumns() {

@@ -1,19 +1,19 @@
 @layer tool {
   .mdp-main {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 12px;
     height: calc(100vh - 175px);
     min-height: 360px;
   }
   .mdp-main[data-view='edit'] {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .mdp-main[data-view='edit'] .mdp-side {
     display: none;
   }
   .mdp-main[data-view='preview'] {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .mdp-main[data-view='preview'] .mdp-ed {
     display: none;
@@ -30,6 +30,8 @@
   }
   .mdp-prev {
     flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
     overflow: auto;
     background: var(--panel);
     border: 1px solid var(--border);

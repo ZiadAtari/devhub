@@ -596,7 +596,7 @@ DevHub.register({
     el.innerHTML = `<div class="panel" style="padding:14px 16px"><div class="field-row"><label>Paste a curl command</label><span class="faint" style="font-size:12px">Browser DevTools → Network → right-click a request → Copy → Copy as cURL</span></div>
         <textarea class="input mono" id="cu-in" rows="3" style="width:100%" spellcheck="false" placeholder="curl 'https://…' -H 'Authorization: Bearer …' --data-raw '{…}'"></textarea><div id="cu-err"></div></div>
       <div class="panel cu-env-bar"><div class="row cu-env-row"><label for="cu-env">Environment</label><select class="input sm" id="cu-env"></select><button type="button" class="btn sm ghost" id="cu-env-edit">${icon('sliders', 13)} Variables</button><span class="faint cu-env-hint">Use <span class="mono">{{name}}</span> in the URL, headers or body${canSend ? ', and <span class="mono">{{secret:name}}</span> for a saved secret' : ''}</span></div><div id="cu-env-box" hidden></div></div>
-      <div class="split" style="grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)">
+      <div class="split cu-split">
         <div class="panel"><div class="panel-head"><h3>Request</h3><div class="spacer"></div>${canSend ? `<button type="button" class="btn sm primary" id="cu-send" title="Send the request (Ctrl+Enter)">${icon('send', 13)} Send</button>` : ''}</div>
           <div class="row" style="gap:8px;margin-bottom:12px"><select class="input" id="cu-m" style="width:110px">${['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map(m => `<option>${m}</option>`).join('')}</select><input class="input mono" id="cu-url" style="flex:1" spellcheck="false"></div>
           <div id="cu-vwarn"></div><div id="cu-q"></div>

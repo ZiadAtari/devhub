@@ -95,6 +95,7 @@
   .msg code {
     font-family: var(--mono);
     font-size: 12.5px;
+    overflow-wrap: anywhere;
   }
   .rx-m > div > code {
     background: var(--accent-weak);
@@ -122,7 +123,7 @@
   }
   .rx-exp div {
     display: grid;
-    grid-template-columns: minmax(60px, auto) 1fr;
+    grid-template-columns: minmax(60px, fit-content(45%)) minmax(0, 1fr);
     gap: 12px;
   }
   .rx-exp code {

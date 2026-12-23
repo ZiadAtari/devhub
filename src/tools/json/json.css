@@ -28,7 +28,7 @@
     position: absolute;
     right: 11px;
     font-size: 12.5px;
-    max-width: 55%;
+    max-width: 100px;
     text-align: right;
     white-space: nowrap;
     overflow: hidden;
@@ -37,6 +37,13 @@
   }
   .j-q.has-val .j-q-info {
     right: 32px;
+  }
+  /* an error message is long: reserve its space so it never covers the query */
+  .j-q .input.bad {
+    padding-right: 50%;
+  }
+  .j-q .input.bad ~ .j-q-info {
+    max-width: calc(50% - 44px);
   }
   .j-main {
     display: flex;
