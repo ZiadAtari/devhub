@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { DB, DEFAULT_COLUMNS, guessKind, normalizePeople, contextMarkdown } from '../../src/tools/tasks/db.js';
+import DevHub from '../../src/core/hub.js';
 import { matcher } from '../../src/tools/tasks/index.js';
 
 beforeEach(() => {
@@ -255,5 +256,97 @@ describe('custom columns', () => {
     expect(ev).toBeTruthy();
     expect(ev.toStatus).toBe('done');
     expect(ev.toRole).toBe('done');
+  });
+});
+
+describe('custom columns in data shared with DevHub 1.1.0', () => {
+  const COLUMNS = [
+    { id: 'todo', name: 'To do', role: 'todo' },
+    { id: 'doing', name: 'In progress', role: 'active' },
+    { id: 'review', name: 'In review', role: 'active' },
+    { id: 'shipped', name: 'Shipped', role: 'done' },
+  ];
+  const stored = () => JSON.parse(JSON.stringify(DevHub.data.get('tasks')));
+  // What the tasks tool in 1.1.0 does to each status when it opens the data.
+  const openIn110 = s => {
+    const known = ['backlog', 'todo', 'doing', 'blocked', 'done'];
+    s.tasks.forEach(t => {
+      if (!known.includes(t.status)) t.status = 'todo';
+    });
+    return s;
+  };
+  const reopen = s => {
+    DevHub.data.set('tasks', s);
+    DB.load();
+  };
+  beforeEach(() => DB.replace({ columns: COLUMNS.map(c => ({ ...c })), tasks: [] }));
+
+  it('saves a default status with the same role, and keeps the real column beside it', () => {
+    DB.create({ title: 'a', status: 'review' });
+    DB.create({ title: 'b', status: 'shipped' });
+    DB.create({ title: 'c', status: 'doing' });
+    const [a, b, c] = stored().tasks;
+    expect([a.status, a.column]).toEqual(['doing', { id: 'review', status: 'doing' }]);
+    expect([b.status, b.column]).toEqual(['done', { id: 'shipped', status: 'done' }]);
+    expect(c.status).toBe('doing');
+    expect(c).not.toHaveProperty('column');
+    expect(DB.all().map(t => t.status)).toEqual(['review', 'shipped', 'doing']);
+  });
+
+  it('keeps every ticket in its column after 1.1.0 opens and saves the data', () => {
+    ['review', 'shipped', 'doing', 'todo'].forEach(status => DB.create({ title: status, status }));
+    reopen(openIn110(stored()));
+    expect(DB.all().map(t => t.status)).toEqual(['review', 'shipped', 'doing', 'todo']);
+    expect(DB.all().every(t => !('column' in t))).toBe(true);
+  });
+
+  it('follows a move made in 1.1.0, by role when the default column is gone', () => {
+    const a = DB.create({ title: 'a', status: 'review' }),
+      b = DB.create({ title: 'b', status: 'review' });
+    const s = stored();
+    s.tasks[0].status = 'done';
+    s.tasks[1].status = 'todo';
+    reopen(s);
+    expect(DB.get(a.id).status).toBe('shipped');
+    expect(DB.get(b.id).status).toBe('todo');
+  });
+
+  it('keeps the column when its role changed on another device', () => {
+    const a = DB.create({ title: 'a', status: 'review' });
+    const s = stored();
+    s.columns.find(c => c.id === 'review').role = 'done';
+    reopen(s);
+    expect(DB.get(a.id).status).toBe('review');
+    DB.save();
+    expect(stored().tasks[0].status).toBe('done');
+  });
+
+  it('uses the role when the column was deleted on another device', () => {
+    const a = DB.create({ title: 'a', status: 'shipped' });
+    const s = stored();
+    s.columns = s.columns.map(c => (c.id === 'shipped' ? { id: 'live', name: 'Live', role: 'done' } : c));
+    reopen(s);
+    expect(DB.get(a.id).status).toBe('live');
+  });
+
+  it('reads data saved with the column id as the status', () => {
+    reopen({ ...stored(), tasks: [{ id: 'T-1', title: 'a', status: 'review' }] });
+    expect(DB.get('T-1').status).toBe('review');
+  });
+
+  it('does not change the stored data when it loads', () => {
+    DB.create({ title: 'a', status: 'review' });
+    const before = stored();
+    DB.load();
+    expect(stored()).toEqual(before);
+  });
+
+  it('undo restores a custom column', () => {
+    const a = DB.create({ title: 'a', status: 'review' });
+    DB.checkpoint();
+    DB.update(a.id, { status: 'shipped' });
+    DB.undo();
+    expect(DB.get(a.id).status).toBe('review');
+    expect(stored().tasks[0].column).toEqual({ id: 'review', status: 'doing' });
   });
 });
