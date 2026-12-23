@@ -233,3 +233,27 @@ describe('editor code block and inline formatting', () => {
     expect(spawnedPre.getAttribute('spellcheck')).toBe('false');
   });
 });
+
+describe('editor code block language', () => {
+  const fenceThen = word => {
+    const ed = createEditor(host, { value: '' });
+    ed.input.innerHTML = '<p>```</p>';
+    setSelection(ed.input.firstChild.firstChild, 3);
+    ed.input.dispatchEvent(new Event('input', { bubbles: true }));
+    const pre = ed.input.querySelector('pre');
+    pre.textContent = word + '\n';
+    setSelection(pre.firstChild, word.length);
+    ed.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    return ed.input.querySelector('pre');
+  };
+  it('takes a known language typed right after the fence', () => {
+    const pre = fenceThen('js');
+    expect(pre.dataset.lang).toBe('js');
+    expect(pre.textContent).toBe('\n');
+  });
+  it('keeps any other first line as code', () => {
+    const pre = fenceThen('const');
+    expect(pre.dataset.lang).toBe('');
+    expect(pre.textContent).toContain('const');
+  });
+});

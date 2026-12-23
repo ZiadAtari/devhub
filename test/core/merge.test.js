@@ -197,3 +197,18 @@ describe('mergeDocs', () => {
     expect(m.items.x).toBe('ours');
   });
 });
+
+describe('mergeTasks column order', () => {
+  const cols = ids => ids.split('').map(id => ({ id, name: id, role: 'todo' }));
+  const merge = (ours, theirs) =>
+    mergeTasks({ columns: cols('abc') }, { columns: cols(ours), savedAt: 2 }, { columns: cols(theirs), savedAt: 3 })
+      .columns.map(c => c.id)
+      .join('');
+  it('keeps a reorder from either side when the other adds a column', () => {
+    expect(merge('abcd', 'cab')).toBe('cabd');
+    expect(merge('cab', 'abcd')).toBe('cabd');
+  });
+  it('lets the newer order win when both sides reorder', () => {
+    expect(merge('bac', 'cab')).toBe('cab');
+  });
+});

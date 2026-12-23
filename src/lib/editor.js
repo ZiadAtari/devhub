@@ -82,6 +82,15 @@ function setParagraphSeparator() {
   } catch (e) {}
 }
 
+const FENCE_LANGS = new Set(
+  (
+    'bash c clojure cpp c++ cs csharp c# css dart diff dockerfile elixir erlang go golang graphql groovy haskell ' +
+    'html http ini java javascript js json jsonc jsx kotlin less lua makefile markdown md nginx objc perl php ' +
+    'plaintext powershell ps1 proto py python r rb ruby rust rs sass scala scss sh shell sql swift terraform text ' +
+    'toml ts tsx typescript txt vue xml yaml yml zig zsh'
+  ).split(' '),
+);
+
 export function createEditor(host, opts) {
   const o = Object.assign({ value: '', placeholder: '', minHeight: 0, bar: 'focus' }, opts);
   host.innerHTML = `<div class="rx rx-bar-${o.bar}">
@@ -407,6 +416,25 @@ export function createEditor(host, opts) {
     pushHist();
     changed();
   }
+  // ```js then Enter: the block opens on the third backtick, so the language arrives as its first line.
+  // Only known names count, so a first line of code is not taken for one.
+  function takeLanguage(pre) {
+    if (!pre.dataset.fence) return false;
+    delete pre.dataset.fence;
+    const word = pre.textContent
+      .replace(/\u200b/g, '')
+      .trim()
+      .toLowerCase();
+    if (!FENCE_LANGS.has(word)) return false;
+    pre.dataset.lang = word;
+    pre.textContent = '\n';
+    const rr = document.createRange();
+    rr.setStart(pre.firstChild, 0);
+    rr.collapse(true);
+    sel().removeAllRanges();
+    sel().addRange(rr);
+    return true;
+  }
   function spawnFenceIfNeeded() {
     const r = range();
     if (!r || inTag(r.startContainer, 'PRE')) return false;
@@ -433,6 +461,7 @@ export function createEditor(host, opts) {
       pre.spellcheck = false;
       pre.setAttribute('spellcheck', 'false');
       pre.textContent = body + '\n';
+      if (!body) pre.dataset.fence = '1'; // the next line can still name the language
       return pre;
     };
 
@@ -983,6 +1012,10 @@ export function createEditor(host, opts) {
         // newline inside code; Enter on an empty last line leaves the block
         e.preventDefault();
         pushHist();
+        if (takeLanguage(pre)) {
+          pushHist();
+          return changed();
+        }
         const rb = document.createRange();
         rb.selectNodeContents(pre);
         rb.setEnd(r.startContainer, r.startOffset);

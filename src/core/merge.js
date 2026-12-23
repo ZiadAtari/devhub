@@ -84,7 +84,15 @@ export function mergeTasks(base, ours, theirs, notes = []) {
     else if (same(ours.columns, base.columns)) columns = theirs.columns;
     else {
       const theirsNewer = (+theirs.savedAt || 0) > (+ours.savedAt || 0);
-      columns = mergeItems(base.columns, ours.columns, theirs.columns, (o, t) => (theirsNewer ? t : o));
+      // The order comes from the side that reordered the shared columns (the newer one if both did).
+      const B = [...byId(base.columns).keys()];
+      const moved = list => {
+        const ids = [...byId(list).keys()];
+        return String(ids.filter(id => B.includes(id))) !== String(B.filter(id => ids.includes(id)));
+      };
+      const flip = moved(theirs.columns) && (theirsNewer || !moved(ours.columns));
+      const sides = flip ? [theirs.columns, ours.columns] : [ours.columns, theirs.columns];
+      columns = mergeItems(base.columns, ...sides, (x, y) => (flip === theirsNewer ? x : y));
     }
   }
   const out = {
