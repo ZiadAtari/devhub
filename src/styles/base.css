@@ -874,13 +874,6 @@
     border: var(--border-w, 1px) solid var(--border);
     white-space: nowrap;
   }
-  .chip.wrap {
-    height: auto;
-    min-height: 26px;
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
   .topbar .chip {
     height: var(--control-h-sm);
   }
