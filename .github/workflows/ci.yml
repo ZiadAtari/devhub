@@ -5,13 +5,10 @@ on:
   push:
     branches: [main, dev]
     tags: ['v*']
-    # The dist job below commits only this file. Without this line, that commit would start CI again.
-    # (Tag pushes ignore path filters.)
-    paths-ignore: ['dist/DevHub.html']
-  workflow_dispatch: # Actions > CI > Run workflow: releases main again if its version has no tag yet
+  workflow_dispatch: # Actions > CI > Run workflow: on main, releases again if its version has no tag yet. On dev, republishes the dev build
 
 # Read-only by default, so pull requests (forks included) can't write to the repo.
-# Only the release job asks for more, and the dist job pushes with its own deploy key. Neither runs on pull requests.
+# Only the release and dev-build jobs ask for more, and they never run on pull requests.
 permissions:
   contents: read
 
@@ -31,16 +28,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2 # the PR's merge commit and its parents, for the dist check
-      # CI writes dist/DevHub.html after each merge into dev. If PRs changed it too, they would conflict.
-      - name: dist/ is left to CI
-        if: github.base_ref == 'dev'
-        run: |
-          if ! git diff --quiet HEAD^1 HEAD -- dist; then
-            echo "::error::This PR changes dist/, which CI updates after each merge. Undo it with: git fetch https://github.com/${{ github.repository }} dev && git checkout FETCH_HEAD -- dist"
-            exit 1
-          fi
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -179,59 +166,50 @@ jobs:
             process.exit(ok ? 0 : 1);
           '
 
-  # Commits the full build to dist/DevHub.html on dev after each merge, once the checks pass.
-  # The dev ruleset blocks GITHUB_TOKEN, so this pushes with a deploy key that the ruleset lets through
-  # (setup: docs/development-and-testing.md). No project code or npm package runs in this job,
-  # so none of it can read the key.
-  dist:
-    name: Update dist/DevHub.html
+  # Publishes the full build of dev as the "Dev build" pre-release after each merge, once the checks pass.
+  # There is one such release, on the moving tag dev-build, so its download link never changes.
+  # It is a pre-release, so it is never the "Latest" release. Its tag doesn't start with v, so it
+  # stays clear of the versioned releases below and of the tag ruleset.
+  dev-build:
+    name: Publish dev build
     needs: [checks, build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
-      - name: Look for the deploy key
-        id: key
-        env:
-          DIST_DEPLOY_KEY: ${{ secrets.DIST_DEPLOY_KEY }}
-        run: |
-          if [ -n "$DIST_DEPLOY_KEY" ]; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::dist/DevHub.html was not updated: the DIST_DEPLOY_KEY secret is not set. See docs/development-and-testing.md."
-          fi
-      - uses: actions/checkout@v7
-        if: steps.key.outputs.found == 'true'
-        with:
-          ref: dev
-          ssh-key: ${{ secrets.DIST_DEPLOY_KEY }}
       - uses: actions/download-artifact@v8
-        if: steps.key.outputs.found == 'true'
         with:
           name: DevHub
           path: dist
-      - name: Commit and push
-        if: steps.key.outputs.found == 'true'
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: dev-build
         run: |
-          newer="dev has a newer commit, whose own run updates dist/DevHub.html."
-          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
-            echo "$newer"
+          {
+            echo "The newest build of the \`dev\` branch, from commit $GITHUB_SHA. Each merge into \`dev\` replaces it."
+            echo
+            echo "It holds unreleased changes. For daily use, take the [latest release](https://github.com/$GH_REPO/releases/latest)."
+          } > notes.md
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" dist/DevHub.html --prerelease --latest=false \
+              --target "$GITHUB_SHA" --title "Dev build" --notes-file notes.md
             exit 0
           fi
-          git add -f dist/DevHub.html # dist/ is in .gitignore
-          if git diff --cached --quiet; then
-            echo "dist/DevHub.html is already up to date."
+          # A re-run of an old run must not replace a newer build.
+          if [ "$(gh api "repos/$GH_REPO/compare/$TAG...$GITHUB_SHA" --jq .status)" = behind ]; then
+            echo "The published dev build is newer than this commit, nothing to do."
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "build: update dist/DevHub.html from ${GITHUB_SHA::7}"
-          if ! git push origin HEAD:dev; then
-            # Another PR may have merged since the checkout. Any other failure is a real one.
-            git fetch origin dev
-            if [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ]; then exit 1; fi
-            echo "$newer"
-          fi
+          gh release upload "$TAG" dist/DevHub.html --clobber
+          gh release edit "$TAG" --prerelease --latest=false --title "Dev build" --notes-file notes.md
+          # Last, because only the tag and the source archives depend on it. GitHub can refuse this for
+          # a commit whose workflow files differ from the default branch.
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null ||
+            echo "::warning::The dev build was updated, but its tag still points to an older commit."
 
   # Releases. Maintainers release by merging a PR from dev into main that raises the version
   # (see docs/versioning.md). Pushes to dev never release. A push to main whose package.json version has no vX.Y.Z tag yet creates

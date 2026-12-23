@@ -23,7 +23,7 @@ Paste an error, log, JWT, curl command, TLS certificate, or data blob anywhere. 
 
 ## Using DevHub
 
-1. Download `DevHub.html` from the [latest release](https://github.com/ZiadAtari/devhub/releases/latest), or compose a custom single-file build below. For the newest unreleased build, download [`dist/DevHub.html`](https://github.com/ZiadAtari/devhub/raw/dev/dist/DevHub.html) from the `dev` branch.
+1. Download `DevHub.html` from the [latest release](https://github.com/ZiadAtari/devhub/releases/latest), or compose a custom single-file build below. To try the newest unreleased changes, download the [dev build](https://github.com/ZiadAtari/devhub/releases/download/dev-build/DevHub.html).
 2. Save the file in a stable folder (for example `Documents/DevHub/DevHub.html`). Open it in Chrome, Edge, or Firefox, and bookmark it.
    Preferences (`theme`, `pins`, hidden tools, layout) isolate per file path on `file://`.
 3. Click the **sliders icon** in the sidebar footer, or press `Ctrl/Cmd+K` and select **Customize DevHub**. You can switch or import Style Packs, open **Live Style Studio**, manage tools, export your browser settings or `devhub.config.json`, and configure sync.

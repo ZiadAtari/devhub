@@ -75,7 +75,7 @@ _(Note: `.gitignore` excludes `./devhub.config.json` and `custom-tools/` by defa
 
 ## 4. CI & Release Pipeline (`.github/workflows/ci.yml`)
 
-The **CI** workflow runs on every pull request (including forks), every push to `dev` and `main`, and every `v*` tag push. Contributors merge work into `dev`. Only release PRs merge from `dev` into `main` ([versioning.md](versioning.md#6-branches-and-releases)). CI runs read-only by default. Only the `release` and `dist` jobs can write, and they never run on pull requests. A new push to a PR cancels the previous run for that PR.
+The **CI** workflow runs on every pull request (including forks), every push to `dev` and `main`, and every `v*` tag push. Contributors merge work into `dev`. Only release PRs merge from `dev` into `main` ([versioning.md](versioning.md#6-branches-and-releases)). CI runs read-only by default. Only the `release` and `dev-build` jobs can write, and they never run on pull requests. A new push to a PR cancels the previous run for that PR.
 
 | Job                                               | Runs on            | What it does                                                                                                                                                                                                                                                                                                   | Blocks a PR?                          |
 | ------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
@@ -86,17 +86,17 @@ The **CI** workflow runs on every pull request (including forks), every push to 
 | **Visual changes** (`visual`)                     | PRs                | Builds the base branch and runs `scripts/checks/visual-compare.mjs`. The job summary lists changed screens, and the `visual-report` artifact holds before/after/diff images                                                                                                                                    | Never                                 |
 | **CI passed** (`ci-passed`)                       | always             | Passes only when every blocking job above passed or didn't apply. Require this and **Changelog** in branch rules                                                                                                                                                                                               | Yes                                   |
 | **Release** (`release`)                           | `main`, `v*` tags  | When a release PR raises `package.json` to an untagged version, tags it and publishes a GitHub Release. Attaches `DevHub.html` and `DevHub-vX.Y.Z.html`, with notes from that `CHANGELOG.md` section.                                                                                                          | n/a                                   |
-| **Update dist/DevHub.html** (`dist`)              | `dev`              | Commits the full build to `dist/DevHub.html` on `dev`, after `checks` and `build` pass                                                                                                                                                                                                                         | n/a                                   |
+| **Publish dev build** (`dev-build`)               | `dev`              | Puts the full build in the **Dev build** pre-release, after `checks` and `build` pass                                                                                                                                                                                                                          | n/a                                   |
 
 Run `npm run version:check` before you open a PR to check the changelog and version. Dependabot (`.github/dependabot.yml`) opens grouped monthly PRs for dev tools and Actions. `.github/CODEOWNERS` requests a maintainer review on every PR.
 
-### The build in `dist/`
+### Dev build
 
-After each merge into `dev`, the `dist` job commits the full build to `dist/DevHub.html`. This file is always the latest build of `dev`. The job commits only when the build changed.
+After each merge into `dev`, the `dev-build` job replaces `DevHub.html` in the **Dev build** pre-release. The download link stays the same: <https://github.com/ZiadAtari/devhub/releases/download/dev-build/DevHub.html>.
 
-- **Do not commit `dist/` in a pull request.** Pull requests that change the same built file conflict, so the `checks` job rejects the change.
-- `npm run build` writes to the same file, so Git shows it as modified. Run `git restore dist` before you commit or pull.
-- The commit of the `dist` job does not start CI again, because `ci.yml` ignores pushes that change only this file.
+- There is only one dev build. The release notes show its commit, and the `dev-build` tag moves to that commit.
+- It is a pre-release, so GitHub never shows it as the latest release. It does not change the version or the versioned releases.
+- To publish it again, open **Actions → CI → Run workflow** and select `dev`.
 
 ### Repository settings for maintainers
 
@@ -106,43 +106,31 @@ These settings live in GitHub rather than in the repo. **Rulesets and branch pro
 
 The repository stores rulesets as JSON in [`.github/rulesets/`](../.github/rulesets/). To apply a ruleset, open **New ruleset ▾ → Import a ruleset**. Select the file, check the summary, and select **Create**. Import `main.json`, `dev.json`, and `release-tags.json`. If you change a ruleset in GitHub, export it (**⋯ → Export ruleset**) back into that folder.
 
-| Setting                           | `main`                         | `dev`                                                   | Why                                                                                                                      |
-| --------------------------------- | ------------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Enforcement                       | Active                         | Active                                                  |                                                                                                                          |
-| Target                            | `main`                         | `dev`                                                   |                                                                                                                          |
-| Bypass list                       | Repository admin, **PRs only** | Repository admin, **PRs only**. Deploy keys, **Always** | Lets you merge your own PRs (see below). Direct pushes stay blocked, even for you. The deploy key lets CI update `dist/` |
-| Restrict deletions                | ✓                              | ✓                                                       |                                                                                                                          |
-| Block force pushes                | ✓                              | ✓                                                       |                                                                                                                          |
-| Require a pull request            | ✓                              | ✓                                                       |                                                                                                                          |
-| ↳ Required approvals              | 1                              | 1                                                       |                                                                                                                          |
-| ↳ Dismiss stale approvals         | ✓                              | ✓                                                       | A push after approval needs a new review                                                                                 |
-| ↳ Require code owner review       | ✓                              | ✓                                                       | `.github/CODEOWNERS` makes you the reviewer of every PR                                                                  |
-| ↳ Require conversation resolution | ✓                              | ✓                                                       |                                                                                                                          |
-| ↳ Allowed merge methods           | Merge                          | Squash                                                  | `dev` keeps one commit per PR. `main` receives one merge commit per release, which keeps `dev` and `main` aligned        |
-| Require status checks             | **CI passed**, **Changelog**   | **CI passed**, **Changelog**                            | Both come from GitHub Actions. "CI passed" waits for every other blocking job                                            |
-| ↳ Require branches up to date     | ✗                              | ✗                                                       | Would force a rebase of every open PR after each merge                                                                   |
+| Setting                           | `main`                         | `dev`                          | Why                                                                                                               |
+| --------------------------------- | ------------------------------ | ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Enforcement                       | Active                         | Active                         |                                                                                                                   |
+| Target                            | `main`                         | `dev`                          |                                                                                                                   |
+| Bypass list                       | Repository admin, **PRs only** | Repository admin, **PRs only** | Lets you merge your own PRs (see below). Direct pushes stay blocked, even for you                                 |
+| Restrict deletions                | ✓                              | ✓                              |                                                                                                                   |
+| Block force pushes                | ✓                              | ✓                              |                                                                                                                   |
+| Require a pull request            | ✓                              | ✓                              |                                                                                                                   |
+| ↳ Required approvals              | 1                              | 1                              |                                                                                                                   |
+| ↳ Dismiss stale approvals         | ✓                              | ✓                              | A push after approval needs a new review                                                                          |
+| ↳ Require code owner review       | ✓                              | ✓                              | `.github/CODEOWNERS` makes you the reviewer of every PR                                                           |
+| ↳ Require conversation resolution | ✓                              | ✓                              |                                                                                                                   |
+| ↳ Allowed merge methods           | Merge                          | Squash                         | `dev` keeps one commit per PR. `main` receives one merge commit per release, which keeps `dev` and `main` aligned |
+| Require status checks             | **CI passed**, **Changelog**   | **CI passed**, **Changelog**   | Both come from GitHub Actions. "CI passed" waits for every other blocking job                                     |
+| ↳ Require branches up to date     | ✗                              | ✗                              | Would force a rebase of every open PR after each merge                                                            |
 
 `release-tags.json` targets tags `v*`. It blocks deleting or moving a release tag, but still lets the release job create new ones. Only a repository admin can bypass it.
 
 **Your own PRs.** GitHub never lets a PR author approve their own PR, and you are the only code owner. With the `PRs only` bypass, the merge box on your own PR shows **Merge without waiting for requirements to be met**. Select it only after CI and Changelog pass. Contributors' PRs still need your approval. If a second maintainer joins, add that person to `CODEOWNERS` and delete the bypass.
 
-#### Deploy key for `dist/`
-
-The `dev` ruleset blocks direct pushes, and GitHub Actions cannot bypass it with its default token. The `dist` job pushes with a deploy key instead. Until you do these steps, the job only shows a warning.
-
-1. Create a key pair in a folder outside the repo: `ssh-keygen -t ed25519 -N "" -C devhub-dist -f devhub-dist`
-2. **Settings → Deploy keys → Add deploy key:** Paste `devhub-dist.pub`. Select **Allow write access**.
-3. **Settings → Secrets and variables → Actions → New repository secret:** Use the name `DIST_DEPLOY_KEY`. Paste the full content of `devhub-dist`, including the last line break.
-4. **Settings → Rules → Rulesets → dev → Bypass list → Add bypass:** Select **Deploy keys** and **Always allow**. Save the ruleset.
-5. Delete both key files.
-
-The bypass applies to every deploy key with write access, so do not add other write keys to this repo.
-
 #### Actions (Settings → Actions → General)
 
 - **Actions permissions:** Select "Allow ZiadAtari, and select non-ZiadAtari, actions and reusable workflows". Enable **Allow actions created by GitHub**. The workflows use only `actions/*`.
 - **Approval for running fork pull request workflows:** Select **Require approval for all external contributors**. No external workflow runs until you review it.
-- **Workflow permissions:** Select **Read repository contents and packages permissions**. The release job requests `contents: write` itself.
+- **Workflow permissions:** Select **Read repository contents and packages permissions**. The `release` and `dev-build` jobs request `contents: write` themselves.
 - **Allow GitHub Actions to create and approve pull requests:** Disable this option.
 
 #### General (Settings → General)

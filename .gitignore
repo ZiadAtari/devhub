@@ -1,4 +1,4 @@
-# Dependencies and build output. CI commits dist/DevHub.html on dev (see docs/development-and-testing.md).
+# Dependencies and build output
 node_modules/
 dist/
 *.local

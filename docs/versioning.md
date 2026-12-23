@@ -129,7 +129,7 @@ DevHub has two long-lived branches:
 feature/fix branch ──PR──▶ dev ──release PR──▶ main ──▶ tag vX.Y.Z + GitHub Release
 ```
 
-**Contributors never change the version.** Each pull request into `dev` adds one or more lines under `## Unreleased` at the top of `CHANGELOG.md`. Each line describes what changes for DevHub users. The **Changelog** check fails a PR that changes the version or adds no notes. For an internal change (tests, CI, docs), a maintainer adds the `skip-changelog` label. Merging into `dev` releases nothing.
+**Contributors never change the version.** Each pull request into `dev` adds one or more lines under `## Unreleased` at the top of `CHANGELOG.md`. Each line describes what changes for DevHub users. The **Changelog** check fails a PR that changes the version or adds no notes. For an internal change (tests, CI, docs), a maintainer adds the `skip-changelog` label. Merging into `dev` releases no version. It only updates the [Dev build](development-and-testing.md#dev-build) pre-release.
 
 **The maintainer decides when to release and selects the version number:**
 
