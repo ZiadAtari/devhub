@@ -760,7 +760,10 @@ function escapeLiteral(text) {
 }
 // a typed paragraph that would turn into a heading, list, quote or rule
 function escapeLineStart(line) {
-  if (RE.hr.test(line)) return line.replace(/[-*_]/, '\\$&');
+  if (RE.hr.test(line)) {
+    const at = line.search(/[-*_]/); // one backslash before the first mark is enough to stop the rule
+    return line.slice(0, at) + '\\' + line.slice(at);
+  }
   return line
     .replace(/^(\s*\d{1,9})([.)])(?=\s)/, '$1\\$2')
     .replace(/^(\s*)([-+*>#])(?=\s|$)/, '$1\\$2')
@@ -937,7 +940,9 @@ function blockItems(root) {
         Array.from(tr.children).map(c =>
           inlineAll(c.childNodes)
             .replace(/\s*\n\s*/g, ' ')
-            .replace(/\|/g, '\\|')
+            // add one backslash before each pipe; cells() removes exactly that one again
+            .split('|')
+            .join('\\|')
             .trim(),
         ),
       );

@@ -257,3 +257,28 @@ describe('editor code block language', () => {
     expect(pre.textContent).toContain('const');
   });
 });
+
+describe('pasted text is never read as active HTML', () => {
+  const hostile = '<img src=x onerror=alert(1)><script>alert(2)</script>';
+  it.each([
+    ['plain lines', hostile + '\nsecond line'],
+    ['code', 'const a = 1;\nconst b = "' + hostile + '";\n'],
+    ['markdown', '# title\n\n- ' + hostile],
+  ])('escapes %s', (_, text) => {
+    createEditor(host, {});
+    const ed = host.querySelector('.rx-ed');
+    setSelection(ed, 0);
+    let inserted = '';
+    document.execCommand = (cmd, ui, value) => {
+      if (cmd === 'insertHTML') inserted += value;
+      return false;
+    };
+    const e = new Event('paste', { bubbles: true, cancelable: true });
+    e.clipboardData = { getData: type => (type === 'text/plain' ? text : '') };
+    ed.dispatchEvent(e);
+    const box = document.createElement('template');
+    box.innerHTML = inserted + ed.innerHTML;
+    expect(box.content.querySelector('script, img, [onerror]')).toBeNull();
+    expect(box.content.textContent).toContain('alert(1)');
+  });
+});
