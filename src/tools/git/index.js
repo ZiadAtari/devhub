@@ -154,8 +154,9 @@ DevHub.register({
       $('#g-ticket', el).value = want;
       pickTicket();
     }
-    // what you typed wins over the summary filled in from the ticket (but not over a ticket in the address)
-    const keep = keepFields(el, ctx.arg ? 'git/' + ctx.arg : 'git', fields);
+    // What you typed wins over the text filled in from the ticket. It is kept per ticket, so starting work
+    // on another one fills in that ticket again.
+    const keep = keepFields(el, 'git/' + (want || ''), fields);
     update();
     lint();
     if (ctx.input != null) {

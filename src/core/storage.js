@@ -96,19 +96,17 @@ export const store = {
       return d;
     }
   },
-  unsaved: new Set(),
+  unsaved: new Map(), // key -> the value that could not be written
   set(k, v) {
     try {
       localStorage.setItem(this.key(k), JSON.stringify(v));
       this.failed = false;
-      if (this.unsaved.delete(k) && !this.unsaved.size) {
-        this._warning?.close();
-        this._warning = null;
-      }
+      this.unsaved.delete(k);
+      this._retry();
       this._emit(k);
       return true;
     } catch (e) {
-      this.unsaved.add(k);
+      this.unsaved.set(k, v);
       // one warning while anything is unsaved, not one per keystroke
       if (!this._warning?.el.isConnected)
         this._warning = toast(
@@ -122,7 +120,20 @@ export const store = {
       return false;
     }
   },
+  _retry() {
+    for (const [k, v] of this.unsaved) {
+      try {
+        localStorage.setItem(this.key(k), JSON.stringify(v));
+        this.unsaved.delete(k);
+      } catch (e) {}
+    }
+    if (!this.unsaved.size) {
+      this._warning?.close();
+      this._warning = null;
+    }
+  },
   del(k) {
+    this.unsaved.delete(k);
     try {
       localStorage.removeItem(this.key(k));
       this._emit(k);

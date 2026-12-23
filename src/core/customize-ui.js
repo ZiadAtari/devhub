@@ -47,8 +47,8 @@ export function openCustomizeDialog(initialTab = 'themes') {
     if (!a || !root || !root.contains(a)) return null;
     if (a.id) return `#${CSS.escape(a.id)}`;
     // Toggles carry different data- attributes per section, so match on all of them.
-    const sel = [...a.attributes]
-      .filter(x => x.name.startsWith('data-') || x.name === 'aria-label' || x.name === 'value')
+    const data = [...a.attributes].filter(x => x.name.startsWith('data-'));
+    const sel = (data.length ? data : [...a.attributes].filter(x => x.name === 'aria-label' || x.name === 'value'))
       .map(x => `[${x.name}="${CSS.escape(x.value)}"]`)
       .join('');
     return sel ? a.tagName.toLowerCase() + sel : null;

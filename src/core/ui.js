@@ -167,10 +167,13 @@ export function modal(opts) {
       // style and layout pass in the middle of the close, which shows up as a hitch.
       requestAnimationFrame(() =>
         setTimeout(() => {
-          if (opener && opener !== document.body && document.contains(opener) && !document.querySelector('.overlay')) {
+          const top = modalStack[modalStack.length - 1];
+          if (opener && opener !== document.body && document.contains(opener) && (!top || top.box.contains(opener))) {
             try {
               opener.focus({ preventScroll: true });
             } catch (e) {}
+          } else if (top && !top.box.contains(document.activeElement)) {
+            top.box.focus({ preventScroll: true });
           }
         }, 0),
       );

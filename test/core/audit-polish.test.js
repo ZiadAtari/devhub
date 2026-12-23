@@ -23,6 +23,18 @@ describe('paste detection', () => {
     ['name: web\nreplicas: 3\nports:\n  - 80', 'convert'],
   ])('%j goes to %s first', (input, tool) => expect(first(input)).toBe(tool));
 
+  it.each([
+    '# Database\n\nDB_HOST=localhost\nDB_PORT=5432',
+    '# install deps\n\nimport os\nprint(os.getcwd())',
+    '/**\n * **required** field\n */',
+  ])('does not call %j Markdown', input => expect(first(input)).not.toBe('markdown'));
+
+  it.each([
+    'LOG_LEVEL=debug\nDEBUG=true',
+    'level: info\ndebug: false',
+    'I saw an error yesterday.\nSend me the debug steps?',
+  ])('does not call %j a log', input => expect(first(input)).not.toBe('logs'));
+
   it('does not take a path or a plain number and words for a pattern or a status', () => {
     expect(first('/usr/local/bin/')).not.toBe('regex');
     expect(first('200 Main Street')).not.toBe('codes');
@@ -36,6 +48,12 @@ describe('cron day fields', () => {
   it('runs every day when a restricted day of month lists every day', () => {
     expect(days('0 0 1-31 * 1')).toEqual([2, 3, 4, 5]);
     expect(describeCron(parseCron('0 0 1-31 * 1'))).not.toContain('Monday');
+  });
+
+  it('describes ordinary expressions without the weekday', () => {
+    for (const expr of ['0 0 * * *', '*/5 * * * *', '@daily'])
+      expect(describeCron(parseCron(expr))).not.toMatch(/Sunday|undefined/);
+    expect(describeCron(parseCron('0 0 0 15 * 1-7'))).toContain('15');
   });
 
   it('keeps a plain star meaning only the other field counts', () => {

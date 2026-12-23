@@ -278,9 +278,11 @@ export function renderAppearanceSection(body, { rerender, getState, modal: m }) 
         if (!res.ok) throw new Error(res.error);
         const applyImported = importOpts => {
           const before = appearance.snapshot();
+          const restoreChoice = themes.rememberChoice();
           const th = themes.importTheme(f.text, true, importOpts);
           appearance.selectPack(th.id, { applyWorkspace: true });
           if (unreadable()) {
+            restoreChoice();
             appearance.restore(before);
             rerender();
             confirmDialog({

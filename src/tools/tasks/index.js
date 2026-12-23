@@ -626,9 +626,19 @@ DevHub.register({
     let pointerDown = false;
     el.addEventListener('pointerdown', () => (pointerDown = true), true);
     for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => (pointerDown = false), true);
+    // Rebuild, then give focus back to the matching control.
+    const keepingFocus = fn => () => {
+      // The list is rebuilt in the same order, so the position finds the same control again.
+      const list = () => $$('button, input, select, textarea, a[href], [tabindex]', el);
+      const at = list().indexOf(document.activeElement);
+      fn();
+      // Custom selects are swapped in just after the render, so count once they are there.
+      if (at >= 0) setTimeout(() => list()[at]?.focus(), 30);
+    };
     const afterPointer = fn => {
-      if (!pointerDown) return fn();
-      document.addEventListener('pointerup', () => setTimeout(fn), { once: true });
+      // Wait a tick, so a Tab has moved focus before we look at where it is.
+      if (!pointerDown) return void setTimeout(keepingFocus(fn));
+      document.addEventListener('pointerup', () => setTimeout(keepingFocus(fn)), { once: true });
     };
     const menuBtn = $('#tk-menu', el);
     const pop = $('#tk-menu-pop', el);

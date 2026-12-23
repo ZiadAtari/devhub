@@ -58,7 +58,7 @@ function field(s, min, max, names, isDow, quartz) {
     if (part === '') throw new Error(`Empty item in the list "${s}"`);
     if (part === '*' || part === '?') {
       any = true;
-      for (let i = min; i <= max; i++) set.add(i);
+      for (let i = min; i <= max; i++) set.add(isDow && i === 7 && !quartz ? 0 : i);
       continue;
     }
     if (part === 'L' && !isDow) {
@@ -254,7 +254,7 @@ export function describe(c) {
               ? 'on weekends'
               : 'on ' + list(c.dow, d => DOWN[d]))([...c.dow.set].sort());
   // Two restricted fields where one lists every day match every day.
-  if (!star && (domFull || dowFull)) days = '';
+  if (!star && !c.quartz && (domFull || dowFull)) days = '';
   else if (!domFull && !dowFull)
     days = c.quartz || star ? `${domTxt} if it is ${dowTxt.replace(/^on /, 'a ')}` : `${domTxt} OR ${dowTxt}`;
   else if (!domFull) days = domTxt;

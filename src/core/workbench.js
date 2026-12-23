@@ -261,6 +261,7 @@ export const workbench = {
     }
     if (Hub && !validTool(target, Hub)) return false;
     writeSplit(target);
+    Hub?.closeTickets?.();
     this.openTab(target, Hub);
     mobPane = 'split';
     if (Hub) {

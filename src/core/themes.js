@@ -462,6 +462,17 @@ export const themes = {
   activePref() {
     return activePref;
   },
+  /** Returns a function that puts the chosen theme back, including the per-scheme picks "system" uses. */
+  rememberChoice() {
+    const pref = activePref;
+    const keys = ['theme-last-dark', 'theme-last-light', SCHEME_KEY];
+    const old = keys.map(k => store.get(k, null));
+    return () => {
+      keys.forEach((k, i) => (old[i] == null ? store.del(k) : store.set(k, old[i])));
+      activeScheme = store.get(SCHEME_KEY, activeScheme);
+      this.apply(pref, true);
+    };
+  },
   activeId() {
     return appliedThemeId;
   },

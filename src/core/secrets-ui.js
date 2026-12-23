@@ -507,13 +507,17 @@ export function renderSecretsSection(body, { rerender }) {
       // The first Esc must not drop a half-typed secret; the second one closes as usual.
       let escArmed = false;
       const typed = () => [...form.querySelectorAll('input, textarea')].some(x => x.value !== x.defaultValue);
-      form.addEventListener('keydown', e => {
-        if (e.key !== 'Escape' || escArmed || !typed()) return;
+      // On the dialog, so it also works after a click on a blank spot moved focus out of the form.
+      const host = body.closest('.modal') || form;
+      if (host.secretEsc) host.removeEventListener('keydown', host.secretEsc);
+      host.secretEsc = e => {
+        if (e.key !== 'Escape' || escArmed || !form.isConnected || !typed()) return;
         e.preventDefault();
         e.stopPropagation();
         escArmed = true;
         $('#sf-err', form).textContent = 'Press Esc again to discard what you typed.';
-      });
+      };
+      host.addEventListener('keydown', host.secretEsc);
       form.addEventListener('input', () => {
         if (!escArmed) return;
         escArmed = false;

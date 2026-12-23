@@ -105,6 +105,7 @@ let exportOpts = { paired: true, fonts: true, layout: false, customCss: true };
 let designWarnings = [];
 let designDraft = null; // Design JSON that did not apply, kept so you can fix it
 let designError = '';
+let designFor = ''; // theme id the draft and messages belong to
 const DESIGN_BLOCKS = ['palette', 'components', 'backgrounds', 'effects', 'motion', 'brand'];
 
 function designText(compiled) {
@@ -369,6 +370,12 @@ function renderCraftTab(compiled) {
 }
 
 function renderLabTab(compiled) {
+  if (designFor && designFor !== themes.activeId()) {
+    designDraft = null;
+    designError = '';
+    designWarnings = [];
+    designFor = '';
+  }
   const q = tokenFilter.trim().toLowerCase();
   const tk = compiled.tokens || {};
   const draftTokens = appearance.getDraft().tokens?.[compiled.scheme] || {};
@@ -738,6 +745,7 @@ function bindStudioEvents() {
       const typed = $('#st-design-ed', studioEl)?.value || '';
       const r = validateDesignDraft(typed);
       designDraft = r.ok ? null : typed;
+      designFor = themes.activeId();
       designError = r.ok ? '' : r.error;
       designWarnings = r.ok ? r.warnings : [];
       if (r.ok) {

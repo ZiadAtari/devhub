@@ -148,8 +148,14 @@ function looksLikeLog(lines) {
       /^\[?\d{4}-\d\d-\d\d[T ]\d\d:\d\d/.test(l) ||
       /^\w{3} [ \d]\d \d\d:\d\d:\d\d/.test(l),
   ).length;
-  // Two lines are little to go on, so both must look like log lines.
-  return L.length === 2 ? hits === 2 : hits / L.length > 0.5;
+  // Two lines are little to go on, so both must start like a log line: a time, or an upper-case level.
+  if (L.length === 2)
+    return L.every(l =>
+      /^\s*(\[?\d{4}-\d\d-\d\d[T ]\d\d:\d\d|\w{3} [ \d]\d \d\d:\d\d:\d\d|\[?(TRACE|DEBUG|INFO|WARN(ING)?|ERROR|FATAL|CRITICAL)\]?[:\s])/.test(
+        l,
+      ),
+    );
+  return hits / L.length > 0.5;
 }
 
 const groupKey = e => (e.lv || '') + '|' + shape(e);

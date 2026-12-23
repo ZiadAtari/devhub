@@ -53,6 +53,7 @@ const Hub = {
   build: BUILD,
   tools: [],
   byId: Object.create(null),
+  closeTickets: () => closeTickets(),
   keyHandler: null,
   version: VERSION,
   themes,
@@ -363,6 +364,14 @@ let current = null,
   cleanup = null,
   inbox = null;
 // Hand text to another tool: DevHub.send('json', text) opens JSON with that text loaded (ctx.input).
+/** Close open tickets, so another tool does not open behind them. */
+function closeTickets() {
+  [...modalStack]
+    .reverse()
+    .filter(m => m.box.classList.contains('tk-modal'))
+    .forEach(m => m.close());
+}
+
 function send(id, text) {
   if (!Hub.byId[id]) {
     toast(`Tool "${id}" is not included in this build`, 'error');
@@ -408,11 +417,7 @@ function openTool(id, arg) {
   }
   Hub.keyHandler = null;
   const prev = current;
-  if (prev && prev !== t.id)
-    [...modalStack]
-      .reverse()
-      .filter(m => m.box.classList.contains('tk-modal'))
-      .forEach(m => m.close());
+  if (prev && prev !== t.id) closeTickets();
   workbench.ensureNoCollision(t.id, prev, Hub);
   current = t.id;
   document.documentElement.dataset.activeTool = t.id;
