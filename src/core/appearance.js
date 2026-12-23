@@ -306,6 +306,8 @@ export const appearance = {
   liveTokens: () => ({ ...liveOverrides }),
   isComparing: () => comparing,
   canUndo: () => undoStack.length > 0,
+  /** Remember the draft as it is now, before a run of live edits, so Undo can bring it back. */
+  checkpoint: () => pushUndo(),
   canRedo: () => redoStack.length > 0,
   snapshot: () => snapshotState(),
   restore(snap) {

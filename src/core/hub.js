@@ -85,6 +85,7 @@ const Hub = {
   register(t, opts = {}) {
     if (!t || !t.id || typeof t.render !== 'function')
       throw new Error('A tool needs at least an id and a render(el, ctx) function');
+    const given = t; // restoring a deleted built-in registers this again, before any normalising
     if (t.permissions != null) {
       const perm = normalizePermissions(t.permissions);
       if (!perm.ok) throw new Error(`Tool "${t.id}": ${perm.error}`);
@@ -94,7 +95,7 @@ const Hub = {
     const isBuiltin = isHome ? true : t.builtin !== undefined ? Boolean(t.builtin) : !t.custom && !booted;
     const isCustom = isHome ? false : Boolean(t.custom || !isBuiltin);
     if (isBuiltin && !isHome) {
-      builtinArchive.set(t.id, { ...t, builtin: true, custom: false });
+      builtinArchive.set(t.id, { ...given, builtin: true, custom: false });
       if (!opts.ignoreRemoved && readRemovedBuiltinToolIds().includes(t.id)) {
         return builtinArchive.get(t.id);
       }
@@ -588,7 +589,8 @@ Hub.importProfile = raw => {
   if (Array.isArray(obj.customThemes)) {
     const valid = [];
     for (const t of obj.customThemes) {
-      const r = validateTheme(t);
+      // stored packs keep their images and fonts in IndexedDB, as when themes.js loads them
+      const r = validateTheme(t, { lenient: true, externalAssets: true });
       if (r.ok && !themes.get(r.theme.id)?.builtin) valid.push(r.theme);
     }
     store.set('custom-themes', valid);
