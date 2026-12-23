@@ -261,6 +261,7 @@ const DATA_KEY = 'data';
 const PERSIST_DELAY_MS = 250;
 export const data = {
   doc: { savedAt: 0, items: {} },
+  synced: '', // the document as this tab last read or wrote it, the base for merging another tab's write
   subs: new Map(),
   load() {
     let d = store.get(DATA_KEY, null);
@@ -293,6 +294,7 @@ export const data = {
       }
     }
     this.doc = d && d.items ? d : { savedAt: 0, items: {} };
+    this.synced = JSON.stringify(this.doc);
   },
   get(key, fallback) {
     return Object.prototype.hasOwnProperty.call(this.doc.items, key) ? this.doc.items[key] : fallback;
@@ -316,6 +318,7 @@ export const data = {
   flush() {
     if (this._persistTimer) clearTimeout(this._persistTimer);
     this._persistTimer = 0;
+    this.synced = JSON.stringify(this.doc);
     store.set(DATA_KEY, this.doc);
   },
   isEmpty() {
@@ -591,12 +594,18 @@ export const dataFile = {
 // Keep tabs in sync when DevHub is open twice in the same browser.
 window.addEventListener('storage', e => {
   if (e.key !== store.ns + DATA_KEY) return;
-  // Another tab wrote, and its document wins as before. Drop our pending write so it can't
-  // overwrite theirs a moment later with a document that never saw their change.
+  // Another tab wrote. With nothing waiting to be written here, its document wins. Otherwise merge the two, so
+  // that neither tab's change is lost.
+  const pending = data._persistTimer && { doc: data.doc, base: data.synced };
   if (data._persistTimer) clearTimeout(data._persistTimer);
   data._persistTimer = 0;
   const keys = Object.keys(data.doc.items);
   data.load();
+  if (pending) {
+    const { savedAt, items } = mergeDocs(JSON.parse(pending.base), pending.doc, data.doc);
+    data.doc = { savedAt, items };
+    data.flush();
+  }
   data.emit([...new Set(keys.concat(Object.keys(data.doc.items)))], true);
 });
 

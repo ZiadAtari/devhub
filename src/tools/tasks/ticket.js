@@ -23,6 +23,9 @@ import {
 const { $, esc, icon, toast, modal, fmtDate, go } = DevHub;
 
 export const hooks = { refresh() {} };
+// Text typed into a ticket but not added yet. Kept while the page is open, so closing the dialog loses nothing.
+export const drafts = new Map();
+const DRAFT_INPUTS = ['#cl-add', '#tk-subadd input', '#ln-target', '#res-in', '#res-name'];
 const mdOpts = () => ({ refs: id => DB.ref(id), refPattern: DB.refPattern() });
 export const renderMd = src => render(src, mdOpts());
 export const editorOpts = extra =>
@@ -71,11 +74,18 @@ export function openTicket(id, isNew, trail) {
   const t = DB.get(id);
   if (!t) return toast('Ticket ' + id + ' not found', 'error');
   trail = trail || [];
-  let jumping = false;
+  let jumping = false,
+    saveDraft = () => {},
+    unwatch = () => {};
+  const opened = JSON.stringify([t.status, t.priority, t.due, t.tags]);
   const m = modal({
     cls: 'tk-modal',
     onClose() {
+      unwatch();
+      saveDraft();
       const empty =
+        !drafts.has(t.id) &&
+        JSON.stringify([t.status, t.priority, t.due, t.tags]) === opened &&
         !t.title.trim() &&
         !t.desc.trim() &&
         !t.checklist.length &&
@@ -83,7 +93,7 @@ export function openTicket(id, isNew, trail) {
         !t.log.some(l => l.kind === 'note') &&
         !t.links.length &&
         !t.resources.length;
-      if (isNew && empty && DB.get(t.id)) DB.remove(t.id);
+      if (isNew && empty && DB.get(t.id) === t) DB.remove(t.id);
       if (!jumping) hooks.refresh();
     },
   });
@@ -302,12 +312,14 @@ export function openTicket(id, isNew, trail) {
   );
 
   /* ---- description ---- */
+  let shownDesc = t.desc;
   const desc = createEditor(
     $('#tk-desc', B),
     editorOpts({
       value: t.desc,
       placeholder: 'Add a description…  Type # to link a ticket, - for a list, [ ] for a checklist',
       onChange: v => {
+        shownDesc = v;
         upd({ desc: v });
       },
       onRef: id => jump(id),
@@ -747,5 +759,78 @@ export function openTicket(id, isNew, trail) {
     renderWork();
   }, 30000);
   if (isNew) title.focus();
+
+  /* ---- unsent text ---- */
+  const draft = drafts.get(t.id);
+  if (draft) {
+    if (draft.note) noteEd.set(draft.note);
+    DRAFT_INPUTS.forEach((q, i) => {
+      if (!draft.inputs[i]) return;
+      const el = $(q, B);
+      el.value = draft.inputs[i];
+      const form = el.closest('.side-form');
+      if (form) form.hidden = false;
+    });
+  }
+  saveDraft = () => {
+    const note = noteEd.value.trim() ? noteEd.value : '';
+    const inputs = DRAFT_INPUTS.map(q => $(q, B)?.value || '');
+    if (note || inputs.some(v => v.trim())) drafts.set(t.id, { note, inputs });
+    else drafts.delete(t.id);
+  };
+  // Esc in a field with text in it leaves the field; a second Esc closes the ticket.
+  B.addEventListener(
+    'keydown',
+    e => {
+      if (e.key !== 'Escape' || !DRAFT_INPUTS.some(q => e.target.matches(q)) || !e.target.value) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.target.blur();
+      m.box.focus();
+    },
+    true,
+  );
+
+  /* ---- changes from outside: another tab, the data file, a backup or an Undo ---- */
+  const syncOutside = () => {
+    if (DB.get(t.id) !== t) {
+      m.close();
+      toast(`${t.id} was deleted`, 'error');
+      return;
+    }
+    const busy = el => el === document.activeElement;
+    if (title.value !== t.title) {
+      title.value = t.title;
+      growTitle();
+    }
+    if (shownDesc !== t.desc) {
+      shownDesc = t.desc;
+      desc.set(t.desc);
+    }
+    const status = $('[data-f=status]', B);
+    status.innerHTML = DB.columns()
+      .map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`)
+      .join('');
+    status.value = t.status;
+    $('[data-f=priority]', B).value = t.priority;
+    dueEl.value = t.due;
+    dueEmpty();
+    for (const [f, v] of [
+      ['tags', t.tags.join(', ')],
+      ['people', t.people.join(', ')],
+    ]) {
+      const el = $(`[data-f=${f}]`, B);
+      if (!busy(el)) el.value = v;
+    }
+    renderMeta();
+    renderChecklist();
+    if (editing < 0) renderLog();
+    renderLinks();
+    renderRes();
+    renderBackrefs();
+    renderWork();
+  };
+  DB.reloaded.add(syncOutside);
+  unwatch = () => DB.reloaded.delete(syncOutside);
   requestAnimationFrame(() => setTimeout(() => B.firstElementChild?.classList.remove('tk-boot'), 0));
 }
