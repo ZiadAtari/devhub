@@ -76,16 +76,28 @@ DevHub.register({
         out.innerHTML = '';
         return;
       }
-      const parts = [
-        ['Protocol', u.protocol.replace(':', '')],
-        ['Username', dec(u.username)],
-        ['Password', u.password ? '••••••' : ''],
-        ['Host', u.hostname],
-        ['Port', u.port || (u.protocol === 'https:' ? '443 (default)' : u.protocol === 'http:' ? '80 (default)' : '')],
-        ['Origin', u.origin],
-        ['Path', dec(u.pathname)],
-        ['Fragment', dec(u.hash.slice(1))],
-      ].filter(p => p[1]);
+      const partsOf = () =>
+        [
+          ['Protocol', u.protocol.replace(':', '')],
+          ['Username', dec(u.username)],
+          ['Password', u.password ? '••••••' : ''],
+          ['Host', u.hostname],
+          [
+            'Port',
+            u.port || (u.protocol === 'https:' ? '443 (default)' : u.protocol === 'http:' ? '80 (default)' : ''),
+          ],
+          ['Origin', u.origin],
+          ['Path', dec(u.pathname)],
+          ['Fragment', dec(u.hash.slice(1))],
+        ].filter(p => p[1]);
+      const partsHTML = () =>
+        partsOf()
+          .map(
+            ([k, v]) =>
+              `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}" aria-label="Copy value">${icon('copy', 13)}</button>`,
+          )
+          .join('');
+      const jsonHTML = () => DevHub.hlJSON(Object.fromEntries([...u.searchParams]));
       const segs = u.pathname.split('/').filter(Boolean).map(dec);
       const params = [...u.searchParams];
       const note = v =>
@@ -98,28 +110,39 @@ DevHub.register({
               : /^\d{10}(\d{3})?$/.test(v)
                 ? 'timestamp?'
                 : '';
-      out.innerHTML = `<div class="panel"><div class="kv" style="grid-template-columns:110px 1fr auto">${parts.map(([k, v]) => `<div class="k">${k}</div><div class="v">${esc(v)}</div><button class="btn sm ghost icon" data-copy-text="${esc(v)}" aria-label="Copy value">${icon('copy', 13)}</button>`).join('')}</div>
+      const noteHTML = (k, v) => {
+        const n = note(v),
+          tracking = TRACKING.test(k);
+        if (!n && !tracking) return '';
+        const to = n === 'nested URL' ? 'url' : n === 'JWT' ? 'jwt' : n === 'timestamp?' ? 'time' : 'encode';
+        return `<div class="row" style="gap:6px;margin-top:4px">${tracking ? '<span class="chip">tracking</span>' : ''}${n ? `<span class="chip link" data-send="${to}" data-val="${esc(v)}">${n} ${icon('arrow', 12)}</span>` : ''}</div>`;
+      };
+      out.innerHTML = `<div class="panel"><div class="kv" id="ur-parts" style="grid-template-columns:110px 1fr auto">${partsHTML()}</div>
           ${segs.length ? `<div class="lbl" style="margin-top:14px">Path segments</div><div class="row" style="gap:6px">${segs.map((s, i) => `<span class="chip mono" style="height:auto;white-space:normal;word-break:break-all"><span class="faint">${i}</span> ${esc(s)}</span>`).join('')}</div>` : ''}
           ${u.protocol === 'http:' && !/^(localhost|127\.|10\.|192\.168\.)/.test(u.hostname) ? '<div class="msg warn">Plain http: data is sent unencrypted.</div>' : ''}${u.password ? '<div class="msg warn">This URL contains a password. Don\'t paste it into chats or tickets.</div>' : ''}</div>
         <div class="panel"><div class="panel-head"><h3>Query parameters</h3><span class="faint" style="font-size:12.5px">${params.length}</span><div class="spacer"></div><button class="btn sm ghost" id="ur-add">${icon('plus', 13)} Add</button></div>
-          ${params.length ? `<table class="tbl"><tr><th style="width:28%">Key</th><th>Value (decoded)</th><th></th></tr>${params.map(([k, v], i) => `<tr${TRACKING.test(k) ? ' style="opacity:.6"' : ''}><td><input class="input sm mono" data-k="${i}" value="${esc(k)}"></td><td><input class="input sm mono" data-v="${i}" value="${esc(v)}">${note(v) || TRACKING.test(k) ? `<div class="row" style="gap:6px;margin-top:4px">${TRACKING.test(k) ? '<span class="chip">tracking</span>' : ''}${note(v) ? `<span class="chip link" data-send="${note(v) === 'nested URL' ? 'url' : note(v) === 'JWT' ? 'jwt' : note(v) === 'timestamp?' ? 'time' : 'encode'}" data-val="${esc(v)}">${note(v)} ${icon('arrow', 12)}</span>` : ''}</div>` : ''}</td><td style="width:36px"><button class="btn sm ghost icon" data-x="${i}" title="Remove" aria-label="Remove">${icon('x', 13)}</button></td></tr>`).join('')}</table>` : '<span class="faint" style="font-size:13px">None.</span>'}
-          ${params.length ? `<div class="lbl" style="margin-top:14px">As JSON</div><pre class="code-out" style="min-height:0">${DevHub.hlJSON(Object.fromEntries(params.map(([k, v]) => [k, v])))}</pre>` : ''}</div>`;
+          ${params.length ? `<table class="tbl"><tr><th style="width:28%">Key</th><th>Value (decoded)</th><th></th></tr>${params.map(([k, v], i) => `<tr${TRACKING.test(k) ? ' style="opacity:.6"' : ''}><td><input class="input sm mono" data-k="${i}" value="${esc(k)}"></td><td><input class="input sm mono" data-v="${i}" value="${esc(v)}"><div data-n="${i}">${noteHTML(k, v)}</div></td><td style="width:36px"><button class="btn sm ghost icon" data-x="${i}" title="Remove" aria-label="Remove">${icon('x', 13)}</button></td></tr>`).join('')}</table>` : '<span class="faint" style="font-size:13px">None.</span>'}
+          ${params.length ? `<div class="lbl" style="margin-top:14px">As JSON</div><pre class="code-out" id="ur-json" style="min-height:0">${jsonHTML()}</pre>` : ''}</div>`;
       const set = fn => {
         fn(u.searchParams);
         inp.value = u.toString();
         render();
       };
+      // An edit updates the URL and the summaries but keeps the table: a rebuild would remove the field you
+      // click next, and what you type there would be lost.
       out.querySelectorAll('[data-k],[data-v]').forEach(
-        i =>
-          (i.onchange = () =>
-            set(sp => {
-              const ps = [...sp];
-              const idx = +(i.dataset.k ?? i.dataset.v);
-              if (i.dataset.k != null) ps[idx][0] = i.value;
-              else ps[idx][1] = i.value;
-              [...sp.keys()].forEach(k => sp.delete(k));
-              ps.forEach(([k, v]) => sp.append(k, v));
-            })),
+        input =>
+          (input.onchange = () => {
+            const ps = [...u.searchParams];
+            const idx = +(input.dataset.k ?? input.dataset.v);
+            ps[idx][input.dataset.k != null ? 0 : 1] = input.value;
+            u.search = new URLSearchParams(ps).toString();
+            inp.value = u.toString();
+            last = inp.value;
+            $('#ur-parts', out).innerHTML = partsHTML();
+            $('#ur-json', out).innerHTML = jsonHTML();
+            $(`[data-n="${idx}"]`, out).innerHTML = noteHTML(...ps[idx]);
+          }),
       );
       out.querySelectorAll('[data-x]').forEach(
         b =>
@@ -131,7 +154,10 @@ DevHub.register({
               ps.forEach(([k, v]) => sp.append(k, v));
             })),
       );
-      out.querySelectorAll('[data-send]').forEach(b => (b.onclick = () => DevHub.send(b.dataset.send, b.dataset.val)));
+      out.onclick = e => {
+        const chip = e.target.closest('[data-send]');
+        if (chip) DevHub.send(chip.dataset.send, chip.dataset.val);
+      };
       const add = $('#ur-add', out);
       if (add) add.onclick = () => set(sp => sp.append('key', 'value'));
       $('#ur-clean', el).onclick = () => {

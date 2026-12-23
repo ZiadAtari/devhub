@@ -152,8 +152,62 @@ function parsePathArray(a0) {
   return out;
 }
 
+// One pass over the code: blanks comments (keeping line numbers) and notes where string literals are,
+// so routes that are commented out or only quoted in a string are not listed.
+function scanCode(src) {
+  const out = src.split(''),
+    strings = [];
+  let last = ''; // last code character, to tell a /regex/ from a division
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i],
+      after = src[i + 1];
+    if (c === '/' && (after === '/' || after === '*')) {
+      let end = after === '/' ? src.indexOf('\n', i) : src.indexOf('*/', i + 2) + 2;
+      if (end < i + 2) end = src.length;
+      for (let j = i; j < end; j++) if (out[j] !== '\n') out[j] = ' ';
+      i = end - 1;
+    } else if (c === '"' || c === "'" || c === '`' || (c === '/' && /^$|[(,=:[!&|?{};+*-]/.test(last))) {
+      let j = i + 1,
+        cls = false;
+      for (; j < src.length; j++) {
+        const d = src[j];
+        if (d === '\\') j++;
+        else if (d === '\n' && c !== '`') break;
+        else if (c === '/' && d === '[') cls = true;
+        else if (c === '/' && d === ']') cls = false;
+        else if (d === c && !cls) break;
+      }
+      // a quote that never closes on its line is an apostrophe in other text, not a string
+      if (src[j] === c) {
+        strings.push([i, j]);
+        i = j;
+      }
+      last = c === '/' ? ')' : c;
+    } else if (!/\s/.test(c)) last = c;
+  }
+  const inString = at => {
+    let lo = 0,
+      hi = strings.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (at <= strings[mid][0]) hi = mid - 1;
+      else if (at >= strings[mid][1]) lo = mid + 1;
+      else return true;
+    }
+    return false;
+  };
+  return { code: out.join(''), inString };
+}
+
 export function extractRoutes(src) {
-  src = String(src);
+  const { code, inString } = scanCode(String(src));
+  src = code;
+  // every match below starts with a name or a decorator: skip those that sit inside a string
+  const next = re => {
+    let m;
+    while ((m = re.exec(src)) && inString(m.index));
+    return m;
+  };
   unclosed = findUnclosed(src);
   const routes = [],
     mounts = Object.create(null),
@@ -161,7 +215,7 @@ export function extractRoutes(src) {
   let m;
   // mounts: app.use('/prefix', [mw,] router)   app.route('/prefix', sub) (Hono)   app.register(plugin, { prefix })
   const useRe = /\b([\w$]+)\.(use|route)\s*\(/g;
-  while ((m = useRe.exec(src))) {
+  while ((m = next(useRe))) {
     const [args] = readArgs(src, m.index + m[0].length),
       p = str(args[0]);
     if (p == null || args.length < 2) continue;
@@ -169,7 +223,7 @@ export function extractRoutes(src) {
     if (/^[\w$]+$/.test(target)) mounts[target] = { prefix: p, parent: m[1] };
   }
   const regRe = /\b([\w$]+)\.register\s*\(\s*([\w$]+)\s*,\s*\{[^}]*prefix\s*:\s*(['"`])([^'"`]+)\3/g;
-  while ((m = regRe.exec(src))) {
+  while ((m = next(regRe))) {
     mounts[m[2]] = { prefix: m[4], parent: m[1], plugin: true };
     notes.push(
       `Fastify plugin \`${m[2]}\` is registered under ${m[4]}. Routes inside the plugin function are prefixed only if they are in this paste.`,
@@ -184,10 +238,12 @@ export function extractRoutes(src) {
   // Nest controllers: @Controller('users') … @Get(':id')
   const ctrls = [
     ...src.matchAll(/@Controller\s*\(\s*(?:(['"`])([^'"`]*)\1|\{[^}]*path\s*:\s*(['"`])([^'"`]*)\3[^}]*\})?\s*\)/g),
-  ].map(x => ({ at: x.index, path: x[2] ?? x[4] ?? '' }));
+  ]
+    .filter(x => !inString(x.index))
+    .map(x => ({ at: x.index, path: x[2] ?? x[4] ?? '' }));
   const nestRe =
     /@(Get|Post|Put|Patch|Delete|Options|Head|All)\s*\(\s*(?:(['"`])([^'"`]*)\2)?\s*\)\s*(?:@[\w.]+\([^)]*\)\s*)*(?:public\s+|private\s+|async\s+)*([\w$]+)?/g;
-  while ((m = nestRe.exec(src))) {
+  while ((m = next(nestRe))) {
     const c = ctrls.filter(x => x.at < m.index).pop();
     routes.push({
       method: m[1].toUpperCase(),
@@ -209,7 +265,7 @@ export function extractRoutes(src) {
     ].map(x => x[1]),
   );
   const skipped = new Set();
-  while ((m = re.exec(src))) {
+  while ((m = next(re))) {
     if (
       /^(map|headers|params|query|cookies|searchParams|cache|config|store|localStorage|sessionStorage|axios|http|https|fetch|request|got|ky|client|api|superagent|supertest|agent|redis|db|knex|prisma|res|req|response|ctx|this|object|Reflect|Map|_|lodash|cy|page)$/i.test(
         m[1],
@@ -259,7 +315,7 @@ export function extractRoutes(src) {
   // obj.route('/x').get(…).post(…)   (Express)
   const chainRe = /\b([\w$]+)\.route\s*\(\s*(['"`])([^'"`]+)\2\s*\)/gi;
   const chainMethodRe = /\s*\.\s*(get|post|put|patch|delete|options|head|all)\s*\(/iy;
-  while ((m = chainRe.exec(src))) {
+  while ((m = next(chainRe))) {
     let pos = m.index + m[0].length;
     while (pos < src.length) {
       chainMethodRe.lastIndex = pos;

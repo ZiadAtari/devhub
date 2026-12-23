@@ -3,6 +3,7 @@
    mistakes (UPDATE without WHERE, = NULL, NOT IN with NULLs, unbalanced quotes…).
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { replaceText } from '../../lib/textarea.js';
 
 const { $, esc, icon, store } = DevHub;
 let last = '';
@@ -425,16 +426,18 @@ DevHub.register({
     }
     function act(a) {
       if (a === 'clear') {
-        inp.value = '';
+        replaceText(inp, '');
         side();
         inp.focus();
         return;
       }
       if (!inp.value.trim()) return;
-      inp.value =
+      replaceText(
+        inp,
         a === 'minify'
           ? minify(inp.value)
-          : format(inp.value, { indent: ind(), upper: o.case === 'upper', lower: o.case === 'lower' });
+          : format(inp.value, { indent: ind(), upper: o.case === 'upper', lower: o.case === 'lower' }),
+      );
       side();
     }
     el.addEventListener('click', e => {

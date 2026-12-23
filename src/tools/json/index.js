@@ -2,6 +2,7 @@
    JSON
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { replaceText } from '../../lib/textarea.js';
 import { parseLossless, sortLossless, stringifyLossless, inexactNumbers } from './lossless.js';
 import { query, formatPath, toValue } from './query.js';
 import { attachSearchSuggestions } from '../../lib/search-bar.js';
@@ -482,8 +483,8 @@ DevHub.register({
     $('#j-res-copy', el).onclick = () => result && copy(result.text, 'Result');
     $('#j-res-edit', el).onclick = () => {
       if (!result) return;
-      ed.value = result.text;
       qIn.value = '';
+      replaceText(ed, result.text);
       status();
     };
     qIn.addEventListener('input', DevHub.debounce(refresh, 150));
@@ -512,8 +513,8 @@ DevHub.register({
 
     function act(a) {
       if (a === 'clear') {
-        ed.value = '';
         qIn.value = '';
+        replaceText(ed, '');
         status();
         ed.focus();
         return;
@@ -536,7 +537,7 @@ DevHub.register({
           return;
         }
       }
-      ed.value = out;
+      replaceText(ed, out);
       status();
     }
     el.addEventListener('click', e => {

@@ -4,6 +4,7 @@
    Every action can be undone.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { replaceText } from '../../lib/textarea.js';
 import './text.css';
 
 const { $, esc, icon } = DevHub;
@@ -325,6 +326,8 @@ DevHub.register({
       const s = inp.value;
       $('#tx-st', el).textContent =
         `${Array.from(s).length} chars · ${(s.match(/\S+/g) || []).length} words · ${s ? lines(s).length : 0} lines · ${new Set(lines(s)).size} unique lines`;
+      // after you type, the button would throw your typing away, so it turns off (Ctrl+Z still works)
+      if (undo.length && undo[undo.length - 1].after !== s) undo.length = 0;
       $('#tx-undo', el).disabled = !undo.length;
     };
     el.addEventListener('click', e => {
@@ -339,8 +342,10 @@ DevHub.register({
       try {
         const src = sel ? inp.value.slice(a, z) : inp.value,
           res = fn(src);
-        undo.push(inp.value);
-        inp.value = sel ? inp.value.slice(0, a) + res + inp.value.slice(z) : res;
+        const before = inp.value,
+          after = (sel ? before.slice(0, a) + res + before.slice(z) : res).replace(/\r\n?/g, '\n');
+        if (after !== before) undo.push({ before, after });
+        replaceText(inp, after);
         if (sel) inp.setSelectionRange(a, a + res.length);
         stat();
       } catch (err) {
@@ -349,7 +354,7 @@ DevHub.register({
     });
     $('#tx-undo', el).onclick = () => {
       if (undo.length) {
-        inp.value = undo.pop();
+        replaceText(inp, undo.pop().before);
         stat();
       }
     };
