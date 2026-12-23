@@ -382,6 +382,17 @@ await has('.lg-lv.lv-ERROR', '2', 'log analyzer counts errors');
 await has('.lg-g', '2×', 'log analyzer groups repeated errors');
 await tool('chars', 'pass​word “quoted”');
 await has('.ch-issue', 'Zero-width', 'text inspector finds zero-width characters');
+// A raw NUL byte in the built file once made the YAML parser freeze the page (only in a browser, not in Node).
+readFileSync(file).includes(0) ? fail('built HTML holds a raw NUL byte') : ok('built HTML has no raw NUL byte');
+await page.evaluate(() => DevHub.send('convert', 'name: web\nports: [80]'));
+await page
+  .waitForFunction(() => document.querySelector('#cv-out')?.value.includes('  - 80'), null, {
+    timeout: 5000,
+  })
+  .then(
+    () => ok('convert reads YAML in the built file'),
+    () => fail('convert did not read YAML'),
+  );
 await tool('codes', '137');
 await has('.cd-row.hit', 'SIGKILL', 'codes looks up exit 137');
 await tool('diff', 'a\nb\nc');

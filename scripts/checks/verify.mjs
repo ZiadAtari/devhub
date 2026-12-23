@@ -30,6 +30,8 @@ test('Real single-file builds: minimal, connected-gist, and full', () => {
     assert.ok(existsSync(minPath), 'dist/DevHub-Minimal.html exists');
     const minSizeKb = statSync(minPath).size / 1024;
     const minHtml = readFileSync(minPath, 'utf8');
+    // An HTML parser turns a raw NUL into U+FFFD, which changes what an inline script does.
+    assert.ok(!minHtml.includes('\0'), 'Minimal build has no raw NUL byte');
     assert.ok(minSizeKb < 500, `Minimal bundle should be < 500 KB, got ${minSizeKb.toFixed(1)} KB`);
     assert.ok(!minHtml.includes('studio-drawer'), 'Minimal tree-shakes Style Studio');
     assert.ok(!minHtml.includes('dh-lg-defs'), 'Minimal tree-shakes Liquid Glass SVG runtime');
@@ -50,6 +52,7 @@ test('Real single-file builds: minimal, connected-gist, and full', () => {
     const gistPath = resolve(ROOT, 'dist/DevHub-Gist.html');
     assert.ok(existsSync(gistPath), 'dist/DevHub-Gist.html exists');
     const gistHtml = readFileSync(gistPath, 'utf8');
+    assert.ok(!gistHtml.includes('\0'), 'Gist build has no raw NUL byte');
     assert.ok(gistHtml.includes('connect-src https://api.github.com;'), 'Gist build has allowlisted CSP');
     assert.ok(gistHtml.includes('api.github.com'), 'Gist build bundles GitHub Gist adapter');
     assert.ok(!hasTool(gistHtml, 'node-cheats'), 'Gist build excludes node kit');
