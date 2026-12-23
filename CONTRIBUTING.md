@@ -52,7 +52,9 @@ docs/           contributor guides (start at docs/README.md)
 4. Add a line under `## Unreleased` at the top of `CHANGELOG.md` that describes the user-facing change.
    **Do not change the version.** The maintainer sets the version at release time (see [docs/versioning.md](docs/versioning.md)).
    Run `npm run version:check` to check this rule.
-5. Run the CI checks:
+5. Do not commit `dist/`. CI updates `dist/DevHub.html` after each merge into `dev`.
+   If a local build changed that file, run `git restore dist` before you commit or pull.
+6. Run the CI checks:
 
    ```sh
    npm run lint
@@ -67,7 +69,7 @@ docs/           contributor guides (start at docs/README.md)
    A maintainer may need to approve CI before it runs on your first pull request.
    Read [docs/development-and-testing.md](docs/development-and-testing.md) for details on each check.
 
-6. Open the pull request. Complete the template.
+7. Open the pull request. Complete the template.
 
 ## Ground rules
 

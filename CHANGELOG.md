@@ -7,6 +7,7 @@
 - **Compact People and Tags rows in Tasks:** Task cards and list rows show People as overlapping monogram chips and Tags as `#tag` labels on one row. Overflow uses a `+N` counter with tooltips and keyboard-accessible labels.
 - **Rich-text editor code block and undo fixes:** Wrapping a multi-line selection in a code block replaces only the selected lines in place. Typing ```` ``` ```` opens an untyped code block immediately and puts any trailing text inside the block with `spellcheck="false"`. Added `Ctrl/Cmd+Z` Undo and `Ctrl/Cmd+Shift+Z` / `Ctrl+Y` Redo across ticket descriptions and notes.
 - **Documentation audit and ASD-STE100 rewrite:** All 25 documentation files (root guides, `docs/`, and `samples/`) were audited against the codebase and rewritten to follow ASD-STE100 rules for clarity and readability. All existing Mermaid diagrams and screenshots are preserved, and the remaining `docs/images/` screenshots are embedded in `docs/network-and-secrets.md`.
+- **Latest development build in the repo:** `dist/DevHub.html` on the `dev` branch is now the full build of the newest merged change. CI updates it after each merge, so you can try a change before its release.
 
 ## 1.1.0
 
