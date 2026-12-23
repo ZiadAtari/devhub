@@ -152,7 +152,7 @@ function cardHTML(t, opts = {}) {
         <button type="button" class="sub-row-open" data-open="${esc(sub.id)}"><span class="tid">${esc(sub.id)}</span><span class="sub-row-t">${sub.title ? esc(sub.title) : '<span class="faint">Untitled</span>'}</span></button>
         <div class="sub-row-meta">
           <span class="sub-status-pill" title="Change ${esc(sub.id)} status"><span class="sdot s-${esc(sub.status)} sr-${esc(subRole)}"></span><select class="sub-status" data-sub-status="${esc(sub.id)}" aria-label="Status for ${esc(sub.id)}">${cols.map(c => `<option value="${esc(c.id)}"${c.id === sub.status ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select><span class="sub-status-chev" aria-hidden="true">${icon('chevron-down', 12)}</span></span>
-          ${renderAvatarsCompact(sub.people, 2)}
+          ${renderAvatarsCompact(sub.people, sub.people.length > 2 ? 1 : 2)}
         </div>
       </div>`);
       const kids = DB.subtasks(sub).filter(x => showArchived || !x.archived);
