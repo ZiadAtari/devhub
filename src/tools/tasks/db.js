@@ -234,8 +234,11 @@ export const DB = {
       const cleanName = String(patch.name || '').trim();
       if (cleanName) col.name = cleanName;
     }
+    const wasDone = this.doneIds();
     if (patch.role !== undefined && ROLES.includes(patch.role)) col.role = patch.role;
+    const unblocked = this.finishNewlyDone(wasDone, () => `${col.name} now counts as Done`);
     this.save();
+    this.toastUnblocked(unblocked);
     return col;
   },
   moveColumn(id, delta) {
@@ -254,6 +257,8 @@ export const DB = {
     if (cols.length <= 1 || !cols.some(c => c.id === id)) return 0;
     const remaining = cols.filter(c => c.id !== id);
     const dest = remaining.some(c => c.id === targetId) ? targetId : remaining[0].id;
+    const wasDone = this.doneIds();
+    const from = statusName(id);
     let moved = 0;
     this.state.tasks.forEach(t => {
       if (t.status === id) {
@@ -263,11 +268,14 @@ export const DB = {
       }
     });
     this.state.columns = remaining;
+    const unblocked = this.finishNewlyDone(wasDone, t => `${from} → ${statusName(t.status)}`);
     this.save();
+    this.toastUnblocked(unblocked);
     return moved;
   },
   resetColumns() {
     const prevRoles = new Map(this.columns().map(c => [c.id, c.role]));
+    const wasDone = this.doneIds();
     const defaults = cloneDefaults();
     this.state.columns = defaults;
     this.state.tasks.forEach(t => {
@@ -277,7 +285,37 @@ export const DB = {
         t.status = (match || defaults.find(c => c.role === 'todo') || defaults[0]).id;
       }
     });
+    const unblocked = this.finishNewlyDone(wasDone, t => `${statusName(t.status)} now counts as Done`);
     this.save();
+    this.toastUnblocked(unblocked);
+  },
+  doneIds() {
+    return new Set(this.state.tasks.filter(t => this.isDone(t)).map(t => t.id));
+  },
+  // A column change can finish tickets without a status change on each one. Gives those tickets the same
+  // done date, timer stop and history line as a move to Done. Returns the tickets this unblocked.
+  finishNewlyDone(wasDone, text) {
+    this._idx = null;
+    const done = this.state.tasks.filter(t => !wasDone.has(t.id) && this.isDone(t));
+    done.forEach(t => logEvent(t, Date.now(), text(t), { toStatus: t.status, toRole: 'done' }));
+    return [...new Set(done.flatMap(t => this.finish(t)))].filter(o => !this.isDone(o));
+  },
+  // What happens when a ticket becomes done. Returns the tickets it was blocking that now have no open blockers.
+  finish(t) {
+    t.doneAt = t.updated = Date.now();
+    if (this.state.active && this.state.active.id === t.id) this.stopWork(true);
+    return t.links
+      .filter(l => l.type === 'blocks')
+      .map(l => this.get(l.id))
+      .filter(
+        o =>
+          o &&
+          !this.isDone(o) &&
+          !o.links.some(l => l.type === 'blocked-by' && l.id !== t.id && !this.isDone(this.get(l.id) || {})),
+      );
+  },
+  toastUnblocked(list) {
+    if (list.length) DevHub.toast(`Unblocked: ${list.map(o => o.id).join(', ')}`);
   },
   normalize(s) {
     if (!s || !Array.isArray(s.tasks))
@@ -522,28 +560,14 @@ export const DB = {
   update(id, patch) {
     const t = this.get(id);
     if (!t) return;
-    const unblocked = [];
+    let unblocked = [];
     if (patch.status && patch.status !== t.status) {
       logEvent(t, Date.now(), `${statusName(t.status)} → ${statusName(patch.status)}`, {
         toStatus: patch.status,
         toRole: this.roleOf(patch.status),
       });
-      if (this.isDone(patch.status)) {
-        t.doneAt = Date.now();
-        if (this.state.active && this.state.active.id === t.id) this.stopWork(true);
-        // tickets this one was blocking, that now have no open blockers
-        t.links
-          .filter(l => l.type === 'blocks')
-          .map(l => this.get(l.id))
-          .forEach(o => {
-            if (
-              o &&
-              !this.isDone(o) &&
-              !o.links.some(l => l.type === 'blocked-by' && l.id !== t.id && !this.isDone(this.get(l.id) || {}))
-            )
-              unblocked.push(o);
-          });
-      }
+      // before the patch is applied, so `t` still has its old status; blockers are checked without it
+      if (this.isDone(patch.status)) unblocked = this.finish(t);
     }
     if (patch.priority && +patch.priority !== t.priority)
       logEvent(t, Date.now(), `Priority: ${PRI[t.priority]} → ${PRI[patch.priority]}`);
@@ -551,7 +575,7 @@ export const DB = {
     Object.assign(t, patchData);
     t.updated = Date.now();
     this.save();
-    if (unblocked.length) DevHub.toast(`Unblocked: ${unblocked.map(o => o.id).join(', ')}`);
+    this.toastUnblocked(unblocked);
     return t;
   },
   remove(id) {

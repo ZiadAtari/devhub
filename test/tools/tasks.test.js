@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { DB, DEFAULT_COLUMNS, guessKind, normalizePeople, contextMarkdown } from '../../src/tools/tasks/db.js';
 import DevHub from '../../src/core/hub.js';
-import { matcher } from '../../src/tools/tasks/index.js';
+import { matcher, hasVisibleAncestor } from '../../src/tools/tasks/index.js';
 
 beforeEach(() => {
   localStorage.clear();
@@ -348,5 +348,50 @@ describe('custom columns in data shared with DevHub 1.1.0', () => {
     DB.undo();
     expect(DB.get(a.id).status).toBe('review');
     expect(stored().tasks[0].column).toEqual({ id: 'review', status: 'doing' });
+  });
+});
+
+describe('column changes that finish tickets', () => {
+  const setup = () => {
+    const a = DB.create({ title: 'work' }),
+      b = DB.create({ title: 'waits' });
+    DB.link(a.id, 'blocks', b.id);
+    DB.startWork(a.id);
+    return a.id;
+  };
+  const expectFinished = id => {
+    const t = DB.get(id);
+    expect(t.doneAt).toBeGreaterThan(0);
+    expect(DB.active()).toBeNull();
+    expect(t.log.some(e => e.toRole === 'done')).toBe(true);
+  };
+  it('deleting a column into Done', () => {
+    const id = setup();
+    DB.removeColumn('doing', 'done');
+    expectFinished(id);
+  });
+  it('changing the role of a column to Done', () => {
+    const id = setup();
+    DB.updateColumn('doing', { role: 'done' });
+    expectFinished(id);
+  });
+  it('leaves tickets alone when they were already done', () => {
+    const a = DB.create({ title: 'old', status: 'done' });
+    const before = DB.get(a.id).log.length;
+    DB.updateColumn('done', { name: 'Shipped' });
+    DB.removeColumn('blocked', 'done');
+    expect(DB.get(a.id).log).toHaveLength(before);
+  });
+});
+
+describe('subtasks under an archived ticket', () => {
+  it('does not count as shown in a tray unless archived tickets are shown', () => {
+    const [a, b, c] = ['grand', 'mid', 'leaf'].map(title => DB.create({ title }));
+    DB.link(a.id, 'child', b.id);
+    DB.link(b.id, 'child', c.id);
+    DB.get(b.id).archived = true;
+    const leaf = DB.get(c.id);
+    expect(hasVisibleAncestor(leaf, new Set([a.id, c.id]), false)).toBe(false);
+    expect(hasVisibleAncestor(leaf, new Set([a.id, b.id, c.id]), true)).toBe(true);
   });
 });
