@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **YAML no longer freezes the page:** in the built `DevHub.html`, any YAML input froze the browser tab, and some valid pnpm and Yarn lockfiles showed an error. This affected **Convert data**, the **Lockfile inspector** and YAML pasted on Home. The build now writes the NUL character as an escape, and the checks fail if a built file holds a raw one.
 - **Customizable Tasks workflow columns:** Add, rename, reorder, and delete Board columns from the Tasks `⋯` menu. Map each column to a Backlog, To do, Active, Blocked, or Done role. Migrate tickets with Undo when you delete a column, and undo column edits (add, rename, reorder, role change). Status transitions store the target role so Standup stays accurate after a rename. Data files stay safe to share with DevHub 1.1.0: it shows a ticket from a custom column in the default column with the same role, and the ticket keeps its custom column when you open it in this version again.
 - **Nested subtasks in Tasks Board and List views:** Expand a recursive subtask tray on Board cards. Each subtask includes a status selector, and orphaned matches show a parent chip. Browse a collapsible tree in List view with single-line rows and connectors. Toggle **Nest subtasks** and **Show archived** from the keyboard-accessible `⋯` menu.
 - **Compact People and Tags rows in Tasks:** Task cards and list rows show People as overlapping monogram chips and Tags as `#tag` labels on one row. Overflow uses a `+N` counter with tooltips and keyboard-accessible labels.
