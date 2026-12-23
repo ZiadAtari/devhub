@@ -100,7 +100,7 @@ DevHub.register({
       const t = inp.value;
       if (!t.trim()) {
         out.value = '';
-        st.innerHTML = '<span class="faint">Paste something on the left. The format is detected automatically.</span>';
+        st.innerHTML = '<span class="faint">Paste something to convert. The format is detected automatically.</span>';
         return;
       }
       const from = o.from === 'auto' ? guess(t) : o.from;

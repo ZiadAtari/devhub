@@ -119,6 +119,10 @@ const plainHtml = text =>
     .map(l => `<p>${l ? esc(l) : '<br>'}</p>`)
     .join('');
 
+// Editors with text not yet handed on. Capture phase, so it lands before storage is flushed.
+const pending = new Set();
+window.addEventListener('pagehide', () => [...pending].forEach(sync => sync()), true);
+
 export function createEditor(host, opts) {
   const o = Object.assign({ value: '', placeholder: '', minHeight: 0, bar: 'focus' }, opts);
   host.innerHTML = `<div class="rx rx-bar-${o.bar}">
@@ -236,6 +240,7 @@ export function createEditor(host, opts) {
   function sync() {
     clearTimeout(timer);
     timer = null;
+    pending.delete(sync);
     const v = domToMarkup(ed);
     empty();
     if (!restoring) pushHist();
@@ -248,6 +253,7 @@ export function createEditor(host, opts) {
     empty();
     clearTimeout(timer);
     timer = setTimeout(sync, 200);
+    pending.add(sync);
   };
 
   /* ---- selection helpers ---- */

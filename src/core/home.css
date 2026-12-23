@@ -79,6 +79,9 @@
     text-overflow: ellipsis;
     min-width: 0;
   }
+  #su-since {
+    flex: none;
+  }
   .hm-slot-sel {
     height: 26px !important;
     font-size: 11.5px !important;

@@ -4,6 +4,7 @@
    axios, Python, Go, C#, Java, PowerShell, HTTPie or curl for bash/cmd/PowerShell.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { keepFields } from '../../lib/keep.js';
 import { parseLossless, stringifyLossless, inexactNumbers } from '../json/lossless.js';
 import './curl.css';
 // Lets the tool declare "any saved secret, sent only where that secret allows" for {{secret:name}} in requests.
@@ -191,7 +192,10 @@ export function parseCurl(cmd) {
       a.splice(i, 1, ...parts);
     }
     let x = a[i],
-      v = () => a[++i];
+      v = () => {
+        if (i + 1 >= a.length) throw new Error(`${x} needs a value after it`);
+        return a[++i];
+      };
     const eq = /^(--[\w-]+)=(.*)$/.exec(x);
     if (eq) {
       x = eq[1];
@@ -1000,6 +1004,7 @@ DevHub.register({
       }
     });
 
+    const keep = keepFields(el, 'curl', ['#cu-in']);
     if (ctx.input != null) {
       $('#cu-in', el).value = ctx.input;
       $('#cu-in', el).oninput();
@@ -1013,6 +1018,9 @@ DevHub.register({
         $('#cu-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
       }
     }
-    return () => sendCtrl?.abort();
+    return () => {
+      keep();
+      sendCtrl?.abort();
+    };
   },
 });

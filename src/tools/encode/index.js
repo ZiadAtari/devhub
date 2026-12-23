@@ -2,6 +2,7 @@
    ENCODE / DECODE
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { keepFields } from '../../lib/keep.js';
 
 const { $, esc, icon, utf8enc, toHex, fromHex, bytesToB64, b64ToBytes, b64url, bytesToText } = DevHub;
 const CODECS = {
@@ -139,6 +140,7 @@ DevHub.register({
       run();
       inp.focus();
     });
+    const keep = keepFields(el, 'encode', ['#ed-in']);
     if (ctx.input != null) {
       // came from paste detection: guess the codec and decode
       const v = ctx.input.trim();
@@ -156,5 +158,6 @@ DevHub.register({
     }
     run();
     inp.focus();
+    return keep;
   },
 });

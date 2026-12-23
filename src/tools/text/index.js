@@ -324,8 +324,14 @@ DevHub.register({
     const stat = () => {
       last = inp.value;
       const s = inp.value;
-      $('#tx-st', el).textContent =
-        `${Array.from(s).length} chars · ${(s.match(/\S+/g) || []).length} words · ${s ? lines(s).length : 0} lines · ${new Set(lines(s)).size} unique lines`;
+      $('#tx-st', el).textContent = [
+        [Array.from(s).length, 'char'],
+        [(s.match(/\S+/g) || []).length, 'word'],
+        [s ? lines(s).length : 0, 'line'],
+        [s ? new Set(lines(s)).size : 0, 'unique line'],
+      ]
+        .map(([n, w]) => `${n} ${w}${n === 1 ? '' : 's'}`)
+        .join(' · ');
       // after you type, the button would throw your typing away, so it turns off (Ctrl+Z still works)
       if (undo.length && undo[undo.length - 1].after !== s) undo.length = 0;
       $('#tx-undo', el).disabled = !undo.length;

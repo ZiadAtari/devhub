@@ -103,7 +103,9 @@ let tokenFilter = '';
 let fontRole = 'sans';
 let exportOpts = { paired: true, fonts: true, layout: false, customCss: true };
 let designWarnings = [];
+let designDraft = null; // Design JSON that did not apply, kept so you can fix it
 let designError = '';
+let designFor = ''; // theme id the draft and messages belong to
 const DESIGN_BLOCKS = ['palette', 'components', 'backgrounds', 'effects', 'motion', 'brand'];
 
 function designText(compiled) {
@@ -368,6 +370,12 @@ function renderCraftTab(compiled) {
 }
 
 function renderLabTab(compiled) {
+  if (designFor && designFor !== themes.activeId()) {
+    designDraft = null;
+    designError = '';
+    designWarnings = [];
+    designFor = '';
+  }
   const q = tokenFilter.trim().toLowerCase();
   const tk = compiled.tokens || {};
   const draftTokens = appearance.getDraft().tokens?.[compiled.scheme] || {};
@@ -399,7 +407,7 @@ function renderLabTab(compiled) {
         <span>Pack Design JSON (v3)</span>
         <button type="button" class="btn ghost sm" id="st-design-reset">Reset</button>
       </div>
-      <textarea class="input st-css-ed st-design-ed" id="st-design-ed" spellcheck="false" placeholder='{ "palette": { "teal": "#3fd2c1" }, "components": { "button.primary": { "radius": 999, "background": "{teal}" } } }'>${esc(designText(compiled))}</textarea>
+      <textarea class="input st-css-ed st-design-ed" id="st-design-ed" spellcheck="false" placeholder='{ "palette": { "teal": "#3fd2c1" }, "components": { "button.primary": { "radius": 999, "background": "{teal}" } } }'>${esc(designDraft ?? designText(compiled))}</textarea>
       <div class="row" style="gap:6px"><button type="button" class="btn sm" id="st-design-apply">Apply design</button><span class="faint" style="font-size:11px">palette · components · backgrounds · effects · motion · brand</span></div>
       ${designError ? `<div class="msg err" style="margin-top:0">${esc(designError)}</div>` : ''}
       ${designWarnings.length ? `<div class="msg warn" style="margin-top:0">${designWarnings.slice(0, 12).map(esc).join('<br>')}</div>` : ''}
@@ -734,7 +742,10 @@ function bindStudioEvents() {
       return renderStudio();
     }
     if (t.closest('#st-design-apply')) {
-      const r = validateDesignDraft($('#st-design-ed', studioEl)?.value || '');
+      const typed = $('#st-design-ed', studioEl)?.value || '';
+      const r = validateDesignDraft(typed);
+      designDraft = r.ok ? null : typed;
+      designFor = themes.activeId();
       designError = r.ok ? '' : r.error;
       designWarnings = r.ok ? r.warnings : [];
       if (r.ok) {
@@ -744,6 +755,7 @@ function bindStudioEvents() {
       return renderStudio();
     }
     if (t.closest('#st-design-reset')) {
+      designDraft = null;
       designError = '';
       designWarnings = [];
       appearance.updateDraft('design', null);

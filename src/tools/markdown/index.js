@@ -36,6 +36,21 @@ DevHub.register({
   icon: 'text',
   kit: 'transform',
   desc: 'Preview Markdown, and copy it as HTML, Slack, Jira or plain text',
+  detect: {
+    priority: 32,
+    test({ one, lines, raw }) {
+      // YAML has "key: value" lines; a Markdown note has headings, links, bold or checkboxes.
+      if (one || lines.some(l => /^[\w"'.-]+:(\s|$)/.test(l))) return null;
+      // A "#" line alone is also a comment in scripts and config files, so ask for more than that.
+      if (raw.startsWith('/*') || lines.some(l => /^\s*(export\s+)?[A-Z_][A-Z0-9_]*=/.test(l))) return null;
+      const marked = /^```|\[[^\]\n]+\]\([^)\s]+\)|(^|\s)\*\*[^*\s][^*\n]*\*\*(?=[\s.,:;!?]|$)|^\s*- \[[ x]\] /im.test(
+        raw,
+      );
+      const heading = /^#{1,6} .+\r?\n/m.test(raw);
+      const body = /^(- |\* |\d+\. |#{2,6} )|^[A-Z][^\n=;{}]* [^\n=;{}]*[.!?]$/m.test(raw);
+      return (marked || (heading && body)) && { what: 'Markdown', label: 'Preview this Markdown' };
+    },
+  },
   keywords: 'markdown md preview render readme gfm html slack jira confluence convert',
   render(el, ctx) {
     el.innerHTML = `<div class="mdp">

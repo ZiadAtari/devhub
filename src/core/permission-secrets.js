@@ -28,20 +28,20 @@ definePermission('secrets', {
     const seen = new Set();
     for (let i = 0; i < list.length; i++) {
       const s = list[i];
-      if (!s || typeof s !== 'object') return { error: `permissions.secrets[${i}] must be an object` };
+      if (!s || typeof s !== 'object') return { error: `Secret ${i + 1} must be an object in permissions.secrets` };
       const id = String(s.id || '').trim();
       // hosts: "saved" lets each saved secret's own "Sent only to" list decide where it may go. With it, id "*"
       // stands for any saved secret (an HTTP client where the user picks the secret and the address).
       const saved = s.hosts === 'saved';
       if (!(saved && id === '*') && !SECRET_ID_RE.test(id)) {
         return {
-          error: `permissions.secrets[${i}].id must be 1-40 lowercase letters, digits or dashes starting with a letter (a trailing * names a family)`,
+          error: `Secret ${i + 1}: the name (id) must be 1-40 lowercase letters, digits or dashes starting with a letter (a trailing * names a family)`,
         };
       }
       // "*" never matches DevHub's own secrets (see secretPatternMatches).
       if (id !== '*' && coversReserved(id)) {
         return {
-          error: `permissions.secrets[${i}].id: names starting with "${RESERVED_SECRET_PREFIX}" are reserved for DevHub`,
+          error: `Secret ${i + 1}: names starting with "${RESERVED_SECRET_PREFIX}" are reserved for DevHub`,
         };
       }
       if (seen.has(id)) return { error: `permissions.secrets: "${id}" is listed twice` };

@@ -140,7 +140,7 @@ function shape(e) {
 
 function looksLikeLog(lines) {
   const L = lines.filter(l => l.trim());
-  if (L.length < 3) return false;
+  if (L.length < 2) return false;
   const hits = L.filter(
     l =>
       /\b(TRACE|DEBUG|INFO|WARN(ING)?|ERROR|ERR|FATAL|CRITICAL|SEVERE|NOTICE)\b/i.test(l) ||
@@ -148,6 +148,13 @@ function looksLikeLog(lines) {
       /^\[?\d{4}-\d\d-\d\d[T ]\d\d:\d\d/.test(l) ||
       /^\w{3} [ \d]\d \d\d:\d\d:\d\d/.test(l),
   ).length;
+  // Two lines are little to go on, so both must start like a log line: a time, or an upper-case level.
+  if (L.length === 2)
+    return L.every(l =>
+      /^\s*(\[?\d{4}-\d\d-\d\d[T ]\d\d:\d\d|\w{3} [ \d]\d \d\d:\d\d:\d\d|\[?(TRACE|DEBUG|INFO|WARN(ING)?|ERROR|FATAL|CRITICAL)\]?[:\s])/.test(
+        l,
+      ),
+    );
   return hits / L.length > 0.5;
 }
 
@@ -258,7 +265,7 @@ DevHub.register({
             .join(
               '',
             )}${none ? `<button class="stat lg-lv${st.lv.has('—') ? ' on' : ''}" data-lv="—"><b>${none}</b>no level</button>` : ''}
-          <span class="faint" style="margin-left:auto;font-size:12.5px">${entries.length} entries${entries.some(e => e.extra.length) ? ` · ${entries.filter(e => e.extra.length).length} with stack traces` : ''}</span></div>
+          <span class="faint" style="margin-left:auto;font-size:12.5px">${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}${entries.some(e => e.extra.length) ? ` · ${entries.filter(e => e.extra.length).length} with stack traces` : ''}</span></div>
         ${hist}
         ${
           top.length

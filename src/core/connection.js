@@ -162,8 +162,8 @@ export const connection = {
     return this.setOffline(!this.isOffline(), announce);
   },
 
-  isHostAllowed(rawUrl) {
-    if (this.isOffline()) {
+  isHostAllowed(rawUrl, { ignoreOffline = false } = {}) {
+    if (this.isHardOffline() || (this.isOffline() && !ignoreOffline)) {
       return {
         ok: false,
         reason: this.isHardOffline()

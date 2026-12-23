@@ -38,8 +38,9 @@ export function toast(msg, type, opts) {
   }
   $('#toasts').appendChild(t);
   const baseMs = action ? 8000 : type === 'error' ? 3800 : 1800;
-  let timer = setTimeout(hide, baseMs);
-  if (action) {
+  const sticky = !!(opts && opts.sticky);
+  let timer = sticky ? 0 : setTimeout(hide, baseMs);
+  if (action && !sticky) {
     const pause = () => clearTimeout(timer);
     const resume = () => {
       clearTimeout(timer);
@@ -166,10 +167,13 @@ export function modal(opts) {
       // style and layout pass in the middle of the close, which shows up as a hitch.
       requestAnimationFrame(() =>
         setTimeout(() => {
-          if (opener && opener !== document.body && document.contains(opener) && !document.querySelector('.overlay')) {
+          const top = modalStack[modalStack.length - 1];
+          if (opener && opener !== document.body && document.contains(opener) && (!top || top.box.contains(opener))) {
             try {
               opener.focus({ preventScroll: true });
             } catch (e) {}
+          } else if (top && !top.box.contains(document.activeElement)) {
+            top.box.focus({ preventScroll: true });
           }
         }, 0),
       );
@@ -218,6 +222,26 @@ export function modal(opts) {
 /* ---- confirm ---- */
 // confirmDialog({ title, message, confirmLabel?, onConfirm? }): a small Cancel / confirm dialog.
 // Without onConfirm it is a notice with a single OK button (used to explain why an action is blocked).
+/** A one-field dialog, in place of window.prompt. */
+export function promptDialog({ title, message = '', value = '', confirmLabel = 'Save', onConfirm } = {}) {
+  const m = modal({ cls: 'data-dlg dh-confirm', label: title });
+  m.box.innerHTML =
+    '<form class="dlg"><div class="dlg-head"><b></b></div><p class="muted" style="margin:0"></p><input class="input" maxlength="200" style="width:100%"><div class="dlg-actions"><div class="spacer"></div><button type="button" class="btn sm" data-close>Cancel</button><button type="submit" class="btn sm primary" data-confirm-ok></button></div></form>';
+  $('b', m.box).textContent = title;
+  $('p', m.box).textContent = message;
+  $('[data-confirm-ok]', m.box).textContent = confirmLabel;
+  const inp = $('input', m.box);
+  inp.value = value;
+  inp.setAttribute('aria-label', title);
+  $('form', m.box).onsubmit = e => {
+    e.preventDefault();
+    m.close();
+    onConfirm(inp.value);
+  };
+  setTimeout(() => inp.select(), 0);
+  return m;
+}
+
 export function confirmDialog({ title, message, confirmLabel = 'Delete', onConfirm } = {}) {
   const esc = s =>
     String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

@@ -44,6 +44,12 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
+  /* split panes are narrower than the window, so the window-width rule below is not enough */
+  @container pane (max-width: 640px) {
+    .split {
+      grid-template-columns: minmax(0, 1fr) !important;
+    }
+  }
   .io textarea {
     width: 100%;
     min-height: 260px;

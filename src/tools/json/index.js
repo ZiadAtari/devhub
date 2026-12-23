@@ -2,6 +2,7 @@
    JSON
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { keepFields } from '../../lib/keep.js';
 import { replaceText } from '../../lib/textarea.js';
 import { parseLossless, sortLossless, stringifyLossless, inexactNumbers } from './lossless.js';
 import { query, formatPath, toValue } from './query.js';
@@ -390,9 +391,9 @@ DevHub.register({
         const v = JSON.parse(t);
         const big = inexactNumbers(t);
         const kind = Array.isArray(v)
-          ? `array · ${v.length} items`
+          ? `array · ${v.length} item${v.length === 1 ? '' : 's'}`
           : v && typeof v === 'object'
-            ? `object · ${Object.keys(v).length} keys`
+            ? `object · ${Object.keys(v).length} key${Object.keys(v).length === 1 ? '' : 's'}`
             : typeof v;
         $('#j-st', el).innerHTML =
           `<span class="chip ok">${icon('check', 12)} Valid JSON</span><span class="muted">${kind}</span><span class="faint">${(new Blob([t]).size / 1024).toFixed(1)} KB · ${lines(t)} lines</span>` +
@@ -551,6 +552,7 @@ DevHub.register({
       DevHub.store.set('json-indent', indent);
       act('format');
     });
+    const keep = keepFields(el, 'json', ['#j-ed', '#j-q']);
     ed.addEventListener('input', DevHub.debounce(status, 150));
     ed.addEventListener('keydown', e => {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -581,5 +583,6 @@ DevHub.register({
     setView(view);
     status();
     if (view === 'text') ed.focus();
+    return keep;
   },
 });

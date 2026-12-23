@@ -102,5 +102,8 @@ export function hoursOfDay(day, base) {
 }
 
 /** How a time of day suits a meeting: work (9–17), edge (8–9, 17–19) or off. */
-export const fit = (h, start = 9, end = 17) =>
-  h >= start && h < end ? 'work' : h >= start - 1 && h < end + 2 ? 'edge' : 'off';
+export const fit = (h, start = 9, end = 17) => {
+  const len = (end - start + 24) % 24; // an end before the start runs past midnight
+  const d = (h - start + 24) % 24;
+  return d < len ? 'work' : d < len + 2 || d === 23 ? 'edge' : 'off';
+};

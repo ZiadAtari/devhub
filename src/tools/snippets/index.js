@@ -7,6 +7,7 @@
 import DevHub from '../../core/hub.js';
 import { initSearchBox } from '../../lib/search-bar.js';
 import './snippets.css';
+import { confirmDialog } from '../../core/ui.js';
 
 const { $, $$, esc, icon, store, data } = DevHub;
 const KEY = 'snippets';
@@ -206,12 +207,20 @@ DevHub.register({
             };
         }
       }
-      const upd = patch => {
+      const keep = patch => {
         Object.assign(s, patch, { updated: Date.now() });
         persist();
+      };
+      const upd = patch => {
+        keep(patch);
         drawList();
       };
-      $('#sn-title', el).oninput = DevHub.debounce(e => upd({ title: e.target.value }), 300);
+      // Typing is saved at once; only the redraw waits, so a reload cannot drop it.
+      const listSoon = DevHub.debounce(drawList, 300);
+      $('#sn-title', el).oninput = e => {
+        keep({ title: e.target.value });
+        listSoon();
+      };
       $('#sn-lang', el).onchange = e => upd({ lang: e.target.value });
       $('#sn-tagsin', el).onchange = e =>
         upd({
@@ -220,8 +229,8 @@ DevHub.register({
             .map(t => t.trim().toLowerCase())
             .filter(Boolean),
         });
-      $('#sn-body', el).oninput = DevHub.debounce(e => {
-        upd({ body: e.target.value });
+      const bodySoon = DevHub.debounce(() => {
+        drawList();
         const nv = vars(s.body)
           .map(v => v[0])
           .join();
@@ -239,6 +248,10 @@ DevHub.register({
           }
         } else out();
       }, 300);
+      $('#sn-body', el).oninput = e => {
+        keep({ body: e.target.value });
+        bodySoon();
+      };
       $$('[data-var]', el).forEach(
         i =>
           (i.oninput = () => {
@@ -251,14 +264,18 @@ DevHub.register({
         s.uses = (s.uses || 0) + 1;
         if (!s.example) save(items);
       };
-      $('#sn-del', el).onclick = () => {
-        if (!confirm(`Delete "${s.title || 'Untitled'}"?`)) return;
-        items = items.filter(x => x.id !== s.id);
-        sel = items[0] && items[0].id;
-        persist();
-        drawList();
-        drawMain();
-      };
+      $('#sn-del', el).onclick = () =>
+        confirmDialog({
+          title: 'Delete snippet?',
+          message: `"${s.title || 'Untitled'}" is removed.`,
+          onConfirm: () => {
+            items = items.filter(x => x.id !== s.id);
+            sel = items[0] && items[0].id;
+            persist();
+            drawList();
+            drawMain();
+          },
+        });
     }
     function select(id) {
       sel = id;

@@ -52,7 +52,8 @@ const Hub = {
   apiVersion: API_VERSION,
   build: BUILD,
   tools: [],
-  byId: {},
+  byId: Object.create(null),
+  closeTickets: () => closeTickets(),
   keyHandler: null,
   version: VERSION,
   themes,
@@ -363,6 +364,14 @@ let current = null,
   cleanup = null,
   inbox = null;
 // Hand text to another tool: DevHub.send('json', text) opens JSON with that text loaded (ctx.input).
+/** Close open tickets, so another tool does not open behind them. */
+function closeTickets() {
+  [...modalStack]
+    .reverse()
+    .filter(m => m.box.classList.contains('tk-modal'))
+    .forEach(m => m.close());
+}
+
 function send(id, text) {
   if (!Hub.byId[id]) {
     toast(`Tool "${id}" is not included in this build`, 'error');
@@ -408,6 +417,7 @@ function openTool(id, arg) {
   }
   Hub.keyHandler = null;
   const prev = current;
+  if (prev && prev !== t.id) closeTickets();
   workbench.ensureNoCollision(t.id, prev, Hub);
   current = t.id;
   document.documentElement.dataset.activeTool = t.id;
@@ -585,7 +595,13 @@ Hub.importProfile = raw => {
   } catch (e) {
     throw new Error('Profile is not valid JSON');
   }
-  if (!obj || obj.schemaVersion !== 1) throw new Error('Unsupported profile schemaVersion (expected 1)');
+  if (!obj || obj.schemaVersion !== 1) throw new Error('That file is not a DevHub setup (schemaVersion 1)');
+  const lists = ['pins', 'hiddenTools', 'customThemes', 'customPresets', 'removedBuiltinTools', 'removedBuiltinThemes'];
+  const known =
+    lists.some(k => Array.isArray(obj[k])) ||
+    ['themePair', 'appearance', 'homeLayout'].some(k => obj[k] && typeof obj[k] === 'object') ||
+    typeof obj.theme === 'string';
+  if (!known) throw new Error('That file holds no DevHub setup');
   if (Array.isArray(obj.customThemes)) {
     const valid = [];
     for (const t of obj.customThemes) {

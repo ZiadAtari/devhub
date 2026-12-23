@@ -8,6 +8,8 @@ import './regex.css';
 
 const { $, esc, icon, store } = DevHub;
 let mem = null;
+/** A /pattern/flags literal. An unescaped slash inside means it is a path, not a pattern. */
+const SLASHED = /^\/((?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\[\n])+)\/([dgimsuvy]*)$/;
 
 const LIB = [
   ['Email (practical)', '[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+', 'gi'],
@@ -328,6 +330,16 @@ DevHub.register({
   kit: 'debug',
   desc: 'Live matches, groups, replace, plain-English explanation and code',
   keywords: 'regex regexp regular expression pattern match test replace groups capture',
+  detect: {
+    priority: 43,
+    test: ({ raw, one }) =>
+      one &&
+      ((SLASHED.test(raw) && /[\\[\](){}*+?^$|]/.test(raw)) ||
+        (/^\^.+\$$/.test(raw) && /\\[dwsb]|[[{(]/.test(raw))) && {
+        what: 'a regular expression',
+        label: 'Test this pattern',
+      },
+  },
   render(el, ctx) {
     mem =
       mem ||
@@ -338,7 +350,14 @@ DevHub.register({
         repl: '',
         useRepl: false,
       });
-    if (ctx.input != null) mem.text = ctx.input;
+    if (ctx.input != null) {
+      const s = ctx.input.trim();
+      const m = !/\n/.test(s) && SLASHED.exec(s);
+      // A pasted pattern goes in the pattern field; other text is what to test against.
+      if (m) Object.assign(mem, { src: m[1], flags: m[2] });
+      else if (!/\n/.test(s) && /^\^.+\$$/.test(s)) mem.src = s;
+      else mem.text = ctx.input;
+    }
     let lang = store.get('regex-lang', 'js');
     el.innerHTML = `<div class="panel" style="padding:14px 16px">
         <div class="rx-pat"><span class="rx-sl">/</span><input class="input mono" id="rx-src" spellcheck="false" placeholder="pattern"><span class="rx-sl">/</span>
