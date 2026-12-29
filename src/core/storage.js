@@ -14,7 +14,7 @@ import { toast, askConfirm } from './ui.js';
 import { VERSION } from './version.js';
 import { mergeDocs } from './merge.js';
 import { reconcile } from './sync.js';
-import { MAIN, projectId, inProject, isProjectKey, readProjects, writeProjects } from './project-scope.js';
+import { MAIN, projectId, inProject, isProjectKey, readProjects, writeProjects, randomId } from './project-scope.js';
 
 /* ---- persistent settings (namespaced localStorage) ---- */
 // Browsers give every page opened from disk (file://) one shared localStorage, so without
@@ -420,7 +420,7 @@ export const data = {
   serialize(extra = {}) {
     const project = readProjects().find(p => p.id === projectId());
     if (extra.stamp && !project.sid) {
-      project.sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      project.sid = randomId(12);
       writeProjects(readProjects().map(p => (p.id === project.id ? project : p)));
     }
     const shared = {};

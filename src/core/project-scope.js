@@ -66,6 +66,10 @@ export function rememberProject(id) {
   } catch (e) {}
 }
 
+// Project ids end up in secret names, so they come from the secure generator.
+export const randomId = length =>
+  Array.from(globalThis.crypto.getRandomValues(new Uint8Array(length)), b => (b % 36).toString(36)).join('');
+
 /** Tests only. */
 export function _useProject(id) {
   current = id;

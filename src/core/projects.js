@@ -20,6 +20,7 @@ import {
   inProject,
   isProjectKey,
   rememberProject,
+  randomId,
 } from './project-scope.js';
 
 export const COLOURS = ['#6b8afd', '#3fb68b', '#e0a43a', '#e0616f', '#a678de', '#3fb3c9'];
@@ -44,7 +45,7 @@ export function createProject(name) {
   const problem = nameProblem(name);
   if (problem) throw new Error(problem);
   const list = readProjects();
-  const id = Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 5);
+  const id = randomId(8);
   const project = { id, name, colour: COLOURS[list.length % COLOURS.length] };
   writeProjects([...list, project]);
   return project;
