@@ -29,7 +29,7 @@ async function doFetch(url, opts = {}) {
   const value = (await auth.value()).trim();
   if (value) headers.Authorization = value;
   const res = await fetch(url, { ...opts, headers });
-  if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+  if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status} ${res.statusText}`), { status: res.status });
   return res;
 }
 
@@ -41,6 +41,11 @@ export const restAdapter = {
   kind: 'remote',
   requiresNetwork: true,
   defaultHosts: [],
+
+  target() {
+    // presigned URLs carry a new signature each time: the file is the same
+    return getCfg().url.split('?')[0];
+  },
 
   status() {
     const c = getCfg();
@@ -68,7 +73,7 @@ export const restAdapter = {
       setCfg({ ...c, lastSync: Date.now(), lastError: '' });
       return text;
     } catch (e) {
-      if (String(e.message).includes('404')) return null;
+      if (e.status === 404) return null;
       setCfg({ ...c, lastError: e.message });
       throw e;
     }

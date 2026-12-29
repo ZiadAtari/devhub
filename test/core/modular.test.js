@@ -110,7 +110,7 @@ describe('modular platform catalog & config', () => {
       presetName: 'connected-gist',
     });
     expect(gist.connection.allowedHosts).toContain('https://api.github.com');
-    expect(buildCsp(gist)).toContain('connect-src https://api.github.com;');
+    expect(buildCsp(gist)).toContain('connect-src https://api.github.com https://gist.githubusercontent.com;');
 
     const online = validateAndResolveConfig({
       schemaVersion: 1,

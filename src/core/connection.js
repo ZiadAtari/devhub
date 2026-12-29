@@ -4,9 +4,10 @@
    outbound network APIs in JavaScript until the user switches Online.
    ============================================================================= */
 import { BUILD } from './version.js';
-import { store, idb, data, parseDataFile } from './storage.js';
-import { mergeDocs } from './merge.js';
-import { toast } from './ui.js';
+import { store, idb, data, dataFile, parseDataFile } from './storage.js';
+import { reconcile } from './sync.js';
+import { inProject } from './project-scope.js';
+import { toast, askConfirm } from './ui.js';
 import { hostMatches } from './permissions.js';
 
 const ACTIVE_KEY = 'sync-adapter';
@@ -14,6 +15,9 @@ const OFFLINE_KEY = 'network-offline';
 const adapters = new Map();
 const listeners = new Set();
 let pushTimer = null;
+let failed = ''; // the last sync error shown
+const PUSH_DELAY_MS = 1500;
+const isReady = a => a.kind === 'remote' && (a.status() === 'connected' || a.status() === 'error');
 let initialized = false;
 let guardActive = false;
 
@@ -105,16 +109,16 @@ function emit() {
 
 async function getRemoteBase(adapterId) {
   try {
-    return (await idb.get('remoteBase:' + adapterId)) || null;
+    return (await idb.get(inProject('remoteBase:' + adapterId))) || null;
   } catch (e) {
     return null;
   }
 }
 
-async function setRemoteBase(adapterId, doc) {
+async function setRemoteBase(adapterId, doc, target) {
   try {
-    const copy = JSON.parse(JSON.stringify({ savedAt: doc.savedAt || 0, items: doc.items || {} }));
-    await idb.set('remoteBase:' + adapterId, copy);
+    const copy = JSON.parse(JSON.stringify({ savedAt: doc.savedAt || 0, items: doc.items || {}, target }));
+    await idb.set(inProject('remoteBase:' + adapterId), copy);
   } catch (e) {}
 }
 
@@ -150,6 +154,8 @@ export const connection = {
     if (nowOffline) {
       clearTimeout(pushTimer);
       pushTimer = null;
+    } else if (initialized) {
+      this.pullSoon();
     }
     emit();
     if (announce) {
@@ -268,11 +274,11 @@ export const connection = {
     };
   },
 
-  async syncNow(announce = true) {
+  async syncNow(announce = true, interactive = announce) {
     const a = this.activeAdapter();
     if (!a) return false;
     if (typeof a.sync === 'function') {
-      await a.sync(announce);
+      await a.sync(announce, interactive);
       emit();
       return true;
     }
@@ -280,83 +286,57 @@ export const connection = {
       if (announce) toast('Offline mode is on — switch to Online to sync');
       return false;
     }
-    if (a.kind !== 'remote' || (a.status() !== 'connected' && a.status() !== 'error')) return false;
+    if (!isReady(a)) return false;
+    clearTimeout(pushTimer);
+    pushTimer = null;
+    // Which place the base was taken from: after the address changes, an old base says nothing about the new one.
+    const target = a.target?.() ?? '';
     try {
-      const text = await a.pull();
-      const incoming = text ? parseDataFile(text) : null;
-      const ours = data.doc;
-      if (!incoming) {
-        if (!data.isEmpty()) {
-          const payload = data.serialize();
-          await a.push(payload);
-          await setRemoteBase(a.id, parseDataFile(payload));
-          if (announce) toast('Synced data to ' + a.name);
-        }
-        emit();
-        return true;
-      }
-      if (incoming.savedAt === (ours.savedAt || 0)) {
-        if (announce) toast(a.name + ' is up to date');
-        emit();
-        return true;
-      }
-      const base = await getRemoteBase(a.id);
-      const remoteChanged = !base || incoming.savedAt !== base.savedAt;
-      const oursChanged = !base || (ours.savedAt || 0) !== base.savedAt;
-      if (base && remoteChanged && oursChanged) {
-        const m = mergeDocs(base, ours, incoming);
-        data.replace({ savedAt: m.savedAt, items: m.items });
-        const payload = data.serialize();
-        await a.push(payload);
-        await setRemoteBase(a.id, parseDataFile(payload));
-        if (announce || m.notes.length) {
-          toast(
-            `Merged changes from ${a.name} with changes made here` + (m.notes.length ? '. ' + m.notes.join('. ') : ''),
-          );
-        }
-      } else if (incoming.savedAt > (ours.savedAt || 0) || (base && remoteChanged)) {
-        data.replace(incoming, false);
-        await setRemoteBase(a.id, incoming);
-        if (announce) toast('Loaded newer data from ' + a.name);
-      } else if (!data.isEmpty()) {
-        const payload = data.serialize();
-        await a.push(payload);
-        await setRemoteBase(a.id, parseDataFile(payload));
-        if (announce) toast('Synced data to ' + a.name);
-      }
+      const done = await reconcile({
+        data,
+        name: a.name,
+        ask: interactive ? askConfirm : null,
+        read: () => a.pull(),
+        write: text => a.push(text),
+        getBase: async () => {
+          const base = await getRemoteBase(a.id);
+          // bases saved by 1.1 carry no target
+          return base && base.target !== undefined && base.target !== target ? null : base;
+        },
+        setBase: doc => setRemoteBase(a.id, doc, a.target?.() ?? ''),
+        parse: parseDataFile,
+      });
+      if (done.action === 'pulled' || done.action === 'merged') dataFile.queueWrite();
+      if (done.action === 'merged' && (announce || done.notes.length))
+        toast(
+          `Merged changes from ${a.name} with changes made here` +
+            (done.notes.length ? '. ' + done.notes.join('. ') : ''),
+        );
+      else if (done.action === 'pulled') toast('Loaded newer data from ' + a.name);
+      else if (announce && done.action === 'pushed') toast('Synced data to ' + a.name);
+      else if (announce && done.action === 'same') toast(a.name + ' is up to date');
+      failed = '';
       emit();
       return true;
     } catch (e) {
-      if (announce) toast(`${a.name} sync failed: ${e.message}`, 'error');
+      // Say a failure once, not after every edit.
+      if (announce || failed !== e.message) toast(`${a.name} sync failed: ${e.message}`, 'error');
+      failed = e.message;
       emit();
       return false;
     }
   },
 
-  async pushNow(silent = false) {
-    clearTimeout(pushTimer);
-    pushTimer = null;
-    const a = this.activeAdapter();
-    if (!a || a.kind !== 'remote' || (a.status() !== 'connected' && a.status() !== 'error') || this.isOffline())
-      return false;
-    try {
-      const payload = data.serialize();
-      await a.push(payload);
-      await setRemoteBase(a.id, parseDataFile(payload));
-      emit();
-      return true;
-    } catch (e) {
-      if (!silent) toast(`${a.name} save failed: ${e.message}`, 'error');
-      emit();
-      return false;
-    }
+  // Sync now if a change is still waiting to be sent.
+  flush() {
+    return pushTimer ? this.syncNow(false) : Promise.resolve(false);
   },
 
   queueRemotePush() {
     const a = this.activeAdapter();
-    if (!a || a.kind !== 'remote' || (a.status() !== 'connected' && a.status() !== 'error') || this.isOffline()) return;
+    if (!a || a.kind !== 'remote' || !isReady(a) || this.isOffline()) return;
     clearTimeout(pushTimer);
-    pushTimer = setTimeout(() => this.pushNow(true), 800);
+    pushTimer = setTimeout(() => this.syncNow(false), PUSH_DELAY_MS);
   },
 
   onChange(fn) {
@@ -367,6 +347,24 @@ export const connection = {
     emit();
   },
 
+  // Bases saved by 1.1 do not say which place they came from. Note it now, before the settings can change.
+  async stampBases() {
+    for (const a of adapters.values()) {
+      if (a.kind !== 'remote' || !a.target) continue;
+      const base = await getRemoteBase(a.id);
+      if (base && base.target === undefined) await setRemoteBase(a.id, base, a.target());
+    }
+  },
+
+  // Fetch what changed elsewhere before the first edit here (after the adapters have registered).
+  pullSoon() {
+    setTimeout(async () => {
+      await this.stampBases();
+      const a = this.activeAdapter();
+      if (a && isReady(a) && !this.isOffline()) this.syncNow(false);
+    }, 0);
+  },
+
   init() {
     applyNetworkGuard(this.isOffline());
     if (initialized) return;
@@ -374,14 +372,11 @@ export const connection = {
     data.on('*', ({ external }) => {
       if (!external) this.queueRemotePush();
     });
+    dataFile.onSynced = () => this.queueRemotePush();
+    this.pullSoon();
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        const a = this.activeAdapter();
-        if (a && a.kind === 'remote' && (a.status() === 'connected' || a.status() === 'error') && !this.isOffline())
-          this.syncNow(true);
-      } else if (pushTimer) {
-        this.pushNow(true);
-      }
+      if (document.visibilityState === 'visible') this.pullSoon();
+      else this.flush();
     });
   },
 };

@@ -242,10 +242,15 @@ export function promptDialog({ title, message = '', value = '', confirmLabel = '
   return m;
 }
 
-export function confirmDialog({ title, message, confirmLabel = 'Delete', onConfirm } = {}) {
+export function confirmDialog({ title, message, confirmLabel = 'Delete', onConfirm, onCancel } = {}) {
   const esc = s =>
     String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  const m = modal({ cls: 'data-dlg dh-confirm', label: title || 'Confirm' });
+  let confirmed = false;
+  const m = modal({
+    cls: 'data-dlg dh-confirm',
+    label: title || 'Confirm',
+    onClose: () => !confirmed && onCancel?.(),
+  });
   m.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>${esc(title)}</b></div><p class="muted" style="margin:0">${esc(message)}</p><div class="dlg-actions"><div class="spacer"></div>${
     onConfirm
       ? `<button type="button" class="btn sm" data-close data-confirm-cancel>Cancel</button><button type="button" class="btn sm danger" data-confirm-ok>${esc(confirmLabel)}</button>`
@@ -254,9 +259,14 @@ export function confirmDialog({ title, message, confirmLabel = 'Delete', onConfi
   const ok = $('[data-confirm-ok]', m.box);
   if (ok)
     ok.onclick = () => {
+      confirmed = true;
       m.close();
       onConfirm();
     };
   setTimeout(() => $('[data-confirm-cancel]', m.box)?.focus(), 0);
   return m;
 }
+
+/** confirmDialog as a promise: true when confirmed, false when closed any other way. */
+export const askConfirm = options =>
+  new Promise(res => confirmDialog({ ...options, onConfirm: () => res(true), onCancel: () => res(false) }));

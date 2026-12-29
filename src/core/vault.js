@@ -140,8 +140,11 @@ async function currentKey({ create = false } = {}) {
   const r = await load();
   if (r.mode === 'passphrase') return memKey;
   if (!r.deviceKey && create) {
-    r.deviceKey = await newDeviceKey();
-    await backend.set(r);
+    // Under the write lock: two tabs must not each make a key, and nothing saved meanwhile may be lost.
+    await write(async now => {
+      if (now.mode !== 'passphrase' && !now.deviceKey) now.deviceKey = await newDeviceKey();
+    });
+    return record.mode === 'passphrase' ? memKey : record.deviceKey;
   }
   return r.deviceKey || null;
 }
