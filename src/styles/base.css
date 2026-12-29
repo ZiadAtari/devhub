@@ -298,6 +298,44 @@
     background: color-mix(in srgb, var(--rail-text, var(--text)) 10%, transparent);
     color: var(--rail-text, var(--text));
   }
+  .proj-switch {
+    margin-bottom: 6px;
+    color: var(--rail-text, var(--text));
+  }
+  .proj-dot {
+    width: 10px;
+    height: 10px;
+    flex: none;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--proj);
+  }
+  .proj-switch .proj-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .proj-list {
+    display: grid;
+    gap: 6px;
+    margin: 12px 0;
+  }
+  .proj-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .proj-row .proj-name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .proj-row button.proj-dot {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+  }
   .jump .kbd {
     margin-left: auto;
     background: color-mix(in srgb, var(--rail-text, var(--text)) 8%, transparent);
