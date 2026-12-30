@@ -5,6 +5,22 @@ import { icon } from './icons.js';
 import { toast, confirmDialog } from './ui.js';
 import { appearance, homeLayout } from './appearance.js';
 import { getHomeModules } from './home.js';
+import { getWorkdays, setWorkdays, weekStart } from './workdays.js';
+
+// only Tasks counts working days, so a build without it has no such setting
+function workdaysSection() {
+  if (!Hub.tools.some(t => t.id === 'tasks')) return '';
+  const days = getWorkdays(),
+    start = weekStart(days);
+  const buttons = Array.from({ length: 7 }, (_, i) => (start + i) % 7)
+    .map(d => {
+      const day = new Date(2026, 1, 1 + d); // 1 Feb 2026 is a Sunday
+      const on = days.includes(d);
+      return `<button type="button" data-workday="${d}" class="${on ? 'on' : ''}" aria-pressed="${on}" aria-label="${esc(day.toLocaleDateString(undefined, { weekday: 'long' }))}">${esc(day.toLocaleDateString(undefined, { weekday: 'short' }))}</button>`;
+    })
+    .join('');
+  return `<section class="settings-sec"><div class="settings-sec-head"><h3>Working days</h3></div><div class="app-opts"><div class="app-opt-row"><span class="app-opt-lbl">Days</span><div class="seg" role="group" aria-label="Working days">${buttons}</div></div></div><div class="faint" style="font-size:12px;margin-top:8px">Standup and Up Next skip other days when they look for stalled tickets.</div></section>`;
+}
 
 export function renderLayoutSection(body, { rerender }) {
   const app = appearance.get(),
@@ -24,7 +40,7 @@ export function renderLayoutSection(body, { rerender }) {
     .map(([v, t]) => `<button type="button" data-sb-mode="${v}" class="${app.sidebar === v ? 'on' : ''}">${t}</button>`)
     .join(
       '',
-    )}</div></div><div class="app-opt-row"><span class="app-opt-lbl">Nav groups</span><div class="row" style="gap:6px"><button type="button" class="btn sm" id="cu-nav-exp">Expand all</button><button type="button" class="btn sm" id="cu-nav-col">Collapse all</button></div></div></div></section><section class="settings-sec"><div class="settings-sec-head"><h3>Home Slots</h3><button type="button" class="btn ghost sm" id="cu-hm-reset">${icon('rotate-ccw', 13)} Reset</button></div><div class="layout-mod-list">${mods
+    )}</div></div><div class="app-opt-row"><span class="app-opt-lbl">Nav groups</span><div class="row" style="gap:6px"><button type="button" class="btn sm" id="cu-nav-exp">Expand all</button><button type="button" class="btn sm" id="cu-nav-col">Collapse all</button></div></div></div></section>${workdaysSection()}<section class="settings-sec"><div class="settings-sec-head"><h3>Home Slots</h3><button type="button" class="btn ghost sm" id="cu-hm-reset">${icon('rotate-ccw', 13)} Reset</button></div><div class="layout-mod-list">${mods
     .map((mod, idx) => {
       const hidden = homeLayout.isHidden(mod.id);
       const curSpan = homeLayout.spanOf(mod.id, 'auto');
@@ -51,6 +67,15 @@ export function renderLayoutSection(body, { rerender }) {
 
   body.onclick = e => {
     const t = e.target;
+    const wd = t.closest('[data-workday]');
+    if (wd) {
+      const d = Number(wd.dataset.workday);
+      const days = getWorkdays();
+      const next = days.includes(d) ? days.filter(x => x !== d) : [...days, d].sort();
+      if (!next.length) return toast('Keep at least one working day');
+      setWorkdays(next);
+      return rerender();
+    }
     const sh = t.closest('[data-shell-pick]');
     if (sh) {
       appearance.set({ shell: sh.dataset.shellPick }, true);

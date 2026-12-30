@@ -9,24 +9,8 @@ import { DB } from './db.js';
 import { editorOpts } from './ticket.js';
 import { buildStandup, stallReason, ticketTitle, shortDate } from './standup.js';
 import { buildFocus } from './focus.js';
+import { getWorkdays } from '../../core/workdays.js';
 import { notes, dayStr, shiftDay, dayDate } from './notes.js';
-
-const WEEKS = {
-  'mon-fri': { label: 'Mon–Fri', days: [1, 2, 3, 4, 5] },
-  'sun-thu': { label: 'Sun–Thu', days: [0, 1, 2, 3, 4] },
-  'mon-sat': { label: 'Mon–Sat', days: [1, 2, 3, 4, 5, 6] },
-  all: { label: 'Every day', days: [0, 1, 2, 3, 4, 5, 6] },
-};
-
-function defaultWeek() {
-  try {
-    const loc = new Intl.Locale(navigator.language);
-    const info = loc.getWeekInfo ? loc.getWeekInfo() : loc.weekInfo;
-    const we = (info && info.weekend) || [];
-    if (we.includes(5) && we.includes(6)) return 'sun-thu';
-  } catch (e) {}
-  return 'mon-fri';
-}
 
 export const tasksNotesWidget = {
   id: 'tasks-notes',
@@ -116,9 +100,8 @@ export const tasksNotesWidget = {
 
 // what Standup and Up Next both need from the board
 function focusOptions() {
-  const week = WEEKS[DevHub.store.get('standup-week', defaultWeek())] || WEEKS['mon-fri'];
   return {
-    workdays: week.days,
+    workdays: getWorkdays(),
     active: (DB.active()?.t || {}).id,
     roleOf: s => DB.roleOf(s),
     blockers: t => DB.openBlockers(t),
@@ -145,18 +128,12 @@ export const tasksStandupWidget = {
   title: 'Standup',
   desc: 'Short status for your manager',
   defaultSpan: 'narrow',
-  render(box, { esc, icon }) {
+  render(box, { icon }) {
     const { $ } = DevHub;
     box.innerHTML = `<div class="su" id="su">
       <div class="hm-slot-head">
         <i class="hm-slot-notch" aria-hidden="true"></i>
         <span class="hm-slot-title">Standup</span>
-        <div class="spacer"></div>
-        <select class="input sm hm-slot-sel" id="su-week" aria-label="Work week" title="Work week, used to find stalled tickets">${Object.entries(
-          WEEKS,
-        )
-          .map(([k, w]) => `<option value="${k}">${esc(w.label)}</option>`)
-          .join('')}</select>
       </div>
       <div class="hm-slot-body su-body">
         <div class="su-out md" id="su-out"></div>
@@ -167,7 +144,6 @@ export const tasksStandupWidget = {
       </div>
     </div>`;
 
-    $('#su-week', box).value = DevHub.store.get('standup-week', defaultWeek());
     let su;
     const paint = () => {
       su = buildStandup(DB.all(), focusOptions());
@@ -175,11 +151,6 @@ export const tasksStandupWidget = {
     };
 
     paint();
-    $('#su-week', box).onchange = e => {
-      DevHub.store.set('standup-week', e.target.value);
-      // saving the board repaints both widgets with the new week
-      DB.listeners.forEach(f => f());
-    };
     $('#su', box).addEventListener('click', e => {
       if (e.target.closest('[data-su]')) copyStandup(su);
     });
