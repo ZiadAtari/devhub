@@ -22,8 +22,8 @@ export const localFileAdapter = {
     if (dataFile.status === 'error') return `Error: ${dataFile.lastError || 'check file'}`;
     return 'Not linked';
   },
-  sync(announce) {
-    return dataFile.sync(announce);
+  sync(announce, interactive) {
+    return dataFile.sync(announce, interactive);
   },
   async disconnect() {
     await dataFile.unlink();

@@ -37,6 +37,31 @@ When a tool declares a secret that you did not save, it shows a **Set up** butto
 
 DevHub encrypts secrets with AES-GCM inside this browser's IndexedDB. By default, DevHub uses a non-exportable device key in the same browser. You do not need to unlock it. To add a passphrase lock, enable a **passphrase**. Secrets then remain locked until you unlock them. DevHub locks them again after an idle timeout.
 
+### If you forget the passphrase
+
+When you set a passphrase, DevHub shows a **recovery key** one time. Keep it in a password manager, or print it. DevHub does not store it.
+
+![Dialog that shows a new recovery key with Copy and Download buttons](images/tool-secrets/recovery-key.png)
+
+_DevHub shows the recovery key one time._
+
+- **You have the recovery key:** select **Forgot passphrase?**, enter the key, and set a new passphrase. Your secrets stay. The same recovery key continues to work.
+- **You do not have the recovery key:** select **Forgot passphrase?** and reset the vault. This deletes all saved secrets. Tickets, notes, and snippets stay.
+- **You set the passphrase in an earlier version:** you have no recovery key yet. Open **Customize → Secrets** and select **Create recovery key…**.
+- **You lost the recovery key:** select **New recovery key…**. The old key stops working.
+
+If you change the passphrase in an earlier version of DevHub, the recovery key stops working. Create a new one.
+
+Keep the recovery key as safe as the passphrase. A person with the key and access to this browser can open your secrets.
+
+### HTML files on your disk
+
+If you open `DevHub.html` from your disk, the browser can give other local HTML files access to the same storage. In device mode, such a file can use your saved secrets, including a sync token. A passphrase prevents this while the vault is locked. It does not protect tickets or notes.
+
+Sync setup shows this warning until you set a passphrase.
+
+![GitHub Gist sync setup with a warning and an Add a passphrase button](images/tool-secrets/sync-warning.png)
+
 | Value                              | Where it lives                                                  | Synced or exported? |
 | ---------------------------------- | --------------------------------------------------------------- | ------------------- |
 | Secret values                      | IndexedDB, encrypted (AES-GCM)                                  | Never               |

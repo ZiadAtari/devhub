@@ -874,7 +874,7 @@
   /* board */
   .card.is-working {
     /* outlines, not borders: a pack's ticket border/shadow would hide these states */
-    outline: 2px solid color-mix(in srgb, var(--ok) 60%, transparent);
+    outline: 1px solid var(--ok);
     outline-offset: -1px;
   }
   .card-working {
@@ -941,7 +941,10 @@
   }
   #tk-focus .tkf-time {
     font-size: 11px;
-    color: var(--muted);
+    color: var(--rail-muted, var(--muted));
+  }
+  #tk-focus .tid {
+    color: var(--rail-muted, var(--muted));
   }
   #tk-focus .btn {
     flex: none;
@@ -1078,22 +1081,29 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 1px 6px;
-    border: 1px solid var(--border2);
+    padding: 1px 4px;
+    border: 0;
     border-radius: var(--radius-sm);
-    background: var(--panel2);
-    color: var(--text);
+    background: transparent;
+    color: var(--muted);
     font: 600 11px/1.4 var(--mono);
     cursor: pointer;
   }
   .sub-toggle:hover {
-    border-color: var(--text);
+    background: var(--hover);
+    color: var(--text);
+  }
+  .sub-toggle .ic:last-child {
+    transform: rotate(-90deg);
+  }
+  .sub-toggle[aria-expanded='true'] .ic:last-child {
+    transform: none;
   }
   .sub-prog {
-    margin-top: 7px;
-    height: 3px;
+    margin-top: 8px;
+    height: 2px;
     border-radius: 9999px;
-    background: var(--panel2);
+    background: var(--border);
     overflow: hidden;
   }
   .sub-prog > i {
@@ -1102,24 +1112,21 @@
     background: var(--ok);
   }
   .sub-tray {
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
+    margin-top: 4px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
   }
+  /* one line each, all the same height: the level shows inside the row, not as an indent */
   .sub-row {
-    --chip-ring: var(--panel2);
     display: flex;
-    flex-direction: column;
-    gap: 5px;
-    padding: 6px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--panel2);
+    align-items: center;
+    gap: 4px;
+    min-height: 30px;
+    min-width: 0;
   }
-  /* all boxes are the same size: the level shows inside the box, not as an indent */
+  .sub-row + .sub-row {
+    border-top: 1px solid var(--border);
+  }
   .sub-row.sub-nested .tid::before {
     content: '↳ ';
   }
@@ -1132,10 +1139,11 @@
     text-decoration-color: var(--faint);
   }
   .sub-row-open {
+    flex: 1;
     display: flex;
     align-items: center;
     gap: 6px;
-    width: 100%;
+    min-width: 0;
     padding: 0;
     border: 0;
     background: transparent;
@@ -1144,7 +1152,6 @@
     line-height: 1.35;
     text-align: left;
     cursor: pointer;
-    min-width: 0;
   }
   .sub-row .tid {
     white-space: nowrap;
@@ -1159,18 +1166,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .sub-row-meta {
-    display: grid;
-    /* the people slot is always reserved, so every status list is the same width */
-    grid-template-columns: minmax(0, 1fr) 40px;
-    align-items: center;
-    justify-items: start;
-    gap: 4px;
-    min-width: 0;
-    /* a row with no people is as tall as a row with people */
-    min-height: 24px;
-  }
-  /* smaller chips leave room for the status name in a narrow column */
   .sub-row .avatar-chip {
     width: 20px;
     height: 20px;
@@ -1179,42 +1174,29 @@
   .sub-row .avatar-chip + .avatar-chip {
     margin-left: -1px;
   }
-  .sub-row .avatar-stack {
-    justify-self: end;
-  }
+  /* the status dot is the control: the native list lies over it, invisible */
   .sub-status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    border: 1px solid var(--border2);
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    flex: none;
     border-radius: var(--radius-sm);
-    background: var(--panel);
-    padding: 1px 3px 1px 5px;
-    min-width: 0;
-    max-width: 100%;
+  }
+  .sub-status-pill:hover {
+    background: var(--hover);
   }
   .sub-status-pill:focus-within {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  .sub-status-chev {
-    display: inline-flex;
-    align-items: center;
-    color: var(--muted);
-    pointer-events: none;
-    flex: none;
   }
   .sub-status {
+    position: absolute;
+    inset: 0;
+    width: 100%;
     appearance: none;
-    border: 0;
-    background: transparent;
-    color: var(--text);
-    min-width: 0;
-    text-overflow: ellipsis;
-    font-size: 11.5px;
-    padding: 1px 2px;
+    opacity: 0;
     cursor: pointer;
-    outline: none;
   }
   .sub-status::picker-icon {
     display: none;
@@ -1230,13 +1212,17 @@
     width: 20px;
     height: 20px;
     padding: 0;
-    border: 1px solid var(--border2);
+    border: 0;
     border-radius: var(--radius-sm);
-    background: var(--panel2);
-    color: var(--text);
-    font: 600 11px/1 var(--mono);
+    background: transparent;
+    color: var(--muted);
+    font: 600 13px/1 var(--mono);
     cursor: pointer;
     flex: none;
+  }
+  .tree-chev:hover {
+    background: var(--hover);
+    color: var(--text);
   }
   .tree-chev-spacer {
     display: inline-block;
@@ -1254,22 +1240,25 @@
     transform: translateY(-4px);
     flex: none;
   }
-  tr.sub-list-row td {
-    background: var(--bg2);
-  }
 
   /* column manager */
   .col-mgr {
     display: flex;
     flex-direction: column;
     gap: 14px;
-    max-width: 920px;
+    max-width: 720px;
   }
   .col-mgr-head {
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    flex-wrap: wrap;
+  }
+  .col-mgr-title {
+    flex: 1;
+    min-width: 0;
+  }
+  .col-mgr-head .btn {
+    flex: none;
   }
   .col-mgr-title h3 {
     margin: 0;
@@ -1288,7 +1277,7 @@
   }
   .col-mgr-row {
     display: grid;
-    grid-template-columns: 64px minmax(160px, 1fr) 140px 64px 76px;
+    grid-template-columns: 64px minmax(160px, 1fr) 140px 56px 44px;
     gap: 10px;
     align-items: center;
     padding: 9px 12px;
@@ -1298,11 +1287,7 @@
     border-bottom: 0;
   }
   .col-mgr-labels {
-    background: var(--panel2);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: 12px;
     color: var(--muted);
     padding: 8px 12px;
   }
@@ -1350,50 +1335,46 @@
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg2);
+  }
+  .col-mgr-add .input[type='text'],
+  .col-mgr-add input.input {
+    flex: 1;
   }
   .col-mgr-add-lbl {
     font-size: 12.5px;
     font-weight: 600;
     margin-right: 4px;
   }
-  .col-role-box {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--panel2);
-    padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .col-role-grid {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .col-role-cell {
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--panel);
-    padding: 8px 10px;
-  }
-  .col-role-k {
+  .col-role-box summary {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 11.5px;
+    list-style: none;
+    cursor: pointer;
+    font-size: 12.5px;
     color: var(--muted);
   }
-  .col-role-v {
-    margin-top: 3px;
+  .col-role-box summary::-webkit-details-marker {
+    display: none;
+  }
+  .col-role-box:not([open]) summary .ic {
+    transform: rotate(-90deg);
+  }
+  .col-role-list {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 6px 20px;
+    margin: 10px 0 0;
     font-size: 12.5px;
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+  .col-role-list dt {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+  }
+  .col-role-list dd {
+    margin: 0;
   }
 }
 @layer responsive {
@@ -1418,9 +1399,6 @@
     }
   }
   @container pane (max-width: 680px) {
-    .col-role-grid {
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    }
   }
   @container pane (max-width: 640px) {
     .col-mgr-labels {
@@ -1453,9 +1431,6 @@
     }
   }
   @media (max-width: 760px) {
-    .col-role-grid {
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    }
     .col-mgr-labels {
       display: none;
     }

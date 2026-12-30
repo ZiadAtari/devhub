@@ -4,6 +4,7 @@
    by older versions kept the value in a plain field: it moves into the vault the
    first time the adapter loads with the vault unlocked. */
 import { store } from '../core/storage.js';
+import { MAIN, projectId, inProject, readProjects } from '../core/project-scope.js';
 import { vault } from '../core/vault.js';
 import { parseHostPattern, originOf } from '../core/permissions.js';
 import { initSecretsSection } from '../core/secrets-ui.js';
@@ -17,8 +18,26 @@ export function credentialSlot({ cfgKey, legacyField, secretId, label, kind }) {
     return origin && parseHostPattern(origin) ? [origin] : [];
   };
 
+  // A token typed in another project gets its own name, so it cannot replace the first project's.
+  const ownId = projectId() === MAIN ? secretId : `${secretId}-${projectId()}`;
+  const usedElsewhere = id =>
+    readProjects().some(p => {
+      if (p.id === projectId()) return false;
+      try {
+        return JSON.parse(localStorage.getItem(store.ns + inProject(cfgKey, p.id)))?.secretRef === id;
+      } catch (e) {
+        return false;
+      }
+    });
+
   const slot = {
-    secretId,
+    secretId: ownId,
+    /** In a new project, use the first project's saved value without typing it again. */
+    async adopt() {
+      if (!(await vault.has(secretId))) return false;
+      store.set(cfgKey, { ...readCfg(), secretRef: secretId });
+      return true;
+    },
     /** Sync: is a credential saved (in the vault, or still in the old plain field)? */
     has(cfg = readCfg()) {
       return Boolean(cfg.secretRef || cfg[legacyField]);
@@ -34,18 +53,20 @@ export function credentialSlot({ cfgKey, legacyField, secretId, label, kind }) {
     },
     /** Saves a new value into the vault, bound to the origin of hostUrl when it is https. */
     async save(value, { hostUrl } = {}) {
-      await vault.save({ id: secretId, label, kind, hosts: hostsFor(hostUrl), value });
+      await vault.save({ id: ownId, label, kind, hosts: hostsFor(hostUrl), value });
       const cfg = readCfg();
       delete cfg[legacyField];
-      store.set(cfgKey, { ...cfg, secretRef: secretId });
+      store.set(cfgKey, { ...cfg, secretRef: ownId });
     },
     /** Keeps the saved value but re-binds it to a new endpoint. */
     async rebind(hostUrl) {
-      const meta = await vault.get(secretId);
+      const id = readCfg().secretRef;
+      const meta = id && !usedElsewhere(id) && (await vault.get(id));
       if (meta) await vault.save({ ...meta, hosts: hostsFor(hostUrl) });
     },
     async clear() {
-      await vault.remove(secretId).catch(() => {});
+      const id = readCfg().secretRef;
+      if (id && !usedElsewhere(id)) await vault.remove(id).catch(() => {});
     },
     /** Moves a value from the old plain config field into the vault (skipped while locked). */
     async migrate({ hostUrl } = {}) {

@@ -1,6 +1,25 @@
 # Storage, Sync & Security
 
-DevHub separates workspace data from browser-only setup preferences. Secrets remain encrypted in the IndexedDB vault of this browser. DevHub never syncs or exports secrets. Three-way merges combine concurrent edits and do not overwrite existing work. Both the browser CSP and the JavaScript runtime restrict network access.
+DevHub separates workspace data from browser-only setup preferences. Secrets remain encrypted in the IndexedDB vault of this browser. DevHub never syncs or exports secrets. DevHub reads the other copy before each write, and three-way merges combine concurrent edits. Both the browser CSP and the JavaScript runtime restrict network access.
+
+---
+
+## Projects
+
+Source files: [`src/core/project-scope.js`](../src/core/project-scope.js), [`src/core/projects.js`](../src/core/projects.js).
+
+A project is a separate workspace. The first project has the ID `main` and uses the key names in the tables below. Thus its data does not move, and older versions of DevHub can read it. Each other project adds `:<id>` to the names of its own keys.
+
+| Belongs to one project                                                                                      | Shared by all projects                                              |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `data` (tickets, notes, snippets), `curl-envs`, text drafts, task filters, standup options, backup reminder | Custom tools (kept in the `main` data document)                     |
+| `dataFile`, `dataBase`, `remoteBase:<adapter>`, `sync-adapter`, `sync-gist-cfg`, `sync-rest-cfg`            | Secrets vault, Online switch, tool permissions, relays, network log |
+| Saved results, settings and images of custom tools (`tool/<id>:<project>/...`)                              | Themes, style packs, layout, pins and other tool options            |
+
+- To make a new stored value belong to a project, add its key to `PROJECT_KEYS`. To share a new data key, add it to `SHARED_DATA` in `storage.js`.
+- A page shows one project for its whole life. A switch writes pending changes and reloads. Each tab remembers its project.
+- A data file or remote copy holds `project: { id, name }`. DevHub does not combine two different projects without a confirmation, and never combines a copy that another project in this browser uses.
+- When you delete a project, DevHub removes its data from this browser. It does not delete a data file or a remote copy.
 
 ---
 
@@ -93,9 +112,21 @@ Manual `exportBackup()` also attaches `packs: [...]`. Imported packs with `custo
 
 ---
 
-## 2. Three-Way Merge (`mergeDocs`)
+## 2. Sync and Three-Way Merge
 
-Source file: [`src/core/merge.js`](../src/core/merge.js). DevHub runs `mergeDocs` automatically when both local state and the linked file or remote copy changed since `base` (`dataBase` or `remoteBase:<id>`).
+Source files: [`src/core/sync.js`](../src/core/sync.js), [`src/core/merge.js`](../src/core/merge.js).
+
+The linked file, Gist and REST sync all use `reconcile()`. It obeys these rules:
+
+1. It reads the other copy before it writes to it. A remote copy is also read when DevHub opens.
+2. It never overwrites a copy that it cannot read.
+3. It compares contents, not `savedAt`. Thus a hand edit of the file stays.
+4. Without a base, it combines both copies. A base that was taken from a different Gist or address does not count. If browser data is lost, DevHub removes the bases.
+5. One sync runs at a time, across all tabs (Web Locks).
+
+A REST server or a Gist has no lock. If two computers write in the same second, the second write can remove the first change from the server. The first computer still holds it, and sends it again at its next sync.
+
+DevHub runs `mergeDocs` when both local state and the other copy changed since `base` (`dataBase` or `remoteBase:<id>`), or when there is no base.
 
 ```mermaid
 flowchart TD
@@ -115,6 +146,7 @@ flowchart TD
 
 - **`tasks` (`mergeTasks`):** If two copies create new tickets with the same ID, `mergeTasks` renumbers `ours` to `${prefix}-${++seq}` and adds a note to the toast. `mergeTasks` combines `log` entries in time order and combines `resources`. It selects `Math.max(o.time, t.time)` and advances `seq` past all ticket numbers. It escapes regex metacharacters in `prefix`. It merges custom `columns` by ID with `mergeItems`. When both copies edit the same column, it keeps the copy with the newer `savedAt` value.
 - **Custom columns and older versions:** DevHub 1.1.0 and older know only the five default statuses. They change any other status to `todo`. Thus DevHub always saves a default status in `status`. If a ticket is in a different column, DevHub also saves `column: { id, status }`. The `id` is the real column. If `status` and `column.status` are different, an older version moved the ticket, and DevHub uses that move.
+- **Both sides edited the same text:** A daily note keeps both texts. A snippet stays twice, and the older one has `(other copy)` in its title. A ticket keeps the newer description and saves the older one as a note.
 - **ID-based collections:** `mergeItems` merges any `{ items: [{ id, updated }] }` or `[{ id, updated }]` collection item by item. Built-in tools such as `snippets` and `custom-tools` use this shape. Arrays without `.id` objects skip `mergeItems` and use document-level `savedAt` instead.
 - **Same-origin browser tabs:** `storage.js` listens to `window.addEventListener('storage', ...)` for `devhub:data` updates. Open tabs in the same browser synchronize immediately.
 - **Coalesced writes:** `data.set()` collects `localStorage` writes with a 250 ms delay (`PERSIST_DELAY_MS`). It writes all queued changes on `pagehide`, `beforeunload`, and `visibilitychange`.
@@ -199,9 +231,12 @@ export const myAdapter = {
   async push(serializedJson) {
     /* upload payload; clear any stored lastError on success */
   },
+  target() {
+    /* optional: which place this is (address, file ID). A base from another place is not used. */
+  },
 
   // Option B (local): override full sync cycle directly
-  // async sync(announce) { ... }
+  // async sync(announce, interactive) { ... }
 };
 ```
 

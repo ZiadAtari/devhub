@@ -6,13 +6,15 @@ import Hub from './hub.js';
 import { $, esc, todayStr } from './util.js';
 import { icon } from './icons.js';
 import { toast, modal, download, pickFile, confirmDialog } from './ui.js';
-import { store, data, dataFile, parseDataFile } from './storage.js';
+import { store, data, dataFile, parseDataFile, SHARED_DATA } from './storage.js';
 import { themes } from './themes.js';
+import { connection } from './connection.js';
+import { MAIN, projectId, readProjects } from './project-scope.js';
 import { VERSION } from './version.js';
 
 export async function exportBackup() {
   const packs = await themes.exportAllCustomPacks();
-  download(`devhub-backup-${todayStr()}.json`, data.serialize({ packs }));
+  download(`devhub-backup-${todayStr()}.json`, data.serialize({ packs, shared: true }));
   store.set('last-backup', Date.now());
   toast('Backup downloaded');
   dataFile.changed();
@@ -51,14 +53,29 @@ export async function importBackup() {
   if (snipCount) parts.push(`${snipCount} snippet${snipCount === 1 ? '' : 's'}`);
   if (packCount) parts.push(`${packCount} style pack${packCount === 1 ? '' : 's'}`);
   const summary = parts.length ? parts.join(', ') : 'saved data';
+  const project = readProjects();
+  const into = project.length > 1 ? ` into the project "${project.find(p => p.id === projectId()).name}"` : '';
   confirmDialog({
     title: 'Import backup?',
-    message: `Import ${f.name} (${summary})? Each kind of data in the file (tickets, notes, snippets) replaces what you have. Kinds that are not in the file stay. You can Undo right after importing.`,
+    message: `Import ${f.name} (${summary})${into}? Each kind of data in the file (tickets, notes, snippets) replaces what you have. Kinds that are not in the file stay. You can Undo right after importing.`,
     confirmLabel: 'Import backup',
     onConfirm: () => {
       const prevDoc = JSON.parse(JSON.stringify(data.doc));
+      // custom tools are shared by all projects, so they are not this project's to replace
+      const shared = {},
+        prevShared = {},
+        items = { ...incoming.items };
+      if (projectId() !== MAIN)
+        SHARED_DATA.forEach(k => {
+          if (!(k in items)) return;
+          shared[k] = items[k];
+          prevShared[k] = data.get(k, { items: [] });
+          delete items[k];
+        });
       const prevCustomPackIds = new Set(themes.list().map(t => t.id));
-      data.replace(Object.assign({}, incoming, { savedAt: Date.now() }), true);
+      data.replace(Object.assign({}, incoming, { items, savedAt: Date.now() }), true);
+      Object.entries(shared).forEach(([k, v]) => data.set(k, v));
+      connection.queueRemotePush();
       let restoredPacks = 0;
       const addedPackIds = [];
       if (Array.isArray(incoming.packs)) {
@@ -81,6 +98,8 @@ export async function importBackup() {
             label: 'Undo',
             run: () => {
               data.replace(prevDoc, false);
+              Object.entries(prevShared).forEach(([k, v]) => data.set(k, v));
+              connection.queueRemotePush();
               for (const id of addedPackIds) {
                 try {
                   themes.removeCustom(id);
