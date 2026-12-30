@@ -2,7 +2,9 @@
    JWT: decode, verify (HS/RS/PS/ES), create HS tokens
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { keepFields } from '../../lib/keep.js';
 import { savedKeyField } from '../../core/secret-picker.js';
+import { parseLossless, stringifyLossless } from '../json/lossless.js';
 import './jwt.css';
 
 const { $, esc, icon, utf8enc, bytesToB64, b64ToBytes, b64url, bytesToText, hlJSON, relTime } = DevHub;
@@ -38,7 +40,19 @@ const ASYM = Object.assign(Object.create(null), {
   ],
 });
 const TIME_CLAIMS = { exp: 'Expires', iat: 'Issued at', nbf: 'Not before', auth_time: 'Authenticated' };
-const encPart = o => b64url(bytesToB64(utf8enc.encode(JSON.stringify(o))));
+// JSON.parse rounds integers above 2^53, so claims are shown and signed from the text as written.
+const exact = (text, indent) => stringifyLossless(parseLossless(text), indent);
+const encPart = json => b64url(bytesToB64(utf8enc.encode(exact(json, 0))));
+// set a top-level number claim without touching how the others are written
+function withClaim(text, key, value) {
+  const tree = parseLossless(text);
+  if (tree.t !== 'o') throw new Error('Payload is not a JSON object');
+  const node = { t: 'v', raw: String(value) },
+    at = tree.e.findIndex(e => e[1] === key);
+  if (at >= 0) tree.e[at] = [tree.e[at][0], key, node];
+  else tree.e.push([JSON.stringify(key), key, node]);
+  return stringifyLossless(tree, 2);
+}
 // The token's issuer as an https origin + path, for key discovery ('' when it isn't one).
 const issuerUrl = p => {
   const iss = p && typeof p.iss === 'string' ? p.iss.trim() : '';
@@ -55,6 +69,11 @@ async function hmac(hash, key, data) {
   const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash }, false, ['sign']);
   return new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
 }
+// WebCrypto only says "DataError" for a key it cannot read.
+const badKey = () => {
+  throw new Error('That key could not be read. Check that it is complete and matches the algorithm in the header.');
+};
+
 async function importPub(text, alg, kid) {
   const [imp] = ASYM[alg];
   text = text.trim();
@@ -67,7 +86,7 @@ async function importPub(text, alg, kid) {
     delete jwk.key_ops;
     delete jwk.use;
     delete jwk.alg;
-    return crypto.subtle.importKey('jwk', jwk, imp, false, ['verify']);
+    return crypto.subtle.importKey('jwk', jwk, imp, false, ['verify']).catch(badKey);
   }
   if (/BEGIN RSA PUBLIC KEY/.test(text))
     throw new Error(
@@ -76,7 +95,9 @@ async function importPub(text, alg, kid) {
   if (/BEGIN CERTIFICATE/.test(text))
     throw new Error('That is a certificate. Extract the public key: openssl x509 -pubkey -noout -in cert.pem');
   if (/PRIVATE KEY/.test(text)) throw new Error('That is a PRIVATE key. Paste the public key only.');
-  return crypto.subtle.importKey('spki', b64ToBytes(text.replace(/-----[^-]+-----/g, '')), imp, false, ['verify']);
+  return crypto.subtle
+    .importKey('spki', b64ToBytes(text.replace(/-----[^-]+-----/g, '')), imp, false, ['verify'])
+    .catch(badKey);
 }
 
 DevHub.register({
@@ -154,12 +175,14 @@ DevHub.register({
           throw new Error('Header is not a JSON object.');
         let payload;
         const pt = bytesToText(b64ToBytes(parts[1]));
+        let shown = pt;
         try {
           payload = JSON.parse(pt);
+          shown = exact(pt, 2);
         } catch (e) {
           payload = pt;
         }
-        cur = { parts, header, payload };
+        cur = { parts, header, payload, shown };
       } catch (e) {
         $('#jw-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
         $('#jw-parts', el).hidden = true;
@@ -169,7 +192,7 @@ DevHub.register({
       $('#jw-raw', el).innerHTML =
         `<span class="jwt-h">${esc(parts[0])}</span>.<span class="jwt-p">${esc(parts[1])}</span>.<span class="jwt-s">${esc(parts[2])}</span>`;
       $('#jw-h', el).innerHTML = hlJSON(cur.header);
-      $('#jw-p', el).innerHTML = typeof cur.payload === 'string' ? esc(cur.payload) : hlJSON(cur.payload);
+      $('#jw-p', el).innerHTML = typeof cur.payload === 'string' ? esc(cur.payload) : hlJSON(cur.shown);
       $('#jw-parts', el).hidden = false;
       // claims
       const p = typeof cur.payload === 'object' && cur.payload ? cur.payload : {};
@@ -291,44 +314,36 @@ DevHub.register({
       null,
       2,
     );
-    const editPayload = fn => {
+    const setClaim = (key, value) => {
       try {
-        const p = JSON.parse($('#jc-p', el).value);
-        fn(p);
-        $('#jc-p', el).value = JSON.stringify(p, null, 2);
+        JSON.parse($('#jc-p', el).value);
+        $('#jc-p', el).value = withClaim($('#jc-p', el).value, key, value);
       } catch (e) {
         $('#jc-err', el).innerHTML = `<div class="msg err">Payload is not valid JSON</div>`;
       }
     };
     $('#jw-create', el).addEventListener('click', e => {
       const b = e.target.closest('[data-exp]');
-      if (b)
-        editPayload(p => {
-          p.exp = now() + +b.dataset.exp;
-        });
+      if (b) setClaim('exp', now() + +b.dataset.exp);
     });
-    $('#jc-iat', el).addEventListener('click', () =>
-      editPayload(p => {
-        p.iat = now();
-      }),
-    );
+    $('#jc-iat', el).addEventListener('click', () => setClaim('iat', now()));
     $('#jc-go', el).addEventListener('click', async () => {
       $('#jc-err', el).innerHTML = '';
       $('#jc-out', el).textContent = ''; // a failed Sign must not leave the previous token
       try {
-        let h, p;
+        let h;
         try {
           h = JSON.parse($('#jc-h', el).value);
         } catch (e) {
           throw new Error('Header is not valid JSON');
         }
         try {
-          p = JSON.parse($('#jc-p', el).value);
+          JSON.parse($('#jc-p', el).value);
         } catch (e) {
           throw new Error('Payload is not valid JSON');
         }
         if (!HS[h.alg]) throw new Error('Only HS256, HS384 and HS512 can be signed here (set "alg" in the header).');
-        const input = encPart(h) + '.' + encPart(p);
+        const input = encPart($('#jc-h', el).value) + '.' + encPart($('#jc-p', el).value);
         const mac = await hmac(
           HS[h.alg],
           secretBytes(await signKey.value(), $('#jc-b64', el).checked),
@@ -348,10 +363,21 @@ DevHub.register({
       $('#view').scrollTop = 0;
     });
     inp.addEventListener('input', decode);
-    if (ctx.input != null) {
-      inp.value = ctx.input.trim();
-      decode();
-    }
+    // secrets and keys are not kept
+    const keep = keepFields(el, 'jwt', ['#jw-in', '#jc-h', '#jc-p']);
+    if (ctx.input != null) inp.value = ctx.input.trim();
+    if (inp.value) decode();
+    // a result belongs to the key it was checked with
+    $('#jw-parts', el).addEventListener('input', () => ($('#jw-vres', el).innerHTML = ''));
+    $('#jw-parts', el).addEventListener('change', () => ($('#jw-vres', el).innerHTML = ''));
+    el.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      if (e.target.id === 'jv-s') $('#jv-go', el)?.click();
+      else if (e.target.id === 'jc-s') $('#jc-go', el).click();
+      else return;
+      e.preventDefault();
+    });
     inp.focus();
+    return keep;
   },
 });

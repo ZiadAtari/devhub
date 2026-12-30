@@ -8,6 +8,7 @@
      browser profile.
    - Passphrase mode (opt-in): the key is derived from a passphrase (PBKDF2)
      and held only in memory; the vault locks after an idle time.
+     An optional recovery key can set a new passphrase (see RECOVERY below).
 
    Labels, kinds, hosts and the last 4 characters are stored in clear so the
    UI can list secrets while locked. Values are only ever decrypted here.
@@ -58,17 +59,26 @@ const emit = () =>
 
 const emptyRecord = () => ({ version: VAULT_VERSION, mode: 'device', idleMinutes: DEFAULT_IDLE_MINUTES, items: {} });
 
+const sameBytes = (a, b) => String(a || '') === String(b || '');
+
+// Read the stored record. Another tab may have changed it since the last time, so it is never cached.
 async function load() {
-  if (record) return record;
   if (!loading) {
     loading = (async () => {
       let r = null;
       try {
         r = await backend.get();
       } catch (e) {
-        r = null;
+        if (record) return record;
       }
-      record = r && typeof r === 'object' && r.items ? r : emptyRecord();
+      const next = r && typeof r === 'object' && r.items ? r : emptyRecord();
+      // a passphrase set, changed or removed elsewhere makes the unlocked key useless
+      if (record && (record.mode !== next.mode || !sameBytes(record.salt, next.salt))) {
+        memKey = null;
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+      record = next;
       return record;
     })().finally(() => {
       loading = null;
@@ -77,9 +87,21 @@ async function load() {
   return loading;
 }
 
-async function persist() {
-  await backend.set(record);
-  emit();
+// One change at a time, here and across tabs: change what is stored now, not what this tab read earlier.
+let queue = Promise.resolve();
+function write(change) {
+  const run = async () => {
+    const r = await load();
+    const out = await change(r);
+    await backend.set(r);
+    record = r;
+    emit();
+    return out;
+  };
+  const locked = () => (globalThis.navigator?.locks ? globalThis.navigator.locks.request('devhub-vault', run) : run());
+  const result = queue.then(locked);
+  queue = result.catch(() => {});
+  return result;
 }
 
 async function encryptWith(key, text) {
@@ -93,16 +115,82 @@ async function decryptWith(key, box) {
   return dec.decode(pt);
 }
 
-async function deriveKey(passphrase, salt) {
-  const base = await subtle().importKey('raw', enc.encode(String(passphrase)), 'PBKDF2', false, ['deriveKey']);
-  return subtle().deriveKey(
-    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
-    base,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt'],
+const importKey = bytes => subtle().importKey('raw', bytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+
+async function derive(passphrase, salt) {
+  const base = await subtle().importKey('raw', enc.encode(String(passphrase)), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(
+    await subtle().deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, base, 256),
   );
+  return { bits, key: await importKey(bits) };
 }
+
+/* RECOVERY. The passphrase key (K) stays the key of every item, so older DevHub files still open
+   the vault. A random middle key (M) is kept twice: encrypted by the recovery key and encrypted by
+   K. K itself is kept encrypted by M. The recovery key can therefore get K back, and a passphrase
+   change can wrap the new K without the recovery key. The recovery key is never stored.
+   `salt` records which passphrase the block belongs to: an older DevHub that changes the
+   passphrase keeps the block but does not update it. */
+const RECOVERY_CHARS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // no I, L, O or U: easy to copy by hand
+const RECOVERY_LENGTH = 32; // 160 random bits, so no slow key derivation is needed
+
+const newRecoveryCode = () =>
+  [...globalThis.crypto.getRandomValues(new Uint8Array(RECOVERY_LENGTH))]
+    .map(b => RECOVERY_CHARS[b % 32])
+    .join('')
+    .match(/.{4}/g)
+    .join('-');
+
+const normalizeRecoveryCode = code =>
+  String(code || '')
+    .toUpperCase()
+    .replace(/[^0-9A-Z]/g, '')
+    .replace(/O/g, '0')
+    .replace(/[IL]/g, '1');
+
+const recoveryCodeKey = async code =>
+  importKey(await subtle().digest('SHA-256', enc.encode('devhub-recovery-v1:' + normalizeRecoveryCode(code))));
+
+const toB64 = bytes => btoa(String.fromCharCode(...bytes));
+const fromB64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+
+const hasRecovery = r => Boolean(r.mode === 'passphrase' && r.recovery && sameBytes(r.recovery.salt, r.salt));
+
+async function makeRecovery(code, bits, key, salt) {
+  const middle = globalThis.crypto.getRandomValues(new Uint8Array(32));
+  return {
+    salt,
+    codeBox: await encryptWith(await recoveryCodeKey(code), toB64(middle)),
+    keyBox: await encryptWith(key, toB64(middle)),
+    wrap: await encryptWith(await importKey(middle), toB64(bits)),
+  };
+}
+
+/** Moves every item (and the check value) to a new passphrase, keeping the recovery key valid. */
+async function rekey(r, oldKey, passphrase) {
+  const values = {};
+  for (const [id, it] of Object.entries(r.items)) values[id] = await decryptWith(oldKey, it.box);
+  const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const { bits, key } = await derive(passphrase, salt);
+  if (hasRecovery(r)) {
+    const middle = await decryptWith(oldKey, r.recovery.keyBox);
+    r.recovery = {
+      ...r.recovery,
+      salt,
+      keyBox: await encryptWith(key, middle),
+      wrap: await encryptWith(await importKey(fromB64(middle)), toB64(bits)),
+    };
+  } else delete r.recovery;
+  for (const [id, it] of Object.entries(r.items)) it.box = await encryptWith(key, values[id]);
+  r.salt = salt;
+  r.check = await encryptWith(key, CHECK_TEXT);
+  return key;
+}
+
+const checkPassphrase = p => {
+  if (!p || String(p).trim().length < 8) throw new Error('Use a passphrase of at least 8 characters');
+};
+const clampIdle = mins => Math.max(1, Math.min(1440, Number(mins) || DEFAULT_IDLE_MINUTES));
 
 const newDeviceKey = () => subtle().generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 
@@ -119,8 +207,11 @@ async function currentKey({ create = false } = {}) {
   const r = await load();
   if (r.mode === 'passphrase') return memKey;
   if (!r.deviceKey && create) {
-    r.deviceKey = await newDeviceKey();
-    await backend.set(r);
+    // Under the write lock: two tabs must not each make a key, and nothing saved meanwhile may be lost.
+    await write(async now => {
+      if (now.mode !== 'passphrase' && !now.deviceKey) now.deviceKey = await newDeviceKey();
+    });
+    return record.mode === 'passphrase' ? memKey : record.deviceKey;
   }
   return r.deviceKey || null;
 }
@@ -193,6 +284,7 @@ export const vault = {
       locked: r.mode === 'passphrase' && !memKey,
       idleMinutes: r.idleMinutes || DEFAULT_IDLE_MINUTES,
       count: Object.keys(r.items).length,
+      recovery: hasRecovery(r),
     };
   },
   isLocked() {
@@ -226,40 +318,42 @@ export const vault = {
       throw new Error('Name must be 1-40 lowercase letters, digits or dashes, starting with a letter');
     }
     if (!SECRET_KINDS.includes(kind)) throw new Error(`Unknown secret kind "${kind}"`);
-    const r = await load();
-    const prev = r.items[id];
-    if (!prev && (value == null || String(value) === '')) throw new Error('Enter the secret value');
+    const current = await load();
+    if (!current.items[id] && (value == null || String(value) === '')) throw new Error('Enter the secret value');
     if (value != null && String(value).length > MAX_VALUE_CHARS) throw new Error('That secret is longer than 64 KB');
-    const now = Date.now();
-    const item = {
-      ...(prev || { created: now }),
-      id,
-      label:
-        String(label || id)
-          .trim()
-          .slice(0, 60) || id,
-      kind,
-      hosts: normalizeHosts(hosts),
-      notes: String(notes || '').slice(0, 500),
-      updated: now,
-    };
+    const cleanHosts = normalizeHosts(hosts);
+    let box = null,
+      last4 = '';
     if (value != null && String(value) !== '') {
       const text = String(value);
-      const key = await keyOrUnlock(true);
-      item.box = await encryptWith(key, text);
+      box = await encryptWith(await keyOrUnlock(true), text);
       // Only for single tokens: the tail of a link, a PEM block or .env lines says nothing useful.
-      item.last4 = LAST4_KINDS.has(kind) && text.length >= 12 ? text.slice(-4) : '';
+      last4 = LAST4_KINDS.has(kind) && text.length >= 12 ? text.slice(-4) : '';
     }
-    r.items[id] = item;
-    await persist();
-    return publicMeta(item);
+    return write(r => {
+      const prev = r.items[id];
+      const now = Date.now();
+      const item = {
+        ...(prev || { created: now }),
+        id,
+        label:
+          String(label || id)
+            .trim()
+            .slice(0, 60) || id,
+        kind,
+        hosts: cleanHosts,
+        notes: String(notes || '').slice(0, 500),
+        updated: now,
+      };
+      if (box) Object.assign(item, { box, last4 });
+      if (!item.box) throw new Error('Enter the secret value');
+      r.items[id] = item;
+      return publicMeta(item);
+    });
   },
   async remove(id) {
-    const r = await load();
-    if (!r.items[id]) return false;
-    delete r.items[id];
-    await persist();
-    return true;
+    if (!(await load()).items[id]) return false;
+    return write(r => delete r.items[id]);
   },
 
   // ---- values: only for DevHub's own code (secret-ops, sync adapters, the Secrets page) ----
@@ -275,35 +369,41 @@ export const vault = {
     } catch (e) {
       throw new Error(`Secret "${id}" could not be decrypted`);
     }
-    it.lastUsed = Date.now();
-    backend.set(r).catch(() => {});
+    write(now => {
+      if (now.items[id]) now.items[id].lastUsed = Date.now();
+    }).catch(() => {});
     return text;
   },
 
   // ---- passphrase mode ----
+  /** Returns the new recovery key. Show it once: it is not stored. */
   async enablePassphrase(passphrase, { idleMinutes } = {}) {
-    if (!passphrase || String(passphrase).length < 8) throw new Error('Use a passphrase of at least 8 characters');
-    const r = await load();
-    if (r.mode === 'passphrase') throw new Error('A passphrase is already set');
-    const oldKey = await currentKey({ create: true });
-    const values = {};
-    for (const [id, it] of Object.entries(r.items)) values[id] = await decryptWith(oldKey, it.box);
-    const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
-    const key = await deriveKey(passphrase, salt);
-    for (const [id, it] of Object.entries(r.items)) it.box = await encryptWith(key, values[id]);
-    r.mode = 'passphrase';
-    r.salt = salt;
-    r.check = await encryptWith(key, CHECK_TEXT);
-    if (idleMinutes) r.idleMinutes = Math.max(1, Math.min(1440, Number(idleMinutes) || DEFAULT_IDLE_MINUTES));
-    delete r.deviceKey;
-    memKey = key;
-    await persist();
+    checkPassphrase(passphrase);
+    await currentKey({ create: true });
+    const code = newRecoveryCode();
+    await write(async r => {
+      if (r.mode === 'passphrase') throw new Error('A passphrase is already set');
+      const oldKey = r.deviceKey;
+      const values = {};
+      for (const [id, it] of Object.entries(r.items)) values[id] = await decryptWith(oldKey, it.box);
+      const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+      const { bits, key } = await derive(passphrase, salt);
+      for (const [id, it] of Object.entries(r.items)) it.box = await encryptWith(key, values[id]);
+      r.mode = 'passphrase';
+      r.salt = salt;
+      r.check = await encryptWith(key, CHECK_TEXT);
+      r.recovery = await makeRecovery(code, bits, key, salt);
+      if (idleMinutes) r.idleMinutes = clampIdle(idleMinutes);
+      delete r.deviceKey;
+      memKey = key;
+    });
     bumpIdle();
+    return code;
   },
   async unlock(passphrase) {
     const r = await load();
     if (r.mode !== 'passphrase') return true;
-    const key = await deriveKey(passphrase, r.salt);
+    const { key } = await derive(passphrase, r.salt);
     try {
       if ((await decryptWith(key, r.check)) !== CHECK_TEXT) throw new Error('bad');
     } catch (e) {
@@ -323,43 +423,75 @@ export const vault = {
   },
   /** Back to device mode. Needs the vault unlocked (or the passphrase). */
   async disablePassphrase(passphrase) {
-    const r = await load();
-    if (r.mode !== 'passphrase') return;
+    if ((await load()).mode !== 'passphrase') return;
     if (!memKey && !(await this.unlock(passphrase))) throw new Error('Wrong passphrase');
-    const values = {};
-    for (const [id, it] of Object.entries(r.items)) values[id] = await decryptWith(memKey, it.box);
-    const key = await newDeviceKey();
-    for (const [id, it] of Object.entries(r.items)) it.box = await encryptWith(key, values[id]);
-    r.mode = 'device';
-    r.deviceKey = key;
-    delete r.salt;
-    delete r.check;
-    memKey = null;
-    clearTimeout(idleTimer);
-    await persist();
+    await write(async r => {
+      const values = {};
+      for (const [id, it] of Object.entries(r.items)) values[id] = await decryptWith(memKey, it.box);
+      const key = await newDeviceKey();
+      for (const [id, it] of Object.entries(r.items)) it.box = await encryptWith(key, values[id]);
+      r.mode = 'device';
+      r.deviceKey = key;
+      delete r.salt;
+      delete r.check;
+      delete r.recovery;
+      memKey = null;
+      clearTimeout(idleTimer);
+    });
   },
   async setIdleMinutes(mins) {
-    const r = await load();
-    r.idleMinutes = Math.max(1, Math.min(1440, Number(mins) || DEFAULT_IDLE_MINUTES));
-    await persist();
+    await write(r => {
+      r.idleMinutes = clampIdle(mins);
+    });
     bumpIdle();
   },
   async changePassphrase(newPassphrase, { idleMinutes } = {}) {
-    if (!newPassphrase || String(newPassphrase).length < 8)
-      throw new Error('Use a passphrase of at least 8 characters');
-    const r = await load();
-    if (r.mode !== 'passphrase') throw new Error('No passphrase is set');
-    if (!memKey) throw new Error('Unlock the vault first');
-    const values = {};
-    for (const [id, it] of Object.entries(r.items)) values[id] = await decryptWith(memKey, it.box);
-    const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
-    const key = await deriveKey(newPassphrase, salt);
-    for (const [id, it] of Object.entries(r.items)) it.box = await encryptWith(key, values[id]);
-    r.salt = salt;
-    r.check = await encryptWith(key, CHECK_TEXT);
-    if (idleMinutes) r.idleMinutes = Math.max(1, Math.min(1440, Number(idleMinutes) || DEFAULT_IDLE_MINUTES));
-    memKey = key;
-    await persist();
+    checkPassphrase(newPassphrase);
+    await load();
+    await write(async r => {
+      if (r.mode !== 'passphrase') throw new Error('No passphrase is set');
+      if (!memKey) throw new Error('Unlock the vault first');
+      memKey = await rekey(r, memKey, newPassphrase);
+      if (idleMinutes) r.idleMinutes = clampIdle(idleMinutes);
+    });
+    bumpIdle();
+  },
+
+  // ---- recovery key ----
+  /** Makes (or replaces) the recovery key. Needs the passphrase, not only an unlocked vault. */
+  async createRecoveryKey(passphrase) {
+    const code = newRecoveryCode();
+    await load();
+    await write(async r => {
+      if (r.mode !== 'passphrase') throw new Error('No passphrase is set');
+      const { bits, key } = await derive(passphrase, r.salt);
+      try {
+        await decryptWith(key, r.check);
+      } catch (e) {
+        throw new Error('Wrong passphrase');
+      }
+      r.recovery = await makeRecovery(code, bits, key, r.salt);
+      memKey = key;
+    });
+    bumpIdle();
+    return code;
+  },
+  /** Forgotten passphrase: the recovery key sets a new one and keeps every secret. */
+  async recover(recoveryKey, newPassphrase) {
+    checkPassphrase(newPassphrase);
+    await load();
+    await write(async r => {
+      if (!hasRecovery(r)) throw new Error('This vault has no recovery key');
+      let oldKey;
+      try {
+        const middle = fromB64(await decryptWith(await recoveryCodeKey(recoveryKey), r.recovery.codeBox));
+        oldKey = await importKey(fromB64(await decryptWith(await importKey(middle), r.recovery.wrap)));
+        await decryptWith(oldKey, r.check);
+      } catch (e) {
+        throw new Error('Wrong recovery key');
+      }
+      memKey = await rekey(r, oldKey, newPassphrase);
+    });
     bumpIdle();
   },
   /** Erases all saved secrets and returns the vault to device mode (recovery for a forgotten passphrase). */
@@ -367,7 +499,9 @@ export const vault = {
     clearTimeout(idleTimer);
     idleTimer = null;
     memKey = null;
-    record = emptyRecord();
-    await persist();
+    await write(r => {
+      Object.keys(r).forEach(k => delete r[k]);
+      Object.assign(r, emptyRecord());
+    });
   },
 };

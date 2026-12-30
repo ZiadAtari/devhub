@@ -192,6 +192,7 @@ export function attachSearchSuggestions(input, opts = {}) {
 
   input.setAttribute('aria-expanded', 'false');
   input.addEventListener('focus', onFocus);
+  input.addEventListener('click', onFocus);
   wrap.addEventListener('focusout', onFocusOut);
   input.addEventListener('input', onInput);
   input.addEventListener('keydown', onKeyDown);
@@ -204,6 +205,7 @@ export function attachSearchSuggestions(input, opts = {}) {
     refresh: () => renderChips(),
     destroy() {
       input.removeEventListener('focus', onFocus);
+      input.removeEventListener('click', onFocus);
       wrap.removeEventListener('focusout', onFocusOut);
       input.removeEventListener('input', onInput);
       input.removeEventListener('keydown', onKeyDown);

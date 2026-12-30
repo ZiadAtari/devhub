@@ -46,11 +46,12 @@ export function openCustomizeDialog(initialTab = 'themes') {
     const a = document.activeElement;
     if (!a || !root || !root.contains(a)) return null;
     if (a.id) return `#${CSS.escape(a.id)}`;
-    for (const attr of ['data-tab', 'data-theme-id', 'data-theme-filter', 'data-cu-toggle', 'data-k', 'data-preset']) {
-      const val = a.getAttribute(attr);
-      if (val !== null) return `[${attr}="${CSS.escape(val)}"]`;
-    }
-    return null;
+    // Toggles carry different data- attributes per section, so match on all of them.
+    const data = [...a.attributes].filter(x => x.name.startsWith('data-'));
+    const sel = (data.length ? data : [...a.attributes].filter(x => x.name === 'aria-label' || x.name === 'value'))
+      .map(x => `[${x.name}="${CSS.escape(x.value)}"]`)
+      .join('');
+    return sel ? a.tagName.toLowerCase() + sel : null;
   }
 
   function mountShell() {

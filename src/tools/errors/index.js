@@ -264,7 +264,7 @@ DevHub.register({
         ${a.ex.length > 1 ? `<div class="err-chain">${a.ex.map((e, i) => `<div class="${e === root ? 'root' : ''}"><span class="faint">${i === 0 ? 'thrown' : 'caused by'}</span> <b>${esc(e.type)}</b> ${esc(e.msg.slice(0, 160))}${e === root ? ' <span class="chip ok" style="height:20px">root cause</span>' : ''}</div>`).join('')}</div>` : ''}
         ${a.firstApp ? `<div class="err-start">${icon('arrow', 14)} <span>Start here:</span> <code>${esc(shortPath(a.firstApp.file))}${a.firstApp.line ? ':' + a.firstApp.line : ''}${a.firstApp.col ? ':' + a.firstApp.col : ''}</code>${a.firstApp.fn ? ` <span class="muted">in ${esc(a.firstApp.fn)}</span>` : ''}<button class="btn sm ghost icon" data-copy-text="${esc(a.firstApp.file + (a.firstApp.line ? ':' + a.firstApp.line : ''))}" title="Copy path" aria-label="Copy path">${icon('copy', 13)}</button></div>` : ''}
         ${a.rep.length ? `<div class="msg warn">${icon('repeat', 14)} <b>Recursion:</b> <code>${esc(a.rep[0][0].split('|')[0] || a.rep[0][0].split('|')[1])}</code> appears ${a.rep[0][1]} times. Look for a missing stop condition.</div>` : ''}
-        ${a.facts.length ? `<div class="err-facts">${a.facts.map(f => `<span class="chip${f.tool ? ' link' : ''}" ${f.tool ? `data-send="${f.tool}" data-v="${esc(f.v)}" title="Open in ${esc(DevHub.byId[f.tool] ? DevHub.byId[f.tool].name : '')}"` : ''}>${esc(f.k)}: <b class="mono">${esc(f.v)}</b></span>`).join('')}</div>` : ''}
+        ${a.facts.length ? `<div class="err-facts">${a.facts.map(f => `<span class="chip${f.tool ? ' link' : ''}" ${f.tool ? `role="button" tabindex="0" data-send="${f.tool}" data-v="${esc(f.v)}" title="Open in ${esc(DevHub.byId[f.tool] ? DevHub.byId[f.tool].name : '')}"` : ''}>${esc(f.k)}: <b class="mono">${esc(f.v)}</b></span>`).join('')}</div>` : ''}
       </div>`;
       if (a.kb.length)
         h += a.kb
@@ -305,6 +305,13 @@ DevHub.register({
     out.addEventListener('click', e => {
       const s = e.target.closest('[data-send]');
       if (s) DevHub.send(s.dataset.send, s.dataset.v);
+    });
+    out.addEventListener('keydown', e => {
+      const s = e.target.closest('[data-send]');
+      if (s && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        s.click();
+      }
     });
     inp.addEventListener('input', DevHub.debounce(render, 120));
     $('#er-sample', el).onclick = () => {

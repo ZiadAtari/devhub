@@ -5,10 +5,10 @@ on:
   push:
     branches: [main, dev]
     tags: ['v*']
-  workflow_dispatch: # Actions > CI > Run workflow: releases main again if its version has no tag yet
+  workflow_dispatch: # Actions > CI > Run workflow: on main, releases again if its version has no tag yet. On dev, republishes the dev build
 
 # Read-only by default, so pull requests (forks included) can't write to the repo.
-# Only the release job asks for more, and it never runs on pull requests.
+# Only the release and dev-build jobs ask for more, and they never run on pull requests.
 permissions:
   contents: read
 
@@ -165,6 +165,51 @@ jobs:
             }
             process.exit(ok ? 0 : 1);
           '
+
+  # Publishes the full build of dev as the "Dev build" pre-release after each merge, once the checks pass.
+  # There is one such release, on the moving tag dev-build, so its download link never changes.
+  # It is a pre-release, so it is never the "Latest" release. Its tag doesn't start with v, so it
+  # stays clear of the versioned releases below and of the tag ruleset.
+  dev-build:
+    name: Publish dev build
+    needs: [checks, build]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: DevHub
+          path: dist
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: dev-build
+        run: |
+          {
+            echo "The newest build of the \`dev\` branch, from commit $GITHUB_SHA. Each merge into \`dev\` replaces it."
+            echo
+            echo "It holds unreleased changes. For daily use, take the [latest release](https://github.com/$GH_REPO/releases/latest)."
+          } > notes.md
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" dist/DevHub.html --prerelease --latest=false \
+              --target "$GITHUB_SHA" --title "Dev build" --notes-file notes.md
+            exit 0
+          fi
+          # A re-run of an old run must not replace a newer build.
+          if [ "$(gh api "repos/$GH_REPO/compare/$TAG...$GITHUB_SHA" --jq .status)" = behind ]; then
+            echo "The published dev build is newer than this commit, nothing to do."
+            exit 0
+          fi
+          gh release upload "$TAG" dist/DevHub.html --clobber
+          gh release edit "$TAG" --prerelease --latest=false --title "Dev build" --notes-file notes.md
+          # Last, because only the tag and the source archives depend on it. GitHub can refuse this for
+          # a commit whose workflow files differ from the default branch.
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null ||
+            echo "::warning::The dev build was updated, but its tag still points to an older commit."
 
   # Releases. Maintainers release by merging a PR from dev into main that raises the version
   # (see docs/versioning.md). Pushes to dev never release. A push to main whose package.json version has no vX.Y.Z tag yet creates

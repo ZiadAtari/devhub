@@ -129,7 +129,7 @@ function stepL(base, deltaL, scaleC = 1) {
 
 export function deriveTokensFromSeed(seed = {}, scheme = 'dark') {
   const isLight = scheme === 'light';
-  const rawCanvas = parseHex(seed.canvas) ? rgbToHex(...parseHex(seed.canvas)) : isLight ? '#f2f0ea' : '#131518';
+  const rawCanvas = parseHex(seed.canvas) ? rgbToHex(...parseHex(seed.canvas)) : isLight ? '#f3f4f6' : '#131518';
   const canvasOk = hexToOklch(rawCanvas);
 
   const rawPanel = parseHex(seed.panel)
@@ -267,9 +267,9 @@ export function extractSeedsFromRgbSamples(samples = []) {
   if (!samples.length) {
     return {
       light: {
-        canvas: '#f2f0ea',
+        canvas: '#f3f4f6',
         rail: '#1b1d21',
-        panel: '#faf9f5',
+        panel: '#ffffff',
         ink: '#16181b',
         accent: '#c84214',
         accent2: '#294c73',
@@ -282,7 +282,7 @@ export function extractSeedsFromRgbSamples(samples = []) {
         accent: '#ff6b35',
         accent2: '#6b9bd2',
       },
-      swatches: ['#131518', '#f2f0ea', '#ff6b35', '#6b9bd2'],
+      swatches: ['#131518', '#f3f4f6', '#ff6b35', '#6b9bd2'],
     };
   }
   const buckets = new Map();

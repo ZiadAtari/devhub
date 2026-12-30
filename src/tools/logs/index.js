@@ -140,7 +140,7 @@ function shape(e) {
 
 function looksLikeLog(lines) {
   const L = lines.filter(l => l.trim());
-  if (L.length < 3) return false;
+  if (L.length < 2) return false;
   const hits = L.filter(
     l =>
       /\b(TRACE|DEBUG|INFO|WARN(ING)?|ERROR|ERR|FATAL|CRITICAL|SEVERE|NOTICE)\b/i.test(l) ||
@@ -148,8 +148,17 @@ function looksLikeLog(lines) {
       /^\[?\d{4}-\d\d-\d\d[T ]\d\d:\d\d/.test(l) ||
       /^\w{3} [ \d]\d \d\d:\d\d:\d\d/.test(l),
   ).length;
+  // Two lines are little to go on, so both must start like a log line: a time, or an upper-case level.
+  if (L.length === 2)
+    return L.every(l =>
+      /^\s*(\[?\d{4}-\d\d-\d\d[T ]\d\d:\d\d|\w{3} [ \d]\d \d\d:\d\d:\d\d|\[?(TRACE|DEBUG|INFO|WARN(ING)?|ERROR|FATAL|CRITICAL)\]?[:\s])/.test(
+        l,
+      ),
+    );
   return hits / L.length > 0.5;
 }
+
+const groupKey = e => (e.lv || '') + '|' + shape(e);
 
 DevHub.register({
   id: 'logs',
@@ -166,7 +175,7 @@ DevHub.register({
   },
   render(el, ctx) {
     if (ctx.input != null) last = ctx.input;
-    const st = { lv: new Set(), q: '', re: false, group: store.get('log-group', false) };
+    const st = { lv: new Set(), g: '', q: '', re: false, group: store.get('log-group', false) };
     el.innerHTML = `<div class="row" style="margin-bottom:10px"><button class="btn" id="lg-open">${icon('upload', 14)} Open log file…</button><button class="btn ghost" id="lg-edit">${icon('note', 14)} Edit text</button><button class="btn ghost" id="lg-clear">Clear</button>
         <div class="spacer"></div><span class="faint" id="lg-name" style="font-size:12.5px"></span></div>
       <textarea class="input mono" id="lg-in" spellcheck="false" placeholder="Paste log output: plain text, JSON lines (pino, bunyan, zap, Serilog…), syslog, nginx/Apache access logs, docker/kubectl logs, logcat…" style="width:100%;min-height:150px"></textarea>
@@ -176,6 +185,7 @@ DevHub.register({
     let entries = [];
     function analyse() {
       last = inp.value;
+      st.g = ''; // a group belongs to the text it came from
       entries = parse(inp.value);
       inp.style.minHeight = entries.length ? '90px' : '150px';
       draw();
@@ -208,6 +218,7 @@ DevHub.register({
       const q = st.q.toLowerCase();
       const match = e =>
         (!st.lv.size || st.lv.has(e.lv || '—')) &&
+        (!st.g || groupKey(e) === st.g) &&
         (!st.q ||
           (rx
             ? rx.test(e.raw + '\n' + e.extra.join('\n'))
@@ -217,7 +228,7 @@ DevHub.register({
       const groups = new Map();
       entries.forEach(e => {
         if (!e.lv || ['ERROR', 'FATAL', 'WARN'].includes(e.lv)) {
-          const k = (e.lv || '') + '|' + shape(e);
+          const k = groupKey(e);
           const g = groups.get(k) || { k, lv: e.lv, s: shape(e), n: 0, first: e, lastE: e };
           g.n++;
           g.lastE = e;
@@ -254,28 +265,22 @@ DevHub.register({
             .join(
               '',
             )}${none ? `<button class="stat lg-lv${st.lv.has('—') ? ' on' : ''}" data-lv="—"><b>${none}</b>no level</button>` : ''}
-          <span class="faint" style="margin-left:auto;font-size:12.5px">${entries.length} entries${entries.some(e => e.extra.length) ? ` · ${entries.filter(e => e.extra.length).length} with stack traces` : ''}</span></div>
+          <span class="faint" style="margin-left:auto;font-size:12.5px">${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}${entries.some(e => e.extra.length) ? ` · ${entries.filter(e => e.extra.length).length} with stack traces` : ''}</span></div>
         ${hist}
         ${
           top.length
             ? `<div class="panel" style="margin-top:14px"><div class="panel-head"><h3>Repeated problems</h3><span class="faint" style="font-size:12.5px">warnings and errors grouped by message shape</span></div><div class="lg-groups">${top
                 .map(
                   g =>
-                    `<div class="lg-g" data-q="${esc(
-                      g.first.json
-                        ? g.first.msg.slice(0, 60)
-                        : g.s
-                            .split(/N|<|"…"/)[0]
-                            .trim()
-                            .slice(0, 60),
-                    )}"><span class="badge lg-badge lv-${g.lv} ${LV_TONE[g.lv] || ''}">${g.lv}</span><b class="mono">${g.n}×</b><span class="mono s">${esc(g.s)}</span><span class="faint">${g.first.t ? esc(new Date(g.first.t).toLocaleTimeString()) + (g.n > 1 && g.lastE.t ? '–' + esc(new Date(g.lastE.t).toLocaleTimeString()) : '') : 'line ' + g.first.n}</span></div>`,
+                    `<div class="lg-g" data-g="${esc(g.k)}"><span class="badge lg-badge lv-${g.lv} ${LV_TONE[g.lv] || ''}">${g.lv}</span><b class="mono">${g.n}×</b><span class="mono s">${esc(g.s)}</span><span class="faint">${g.first.t ? esc(new Date(g.first.t).toLocaleTimeString()) + (g.n > 1 && g.lastE.t ? '–' + esc(new Date(g.lastE.t).toLocaleTimeString()) : '') : 'line ' + g.first.n}</span></div>`,
                 )
                 .join('')}</div></div>`
             : ''
         }
         ${http.length ? httpPanel(http) : ''}
         <div class="row lg-filter"><div class="dh-search" style="--search-w:210px;--search-w-open:310px">${icon('search', 14)}<input class="input sm" id="lg-q" placeholder="Filter lines…" value="${esc(st.q)}"></div><label class="check" style="font-size:13px"><input type="checkbox" id="lg-re" ${st.re ? 'checked' : ''}> Regex</label>
-          ${st.lv.size || st.q ? `<button class="btn sm ghost" id="lg-reset">Reset filters</button>` : ''}<div class="spacer"></div><span class="faint" style="font-size:12.5px">${shown.length} shown${shown.length > 1500 ? ' (first 1500)' : ''}</span><button class="btn sm" id="lg-copy">${icon('copy', 13)} Copy shown</button></div>
+          ${st.g ? `<span class="chip mono lg-only" title="${esc(st.g.slice(st.g.indexOf('|') + 1))}">Only this group: ${esc(st.g.slice(st.g.indexOf('|') + 1, st.g.indexOf('|') + 61))}</span>` : ''}
+          ${st.lv.size || st.q || st.g ? `<button class="btn sm ghost" id="lg-reset">Reset filters</button>` : ''}<div class="spacer"></div><span class="faint" style="font-size:12.5px">${shown.length} shown${shown.length > 1500 ? ' (first 1500)' : ''}</span><button class="btn sm" id="lg-copy">${icon('copy', 13)} Copy shown</button></div>
         <div class="code-out lg-lines">${shown
           .slice(0, 1500)
           .map(
@@ -301,6 +306,7 @@ DevHub.register({
         rs.onclick = () => {
           st.lv.clear();
           st.q = '';
+          st.g = '';
           draw();
         };
       $('#lg-copy', out).onclick = () =>
@@ -368,6 +374,14 @@ DevHub.register({
       const code = e.target.closest('[data-code]');
       if (code) {
         DevHub.send('codes', code.dataset.code);
+        return;
+      }
+      const group = e.target.closest('[data-g]');
+      if (group) {
+        st.g = group.dataset.g;
+        st.q = '';
+        draw();
+        $('.lg-filter', out).scrollIntoView({ block: 'start', behavior: 'smooth' });
         return;
       }
       const g = e.target.closest('[data-q]');

@@ -5,7 +5,7 @@
 import Hub from './hub.js';
 import { $, $$, esc, debounce } from './util.js';
 import { icon, ICONS } from './icons.js';
-import { toast, modal, pickFile, confirmDialog } from './ui.js';
+import { toast, modal, modalStack, pickFile, confirmDialog } from './ui.js';
 import { customTools, confirmDeleteCustomTool, parseBuiltinToolRef, renderCustomToolView } from './custom-tools.js';
 import { initPermissionsSection, permissionSummaryHtml } from './permissions-ui.js';
 import { initSecretsSection, kindOptionsHtml, OFFLINE_KINDS } from './secrets-ui.js';
@@ -518,13 +518,26 @@ export function openToolBuilder(editIdOrMode = null, { onSaved } = {}) {
       render();
     };
 
-    const doSave = openAfter => {
+    const doSave = (openAfter, replace = false) => {
       try {
+        const taken = !isEdit && !replace && customTools.get(draft.id);
+        if (taken) {
+          confirmDialog({
+            title: `Replace "${taken.name}"?`,
+            message: `A custom tool with the ID "${draft.id}" already exists. Saving replaces it. To keep both, cancel and change the name or ID.`,
+            confirmLabel: 'Replace',
+            onConfirm: () => doSave(openAfter, true),
+          });
+          return;
+        }
         const saved = customTools.save(draft, { trust: true });
         toast(`${isEdit ? 'Updated' : 'Created'} ${saved.name}`);
         forceClose();
         if (onSaved) onSaved(saved);
-        if (openAfter) Hub.go(saved.id);
+        if (openAfter) {
+          while (modalStack.length) modalStack[modalStack.length - 1].close(); // Customize, under the builder
+          Hub.go(saved.id);
+        }
       } catch (err) {
         toast(err.message, 'error');
       }

@@ -213,25 +213,13 @@
   }
   .md pre.md-pre {
     margin: 0 0 6px;
-    padding: 22px 11px 9px;
+    padding: 10px 12px;
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     background: var(--bg2);
     font: 12.5px/1.5 var(--mono);
     white-space: pre-wrap;
     position: relative;
-  }
-  .md pre.md-pre::before {
-    content: attr(data-lang);
-    position: absolute;
-    top: 4px;
-    left: 11px;
-    font: 600 10.5px var(--mono);
-    color: var(--faint);
-    text-transform: lowercase;
-  }
-  .md pre.md-pre[data-lang='']::before {
-    content: 'code';
   }
   .md .callout-t {
     user-select: none;

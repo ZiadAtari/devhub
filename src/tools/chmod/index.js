@@ -94,7 +94,7 @@ DevHub.register({
           <div class="lbl" style="align-self:center">Special</div><label class="ch-cell sm"><input type="checkbox" data-bit="${0o4000}"><span>setuid</span></label><label class="ch-cell sm"><input type="checkbox" data-bit="${0o2000}"><span>setgid</span></label><label class="ch-cell sm"><input type="checkbox" data-bit="${0o1000}"><span>sticky</span></label></div>
         <div class="grid2" style="margin-top:16px"><div><div class="lbl">Octal</div><input class="input mono" id="cm-oct" style="width:100%;font-size:22px;height:48px;text-align:center"></div><div><div class="lbl">Symbolic</div><input class="input mono" id="cm-sym" style="width:100%;font-size:22px;height:48px;text-align:center"></div></div>
         <div id="cm-err"></div><div class="lbl" style="margin-top:16px">Commands</div><div id="cm-cmd" class="kv" style="grid-template-columns:120px 1fr auto"></div><div id="cm-warn"></div></div>
-      <div class="panel"><div class="panel-head"><h3>Common modes</h3></div><div class="cd-rows">${COMMON.map(([m, d]) => `<div class="cd-row" style="grid-template-columns:60px 120px 1fr;cursor:pointer" data-m="${m}"><code>${m}</code><span class="mono">${toSym(parseInt(m, 8))}</span><span>${esc(d)}</span></div>`).join('')}</div></div></div>`;
+      <div class="panel"><div class="panel-head"><h3>Common modes</h3></div><div class="cd-rows">${COMMON.map(([m, d]) => `<div class="cd-row" style="grid-template-columns:60px 120px 1fr;cursor:pointer" data-m="${m}" role="button" tabindex="0"><code>${m}</code><span class="mono">${toSym(parseInt(m, 8))}</span><span>${esc(d)}</span></div>`).join('')}</div></div></div>`;
     function draw(src) {
       store.set('chmod', mode);
       $$('[data-bit]', el).forEach(c => (c.checked = !!(mode & +c.dataset.bit)));
@@ -141,6 +141,13 @@ DevHub.register({
       if (r) {
         mode = parseInt(r.dataset.m, 8);
         draw();
+      }
+    });
+    el.addEventListener('keydown', e => {
+      const r = e.target.closest('[data-m]');
+      if (r && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        r.click();
       }
     });
     const tryIn = (fn, src) => e => {

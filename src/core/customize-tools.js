@@ -103,7 +103,8 @@ export function renderToolsSection(body, { rerender, getState, modal: m }) {
   );
   const fSelCount = filtered.filter(t => st.selectedTools.has(t.id)).length;
   const allFSel = filtered.length > 0 && fSelCount === filtered.length;
-  const selCount = st.selectedTools.size;
+  const selCount = fSelCount; // bulk buttons act only on the tools the filter shows
+  st.shownSelected = filtered.filter(t => st.selectedTools.has(t.id)).map(t => t.id);
   const hasBuilder = Boolean(Hub.openToolBuilder && Hub.customTools);
   const opt = p =>
     `<option value="${esc(p.id)}"${curSelId === p.id ? ' selected' : ''}>${esc(p.name)} (${p.tools.length})${keyOfIds(p.tools) === curVisKey ? ' · active' : ''}</option>`;
@@ -325,13 +326,13 @@ export function renderToolsSection(body, { rerender, getState, modal: m }) {
       st.kitFilter = kit.dataset.kitFilter || '';
       return rerender();
     }
-    if (t.closest('#cu-sel-del')) return confirmDeleteTools([...st.selectedTools]);
+    if (t.closest('#cu-sel-del')) return confirmDeleteTools([...(st.shownSelected || [])]);
     if (t.closest('#cu-sel-show') || t.closest('#cu-sel-hide')) {
       const hide = !!t.closest('#cu-sel-hide'),
-        ids = [...st.selectedTools];
+        ids = [...(st.shownSelected || [])];
       if (!ids.length) return;
       Hub.setManyHidden(ids, hide);
-      st.selectedTools.clear();
+      ids.forEach(id => st.selectedTools.delete(id));
       st.selectedPreset = null;
       toast(`${hide ? 'Hid' : 'Shown'} ${ids.length}`);
       return rerender();

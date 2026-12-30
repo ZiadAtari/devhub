@@ -54,12 +54,15 @@ const RANGES = [
   ['240.0.0.0/4', 'Reserved'],
   ['255.255.255.255/32', 'Broadcast'],
 ];
-const kindOf = n => {
+// The type of an address, or of a whole block from n to end.
+export const kindOf = (n, end = n) => {
+  let partly = false;
   for (const [c, k] of RANGES) {
     const r = parse(c);
-    if (n >= r.net && n <= r.bc) return k;
+    if (n >= r.net && end <= r.bc) return k;
+    if (n <= r.bc && end >= r.net) partly = true;
   }
-  return 'Public';
+  return partly ? 'Mixed: public and special-purpose addresses' : 'Public';
 };
 const bin = n =>
   n
@@ -119,7 +122,7 @@ DevHub.register({
         ['Broadcast', c.p >= 31 ? '—' : toIp(c.bc)],
         ['Usable hosts', `${toIp(first)} – ${toIp(lastH)}`],
         ['Host count', hosts.toLocaleString() + (c.p < 31 ? ` (${c.size.toLocaleString()} addresses)` : '')],
-        ['Type', kindOf(c.net)],
+        ['Type', kindOf(c.net, c.bc)],
         ['Binary IP', bin(c.ip)],
         ['Binary mask', bin(c.mask)],
       ];

@@ -1,4 +1,13 @@
 @layer tool {
+  .cu-split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+  /* one column in a split pane or a narrow window */
+  @container pane (max-width: 700px) {
+    .cu-split {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   .cu-hrow {
     display: grid;
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) auto;

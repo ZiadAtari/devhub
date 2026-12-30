@@ -130,11 +130,15 @@ export function parseCSV(text, delim, typed = true) {
   }
   const data = out.filter(r => r.length > 1 || r[0] !== '');
   if (!data.length) return [];
-  const seen = {},
-    head = data[0].map((h, i) => {
-      h = h.trim() || 'col' + (i + 1);
-      seen[h] = (seen[h] || 0) + 1;
-      return seen[h] > 1 ? h + '_' + seen[h] : h;
+  // Repeated headers get _2, _3…, skipping names that another column already has, so no column is lost.
+  const names = data[0].map((h, i) => h.trim() || 'col' + (i + 1));
+  const taken = new Set(names),
+    used = new Set(),
+    head = names.map(h => {
+      let name = h;
+      for (let n = 2; used.has(name); n++) if (!taken.has(h + '_' + n)) name = h + '_' + n;
+      used.add(name);
+      return name;
     });
   // Extra cells beyond the header row get colN keys instead of being dropped.
   return data
@@ -269,10 +273,10 @@ export function parseEnv(text) {
     if (!m) throw Object.assign(new Error('Expected KEY=value'), { line: i + 1 });
     let v = m[2].trim();
     if (/^"/.test(v))
+      // one pass, so an escaped backslash followed by n stays a backslash and an n
       v = v
         .replace(/^"((?:[^"\\]|\\.)*)".*$/, '$1')
-        .replace(/\\n/g, '\n')
-        .replace(/\\"/g, '"');
+        .replace(/\\([\\"nrt])/g, (_, c) => (c === 'n' ? '\n' : c === 'r' ? '\r' : c === 't' ? '\t' : c));
     else if (/^'/.test(v)) v = v.replace(/^'([^']*)'.*$/, '$1');
     else v = v.replace(/\s+#.*$/, '');
     o[m[1]] = v;
@@ -377,7 +381,9 @@ export function parseLoose(text) {
       const m = /^[\w$]+/.exec(s.slice(i))[0];
       i += m.length;
       const isKey = /^\s*:/.test(s.slice(i));
-      out += isKey ? JSON.stringify(m) : m === 'undefined' || m === 'NaN' || m === 'Infinity' ? 'null' : m;
+      const noJSON = !isKey && (m === 'undefined' || m === 'NaN' || m === 'Infinity');
+      if (noJSON) out = out.replace(/[-+]\s*$/, ''); // -Infinity becomes null, not -null
+      out += isKey ? JSON.stringify(m) : noJSON ? 'null' : m;
       continue;
     }
     if (c === ',') {

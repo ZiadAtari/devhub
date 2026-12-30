@@ -288,14 +288,14 @@ const SNAPSHOT_DEFAULTS = {
     err: '#eb6767',
   },
   light: {
-    bg: '#f2f0ea',
-    bg2: '#e6e3da',
-    panel: '#faf9f5',
-    panel2: '#edeae1',
+    bg: '#f3f4f6',
+    bg2: '#e8eaee',
+    panel: '#ffffff',
+    panel2: '#f7f8fa',
     text: '#16181b',
     muted: '#4f5359',
     faint: '#747880',
-    border: '#d7d3c8',
+    border: '#dfe2e7',
     border2: '#bdb8aa',
     accent: '#c84214',
     accentWeak: '#c842141a',
@@ -461,6 +461,17 @@ export const themes = {
   },
   activePref() {
     return activePref;
+  },
+  /** Returns a function that puts the chosen theme back, including the per-scheme picks "system" uses. */
+  rememberChoice() {
+    const pref = activePref;
+    const keys = ['theme-last-dark', 'theme-last-light', SCHEME_KEY];
+    const old = keys.map(k => store.get(k, null));
+    return () => {
+      keys.forEach((k, i) => (old[i] == null ? store.del(k) : store.set(k, old[i])));
+      activeScheme = store.get(SCHEME_KEY, activeScheme);
+      this.apply(pref, true);
+    };
   },
   activeId() {
     return appliedThemeId;

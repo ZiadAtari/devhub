@@ -3,11 +3,11 @@
    and the side panel (properties, linked tickets, context, mentions).
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { confirmDialog, promptDialog } from '../../core/ui.js';
 import { createEditor, wireMarkup } from '../../lib/editor.js';
 import { render, toSlack, toJira, safeUrl } from '../../lib/markup.js';
 import {
   DB,
-  STATUSES,
   PRI,
   LINKS,
   LINK_ORDER,
@@ -24,6 +24,9 @@ import {
 const { $, esc, icon, toast, modal, fmtDate, go } = DevHub;
 
 export const hooks = { refresh() {} };
+// Text typed into a ticket but not added yet. Kept while the page is open, so closing the dialog loses nothing.
+export const drafts = new Map();
+const DRAFT_INPUTS = ['#cl-add', '#tk-subadd input', '#ln-target', '#res-in', '#res-name'];
 const mdOpts = () => ({ refs: id => DB.ref(id), refPattern: DB.refPattern() });
 export const renderMd = src => render(src, mdOpts());
 export const editorOpts = extra =>
@@ -35,7 +38,7 @@ export const editorOpts = extra =>
         q = q.toLowerCase();
         return DB.all()
           .filter(t => !t.archived && (!q || t.id.toLowerCase().includes(q) || t.title.toLowerCase().includes(q)))
-          .sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.updated - a.updated)
+          .sort((a, b) => DB.isDone(a) - DB.isDone(b) || b.updated - a.updated)
           .map(t => DB.ref(t.id));
       },
       mentions: () => DB.mentions(),
@@ -44,7 +47,7 @@ export const editorOpts = extra =>
   );
 
 export function chipFor(t) {
-  return `<button type="button" class="tk-chip${t.status === 'done' ? ' done' : ''}" data-open="${esc(t.id)}" title="${esc(t.id + ' · ' + statusName(t.status))}"><span class="sdot s-${t.status}"></span><span class="tid">${esc(t.id)}</span><span class="tk-chip-t">${esc(t.title || 'Untitled')}</span></button>`;
+  return `<button type="button" class="tk-chip${DB.isDone(t) ? ' done' : ''}" data-open="${esc(t.id)}" title="${esc(t.id + ' · ' + statusName(t.status))}"><span class="sdot s-${esc(t.status)} sr-${esc(DB.roleOf(t))}"></span><span class="tid">${esc(t.id)}</span><span class="tk-chip-t">${esc(t.title || 'Untitled')}</span></button>`;
 }
 
 export function copyContext(t, fmt) {
@@ -72,11 +75,18 @@ export function openTicket(id, isNew, trail) {
   const t = DB.get(id);
   if (!t) return toast('Ticket ' + id + ' not found', 'error');
   trail = trail || [];
-  let jumping = false;
+  let jumping = false,
+    saveDraft = () => {},
+    unwatch = () => {};
+  const opened = JSON.stringify([t.status, t.priority, t.due, t.tags]);
   const m = modal({
     cls: 'tk-modal',
     onClose() {
+      unwatch();
+      saveDraft();
       const empty =
+        !drafts.has(t.id) &&
+        JSON.stringify([t.status, t.priority, t.due, t.tags]) === opened &&
         !t.title.trim() &&
         !t.desc.trim() &&
         !t.checklist.length &&
@@ -84,7 +94,7 @@ export function openTicket(id, isNew, trail) {
         !t.log.some(l => l.kind === 'note') &&
         !t.links.length &&
         !t.resources.length;
-      if (isNew && empty && DB.get(t.id)) DB.remove(t.id);
+      if (isNew && empty && DB.get(t.id) === t) DB.remove(t.id);
       if (!jumping) hooks.refresh();
     },
   });
@@ -135,7 +145,9 @@ export function openTicket(id, isNew, trail) {
       </div>
       <aside class="tk-side">
         <div class="props">
-          <label class="prop"><span>Status</span><select class="ghost-in" data-f="status">${STATUSES.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}</select></label>
+          <label class="prop"><span>Status</span><select class="ghost-in" data-f="status">${DB.columns()
+            .map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`)
+            .join('')}</select></label>
           <label class="prop"><span>Priority</span><select class="ghost-in" data-f="priority">${Object.entries(PRI)
             .map(([k, v]) => `<option value="${k}">${v}</option>`)
             .join('')}</select></label>
@@ -193,6 +205,7 @@ export function openTicket(id, isNew, trail) {
   $('[data-f=due]', B).value = t.due;
   $('[data-f=tags]', B).value = t.tags.join(', ');
   $('[data-f=people]', B).value = t.people.join(', ');
+  $('[data-f=people]', B).title = t.people.join(', ');
   const upd = patch => {
     DB.update(t.id, patch);
     renderMeta();
@@ -239,6 +252,7 @@ export function openTicket(id, isNew, trail) {
   $('[data-f=people]', B).addEventListener('change', e => {
     const people = normalizePeople(e.target.value);
     e.target.value = people.join(', ');
+    e.target.title = people.join(', ');
     upd({ people });
   });
   if (prev) $('#tk-back', B).addEventListener('click', () => jump(prev));
@@ -299,12 +313,14 @@ export function openTicket(id, isNew, trail) {
   );
 
   /* ---- description ---- */
+  let shownDesc = t.desc;
   const desc = createEditor(
     $('#tk-desc', B),
     editorOpts({
       value: t.desc,
       placeholder: 'Add a description…  Type # to link a ticket, - for a list, [ ] for a checklist',
       onChange: v => {
+        shownDesc = v;
         upd({ desc: v });
       },
       onRef: id => jump(id),
@@ -395,7 +411,7 @@ export function openTicket(id, isNew, trail) {
       // promote to a linked subtask
       const n = DB.create({
         title: c.text,
-        status: c.done ? 'done' : 'todo',
+        status: c.done ? DB.defaultStatus('done') : DB.defaultStatus('todo'),
         priority: t.priority,
         tags: t.tags.slice(),
       });
@@ -510,11 +526,19 @@ export function openTicket(id, isNew, trail) {
       editing = i;
       return renderLog();
     }
-    if (!confirm('Delete this note?')) return;
-    t.log.splice(i, 1);
-    upd({ log: t.log });
-    renderLog();
-    renderBackrefs();
+    const entry = t.log[i];
+    confirmDialog({
+      title: 'Delete this note?',
+      message: 'The note is removed from the ticket.',
+      onConfirm: () => {
+        const at = t.log.indexOf(entry);
+        if (at < 0) return;
+        t.log.splice(at, 1);
+        upd({ log: t.log });
+        renderLog();
+        renderBackrefs();
+      },
+    });
   });
   wireMarkup($('#log-list', B), { onRef: id => jump(id) });
   $('#log-list', B).addEventListener('change', e => {
@@ -533,7 +557,7 @@ export function openTicket(id, isNew, trail) {
   function renderLinks() {
     const groups = LINK_ORDER.map(type => [type, DB.linked(t, type).map(x => x.t)]).filter(([, ts]) => ts.length);
     const subs = DB.subtasks(t),
-      subDone = subs.filter(s => s.status === 'done').length;
+      subDone = subs.filter(s => DB.isDone(s)).length;
     $('#tk-links', B).innerHTML = groups
       .map(
         ([
@@ -564,7 +588,7 @@ export function openTicket(id, isNew, trail) {
     const inp = $('input', e.target),
       v = inp.value.trim();
     if (!v) return;
-    const n = DB.create({ title: v, status: 'todo', priority: t.priority, tags: t.tags.slice() });
+    const n = DB.create({ title: v, status: DB.defaultStatus('todo'), priority: t.priority, tags: t.tags.slice() });
     DB.link(n.id, 'parent', t.id);
     inp.value = '';
     renderLinks();
@@ -581,7 +605,7 @@ export function openTicket(id, isNew, trail) {
     let target = id && DB.get(id);
     if (!target) {
       if (id) return toast('No ticket ' + id, 'error');
-      target = DB.create({ title: v, status: 'todo' });
+      target = DB.create({ title: v, status: DB.defaultStatus('todo') });
       toast(`${target.id} created`);
     }
     const err = DB.link(t.id, type, target.id);
@@ -644,11 +668,16 @@ export function openTicket(id, isNew, trail) {
       return DevHub.copy(s ? s.body : r.value.replace(/^\$\s+/, ''));
     }
     if (b.hasAttribute('data-rename')) {
-      const v = prompt('Name (leave empty to show the value):', r.title || '');
-      if (v == null) return;
-      r.title = v.trim();
-      upd({ resources: t.resources });
-      return renderRes();
+      return promptDialog({
+        title: 'Name this context item',
+        message: 'Leave empty to show the value.',
+        value: r.title || '',
+        onConfirm: v => {
+          r.title = v.trim();
+          upd({ resources: t.resources });
+          renderRes();
+        },
+      });
     }
     if (b.hasAttribute('data-tosnip')) {
       const s = snippets.add({
@@ -744,5 +773,78 @@ export function openTicket(id, isNew, trail) {
     renderWork();
   }, 30000);
   if (isNew) title.focus();
+
+  /* ---- unsent text ---- */
+  const draft = drafts.get(t.id);
+  if (draft) {
+    if (draft.note) noteEd.set(draft.note);
+    DRAFT_INPUTS.forEach((q, i) => {
+      if (!draft.inputs[i]) return;
+      const el = $(q, B);
+      el.value = draft.inputs[i];
+      const form = el.closest('.side-form');
+      if (form) form.hidden = false;
+    });
+  }
+  saveDraft = () => {
+    const note = noteEd.value.trim() ? noteEd.value : '';
+    const inputs = DRAFT_INPUTS.map(q => $(q, B)?.value || '');
+    if (note || inputs.some(v => v.trim())) drafts.set(t.id, { note, inputs });
+    else drafts.delete(t.id);
+  };
+  // Esc in a field with text in it leaves the field; a second Esc closes the ticket.
+  B.addEventListener(
+    'keydown',
+    e => {
+      if (e.key !== 'Escape' || !DRAFT_INPUTS.some(q => e.target.matches(q)) || !e.target.value) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.target.blur();
+      m.box.focus();
+    },
+    true,
+  );
+
+  /* ---- changes from outside: another tab, the data file, a backup or an Undo ---- */
+  const syncOutside = () => {
+    if (DB.get(t.id) !== t) {
+      m.close();
+      toast(`${t.id} was deleted`, 'error');
+      return;
+    }
+    const busy = el => el === document.activeElement;
+    if (title.value !== t.title) {
+      title.value = t.title;
+      growTitle();
+    }
+    if (shownDesc !== t.desc) {
+      shownDesc = t.desc;
+      desc.set(t.desc);
+    }
+    const status = $('[data-f=status]', B);
+    status.innerHTML = DB.columns()
+      .map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`)
+      .join('');
+    status.value = t.status;
+    $('[data-f=priority]', B).value = t.priority;
+    dueEl.value = t.due;
+    dueEmpty();
+    for (const [f, v] of [
+      ['tags', t.tags.join(', ')],
+      ['people', t.people.join(', ')],
+    ]) {
+      const el = $(`[data-f=${f}]`, B);
+      if (!busy(el)) el.value = v;
+    }
+    renderMeta();
+    renderChecklist();
+    if (editing < 0) renderLog();
+    renderLinks();
+    renderRes();
+    renderBackrefs();
+    renderWork();
+  };
+  DB.reloaded.add(syncOutside);
+  unwatch = () => DB.reloaded.delete(syncOutside);
   requestAnimationFrame(() => setTimeout(() => B.firstElementChild?.classList.remove('tk-boot'), 0));
 }

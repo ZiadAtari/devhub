@@ -5,11 +5,19 @@ import { icon } from './icons.js';
 import { toast, modal, download, pickFile, confirmDialog } from './ui.js';
 import { themes } from './themes.js';
 import { validatePack } from './theme-schema.js';
+import { contrastRatio } from './color-engine.js';
 import { HEX6_RE } from './lib/guards.js';
 import { renderPackCard } from './pack-picker.js';
 import { appearance, ACCENT_SWATCHES } from './appearance.js';
 import { inspectPackCapabilities, openCapabilityReview } from './capabilities.js';
 import { graphicsMode, setGraphicsMode } from './graphics.js';
+
+// Below 2:1 even large text is very hard to make out.
+function unreadable() {
+  const s = themes.snapshot();
+  const c = s.theme || s;
+  return contrastRatio(c.text, c.bg) < 2;
+}
 
 export function renderAppearanceSection(body, { rerender, getState, modal: m }) {
   const st = getState(),
@@ -269,8 +277,25 @@ export function renderAppearanceSection(body, { rerender, getState, modal: m }) 
         const res = validatePack(f.text, { lenient: true });
         if (!res.ok) throw new Error(res.error);
         const applyImported = importOpts => {
+          const before = appearance.snapshot();
+          const restoreChoice = themes.rememberChoice();
           const th = themes.importTheme(f.text, true, importOpts);
           appearance.selectPack(th.id, { applyWorkspace: true });
+          if (unreadable()) {
+            restoreChoice();
+            appearance.restore(before);
+            rerender();
+            confirmDialog({
+              title: 'This theme is hard to read',
+              message: `${th.name} was imported, but its text has almost the same colour as its background. Apply it anyway?`,
+              confirmLabel: 'Apply anyway',
+              onConfirm: () => {
+                appearance.selectPack(th.id, { applyWorkspace: true });
+                rerender();
+              },
+            });
+            return;
+          }
           const warnings = th.warnings || [];
           toast(
             warnings.length

@@ -6,7 +6,7 @@ import { $, esc } from '../core/util.js';
 import { store } from '../core/storage.js';
 import { toast, confirmDialog } from '../core/ui.js';
 import { connection } from '../core/connection.js';
-import { passwordWrapHtml, wireEyeToggle } from '../core/secrets-ui.js';
+import { passwordWrapHtml, wireEyeToggle, showLocalFileWarning } from '../core/secrets-ui.js';
 import { credentialSlot } from './credential.js';
 
 const CFG_KEY = 'sync-rest-cfg';
@@ -29,7 +29,7 @@ async function doFetch(url, opts = {}) {
   const value = (await auth.value()).trim();
   if (value) headers.Authorization = value;
   const res = await fetch(url, { ...opts, headers });
-  if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+  if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status} ${res.statusText}`), { status: res.status });
   return res;
 }
 
@@ -41,6 +41,11 @@ export const restAdapter = {
   kind: 'remote',
   requiresNetwork: true,
   defaultHosts: [],
+
+  target() {
+    // presigned URLs carry a new signature each time: the file is the same
+    return getCfg().url.split('?')[0];
+  },
 
   status() {
     const c = getCfg();
@@ -68,7 +73,7 @@ export const restAdapter = {
       setCfg({ ...c, lastSync: Date.now(), lastError: '' });
       return text;
     } catch (e) {
-      if (String(e.message).includes('404')) return null;
+      if (e.status === 404) return null;
       setCfg({ ...c, lastError: e.message });
       throw e;
     }
@@ -106,7 +111,9 @@ export const restAdapter = {
     <div class="row" style="margin-top:10px">
       <button class="btn sm primary" id="rs-save">Save &amp; connect</button>
       ${c.url ? '<button class="btn sm ghost" id="rs-clear">Clear settings</button>' : ''}
-    </div>`;
+    </div>
+    <div data-local-warn></div>`;
+    showLocalFileWarning($('[data-local-warn]', el));
     wireEyeToggle($('#rs-auth-eye', el), () => $('#rs-auth', el));
     const methodSel = $('#rs-method', el);
     if (methodSel) methodSel.value = c.method === 'POST' ? 'POST' : 'PUT';
@@ -119,6 +126,8 @@ export const restAdapter = {
       } catch (e) {
         return toast('Enter a valid endpoint URL', 'error');
       }
+      const allowed = connection.isHostAllowed(url, { ignoreOffline: connection.canToggleOnline() });
+      if (!allowed.ok) return toast(allowed.reason, 'error');
       const typed = $('#rs-auth', el).value.trim();
       const method = $('#rs-method', el).value;
       const finishSave = async () => {

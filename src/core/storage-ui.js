@@ -6,17 +6,31 @@ import Hub from './hub.js';
 import { $, esc, todayStr } from './util.js';
 import { icon } from './icons.js';
 import { toast, modal, download, pickFile, confirmDialog } from './ui.js';
-import { store, data, dataFile, parseDataFile } from './storage.js';
+import { store, data, dataFile, parseDataFile, SHARED_DATA } from './storage.js';
 import { themes } from './themes.js';
+import { connection } from './connection.js';
+import { MAIN, projectId, readProjects } from './project-scope.js';
 import { VERSION } from './version.js';
 
 export async function exportBackup() {
   const packs = await themes.exportAllCustomPacks();
-  download(`devhub-backup-${todayStr()}.json`, data.serialize({ packs }));
+  download(`devhub-backup-${todayStr()}.json`, data.serialize({ packs, shared: true }));
   store.set('last-backup', Date.now());
   toast('Backup downloaded');
   dataFile.changed();
 }
+// A wrong type would be saved and then break the tool that reads it.
+export function backupProblem(items) {
+  const obj = v => v != null && typeof v === 'object' && !Array.isArray(v);
+  if (!obj(items)) return 'it holds no data';
+  if ('tasks' in items && !(obj(items.tasks) && Array.isArray(items.tasks.tasks) && items.tasks.tasks.every(obj)))
+    return 'the tickets are not a list';
+  if ('notes' in items && !obj(items.notes)) return 'the notes are not in the expected form';
+  if ('snippets' in items && !(obj(items.snippets) && Array.isArray(items.snippets.items)))
+    return 'the snippets are not a list';
+  return '';
+}
+
 export async function importBackup() {
   const f = await pickFile('.json,application/json');
   if (!f) return;
@@ -27,6 +41,8 @@ export async function importBackup() {
     return toast(e.message, 'error');
   }
   if (!incoming) return toast('That file is empty', 'error');
+  const problem = backupProblem(incoming.items);
+  if (problem) return toast(`That backup is damaged: ${problem}`, 'error');
   const parts = [];
   const taskCount = incoming.items?.tasks?.tasks?.length || 0;
   const noteCount = incoming.items?.notes ? Object.keys(incoming.items.notes).length : 0;
@@ -37,14 +53,29 @@ export async function importBackup() {
   if (snipCount) parts.push(`${snipCount} snippet${snipCount === 1 ? '' : 's'}`);
   if (packCount) parts.push(`${packCount} style pack${packCount === 1 ? '' : 's'}`);
   const summary = parts.length ? parts.join(', ') : 'saved data';
+  const project = readProjects();
+  const into = project.length > 1 ? ` into the project "${project.find(p => p.id === projectId()).name}"` : '';
   confirmDialog({
     title: 'Import backup?',
-    message: `Replace your current data with ${f.name} (${summary})? You can Undo right after importing.`,
+    message: `Import ${f.name} (${summary})${into}? Each kind of data in the file (tickets, notes, snippets) replaces what you have. Kinds that are not in the file stay. You can Undo right after importing.`,
     confirmLabel: 'Import backup',
     onConfirm: () => {
       const prevDoc = JSON.parse(JSON.stringify(data.doc));
+      // custom tools are shared by all projects, so they are not this project's to replace
+      const shared = {},
+        prevShared = {},
+        items = { ...incoming.items };
+      if (projectId() !== MAIN)
+        SHARED_DATA.forEach(k => {
+          if (!(k in items)) return;
+          shared[k] = items[k];
+          prevShared[k] = data.get(k, { items: [] });
+          delete items[k];
+        });
       const prevCustomPackIds = new Set(themes.list().map(t => t.id));
-      data.replace(Object.assign({}, incoming, { savedAt: Date.now() }), true);
+      data.replace(Object.assign({}, incoming, { items, savedAt: Date.now() }), true);
+      Object.entries(shared).forEach(([k, v]) => data.set(k, v));
+      connection.queueRemotePush();
       let restoredPacks = 0;
       const addedPackIds = [];
       if (Array.isArray(incoming.packs)) {
@@ -67,6 +98,8 @@ export async function importBackup() {
             label: 'Undo',
             run: () => {
               data.replace(prevDoc, false);
+              Object.entries(prevShared).forEach(([k, v]) => data.set(k, v));
+              connection.queueRemotePush();
               for (const id of addedPackIds) {
                 try {
                   themes.removeCustom(id);

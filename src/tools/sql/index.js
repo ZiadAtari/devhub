@@ -3,6 +3,7 @@
    mistakes (UPDATE without WHERE, = NULL, NOT IN with NULLs, unbalanced quotes…).
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { replaceText } from '../../lib/textarea.js';
 
 const { $, esc, icon, store } = DevHub;
 let last = '';
@@ -49,7 +50,7 @@ function tokenize(s) {
   // (Postgres JSON/array/regex ops, MySQL <=>) are single tokens so they are never split by a space.
   const t = [],
     re =
-      /(--[^\n]*|\/\*[\s\S]*?\*\/)|('(?:[^'\\]|\\[\s\S]|'')*'?|"(?:[^"]|"")*"?|`[^`]*`?|\[[^\]]*\]?|\$\$[\s\S]*?(?:\$\$|$))|(\d+(?:\.\d+)?(?:e[+-]?\d+)?)|([A-Za-z_][\w$]*|\$\d+|[:@]\w+|\?\w*)|(<=>|<@|@>|@@|#>>|#>|->>|->|!~\*|!~|~\*|<=|>=|<>|!=|::|\|\||&&|[(),;.*=<>+\-/%])|(\s+)|(.)/gi;
+      /(--[^\n]*|\/\*[\s\S]*?\*\/)|((?:(?<![\p{L}\p{N}_$])(?:[NEXB]|U&))?'(?:[^'\\]|\\[\s\S]|'')*'?|"(?:[^"]|"")*"?|`[^`]*`?|\[[^\]]*\]?|\$\$[\s\S]*?(?:\$\$|$))|(0x[\da-f]+|0b[01]+|(?:\d[\d_]*(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?(?![\p{L}_$]))|([\p{L}\p{N}_][\p{L}\p{M}\p{N}_$]*|\$\d+|@@[\p{L}_][\p{L}\p{N}_.]*|[:@][\p{L}\p{N}_]+|\?(?![|&])\w*)|(<=>|<@|@>|@@|@\?|#>>|#>|#-|->>|->|!~\*|!~|~\*|!<|!>|\?\||\?&|<<|>>|:=|<=|>=|<>|!=|::|\|\||&&|[(),;.*=<>+\-/%])|(\s+)|(.)/giu;
   let m;
   while ((m = re.exec(s))) {
     if (m[6]) continue;
@@ -425,16 +426,18 @@ DevHub.register({
     }
     function act(a) {
       if (a === 'clear') {
-        inp.value = '';
+        replaceText(inp, '');
         side();
         inp.focus();
         return;
       }
       if (!inp.value.trim()) return;
-      inp.value =
+      replaceText(
+        inp,
         a === 'minify'
           ? minify(inp.value)
-          : format(inp.value, { indent: ind(), upper: o.case === 'upper', lower: o.case === 'lower' });
+          : format(inp.value, { indent: ind(), upper: o.case === 'upper', lower: o.case === 'lower' }),
+      );
       side();
     }
     el.addEventListener('click', e => {

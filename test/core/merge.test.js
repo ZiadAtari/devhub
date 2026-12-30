@@ -78,6 +78,85 @@ describe('mergeTasks', () => {
     const m = mergeTasks(b, o, t);
     expect(m.tasks[0]).toMatchObject({ time: 50, title: 'renamed' });
   });
+  it('takes remote-only column edits over untouched local columns', () => {
+    const baseCols = [
+      { id: 'todo', name: 'To do', role: 'todo' },
+      { id: 'done', name: 'Done', role: 'done' },
+    ];
+    const remoteCols = [
+      { id: 'todo', name: 'Backlog', role: 'todo' },
+      { id: 'review', name: 'In review', role: 'active' },
+      { id: 'done', name: 'Done', role: 'done' },
+    ];
+    const b = { ...tasks([]), columns: baseCols };
+    const o = { ...tasks([]), columns: baseCols, savedAt: 10 };
+    const t = { ...tasks([]), columns: remoteCols, savedAt: 5 };
+    const m = mergeTasks(b, o, t);
+    expect(m.columns).toEqual(remoteCols);
+  });
+  it('takes local-only column edits over untouched remote columns', () => {
+    const baseCols = [
+      { id: 'todo', name: 'To do', role: 'todo' },
+      { id: 'done', name: 'Done', role: 'done' },
+    ];
+    const localCols = [
+      { id: 'todo', name: 'To do', role: 'todo' },
+      { id: 'done', name: 'Shipped', role: 'done' },
+    ];
+    const b = { ...tasks([]), columns: baseCols };
+    const o = { ...tasks([]), columns: localCols, savedAt: 5 };
+    const t = { ...tasks([]), columns: baseCols, savedAt: 10 };
+    const m = mergeTasks(b, o, t);
+    expect(m.columns).toEqual(localCols);
+  });
+  it('merges columns edited on both sides by id with newer savedAt winning conflicts', () => {
+    const baseCols = [
+      { id: 'todo', name: 'To do', role: 'todo' },
+      { id: 'doing', name: 'In progress', role: 'active' },
+      { id: 'done', name: 'Done', role: 'done' },
+    ];
+    const localCols = [
+      { id: 'todo', name: 'Ready', role: 'todo' },
+      { id: 'doing', name: 'Building', role: 'active' },
+      { id: 'done', name: 'Done', role: 'done' },
+      { id: 'qa', name: 'QA', role: 'active' },
+    ];
+    const remoteCols = [
+      { id: 'todo', name: 'To do', role: 'todo' },
+      { id: 'doing', name: 'Reviewing', role: 'active' },
+      { id: 'done', name: 'Shipped', role: 'done' },
+      { id: 'blocked', name: 'Waiting', role: 'blocked' },
+    ];
+    const b = { ...tasks([]), columns: baseCols };
+
+    // Remote newer wins conflict on `doing`
+    const mRemote = mergeTasks(
+      b,
+      { ...tasks([]), columns: localCols, savedAt: 5 },
+      { ...tasks([]), columns: remoteCols, savedAt: 9 },
+    );
+    expect(mRemote.columns).toEqual([
+      { id: 'todo', name: 'Ready', role: 'todo' },
+      { id: 'doing', name: 'Reviewing', role: 'active' },
+      { id: 'done', name: 'Shipped', role: 'done' },
+      { id: 'qa', name: 'QA', role: 'active' },
+      { id: 'blocked', name: 'Waiting', role: 'blocked' },
+    ]);
+
+    // Local newer wins conflict on `doing`
+    const mLocal = mergeTasks(
+      b,
+      { ...tasks([]), columns: localCols, savedAt: 12 },
+      { ...tasks([]), columns: remoteCols, savedAt: 9 },
+    );
+    expect(mLocal.columns).toEqual([
+      { id: 'todo', name: 'Ready', role: 'todo' },
+      { id: 'doing', name: 'Building', role: 'active' },
+      { id: 'done', name: 'Shipped', role: 'done' },
+      { id: 'qa', name: 'QA', role: 'active' },
+      { id: 'blocked', name: 'Waiting', role: 'blocked' },
+    ]);
+  });
 });
 
 describe('mergeDocs', () => {
@@ -116,5 +195,20 @@ describe('mergeDocs', () => {
   it('lets the newer side win for other values changed on both sides', () => {
     const m = mergeDocs(doc(1, { x: 'base' }), doc(5, { x: 'ours' }), doc(3, { x: 'theirs' }));
     expect(m.items.x).toBe('ours');
+  });
+});
+
+describe('mergeTasks column order', () => {
+  const cols = ids => ids.split('').map(id => ({ id, name: id, role: 'todo' }));
+  const merge = (ours, theirs) =>
+    mergeTasks({ columns: cols('abc') }, { columns: cols(ours), savedAt: 2 }, { columns: cols(theirs), savedAt: 3 })
+      .columns.map(c => c.id)
+      .join('');
+  it('keeps a reorder from either side when the other adds a column', () => {
+    expect(merge('abcd', 'cab')).toBe('cabd');
+    expect(merge('cab', 'abcd')).toBe('cabd');
+  });
+  it('lets the newer order win when both sides reorder', () => {
+    expect(merge('bac', 'cab')).toBe('cab');
   });
 });

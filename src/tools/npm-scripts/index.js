@@ -60,7 +60,13 @@ export function readScripts(text) {
       throw new Error('Paste package.json, its "scripts" block, or a JSON object of scripts. ' + e.message);
     }
   }
-  const s = j && typeof j.scripts === 'object' ? j.scripts : j;
+  // "name" and "version" mean this is a whole package.json, not a bare list of scripts.
+  const isPackage =
+    j &&
+    (['dependencies', 'devDependencies', 'private'].some(k => k in j) ||
+      /^\d+\.\d+/.test(String(j.version)) ||
+      (typeof j.name === 'string' && /^(@[\w.-]+\/)?[\w.-]+$/.test(j.name)));
+  const s = j && typeof j.scripts === 'object' ? j.scripts : isPackage ? null : j;
   if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('No scripts found.');
   // No prototype: a script named `constructor` or `toString` must not find Object's built-ins.
   return {

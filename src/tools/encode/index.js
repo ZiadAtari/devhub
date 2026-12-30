@@ -2,6 +2,7 @@
    ENCODE / DECODE
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { keepFields } from '../../lib/keep.js';
 
 const { $, esc, icon, utf8enc, toHex, fromHex, bytesToB64, b64ToBytes, b64url, bytesToText } = DevHub;
 const CODECS = {
@@ -89,7 +90,9 @@ DevHub.register({
       <div class="row" style="margin-top:12px"><button class="btn primary" data-copy="#ed-out">${icon('copy')} Copy output</button><button class="btn" id="ed-swap">${icon('swap')} Use output as input</button><button class="btn ghost" id="ed-clear">Clear</button><div class="spacer"></div><span class="faint" id="ed-len" style="font-size:12.5px"></span></div>`;
     const inp = $('#ed-in', el),
       out = $('#ed-out', el);
+    let failed = false;
     function run() {
+      failed = false;
       [...$('#ed-codec', el).children].forEach(b => b.classList.toggle('on', b.dataset.v === st.codec));
       [...$('#ed-dir', el).children].forEach(b => b.classList.toggle('on', b.dataset.v === st.dir));
       $('#ed-in-l', el).textContent = st.dir === 'enc' ? 'Plain text' : CODECS[st.codec].name;
@@ -105,6 +108,7 @@ DevHub.register({
         out.value = CODECS[st.codec][st.dir](inp.value);
         $('#ed-len', el).textContent = `${inp.value.length} → ${out.value.length} chars`;
       } catch (e) {
+        failed = true;
         out.value = '';
         $('#ed-err', el).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
       }
@@ -125,6 +129,8 @@ DevHub.register({
     });
     inp.addEventListener('input', run);
     $('#ed-swap', el).addEventListener('click', () => {
+      // after an error the output is empty, so swapping would erase the input
+      if (failed) return DevHub.toast('Fix the error first: there is no output to use', 'error');
       inp.value = out.value;
       st.dir = st.dir === 'enc' ? 'dec' : 'enc';
       run();
@@ -134,6 +140,7 @@ DevHub.register({
       run();
       inp.focus();
     });
+    const keep = keepFields(el, 'encode', ['#ed-in']);
     if (ctx.input != null) {
       // came from paste detection: guess the codec and decode
       const v = ctx.input.trim();
@@ -151,5 +158,6 @@ DevHub.register({
     }
     run();
     inp.focus();
+    return keep;
   },
 });

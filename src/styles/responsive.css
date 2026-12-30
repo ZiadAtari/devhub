@@ -43,9 +43,6 @@
     .jump {
       justify-content: center;
     }
-    .stats {
-      grid-template-columns: 1fr 1fr;
-    }
     .io,
     .grid2,
     .checks {

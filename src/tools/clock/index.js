@@ -4,6 +4,7 @@
    ============================================================================= */
 import DevHub from '../../core/hub.js';
 import './clock.css';
+import { promptDialog } from '../../core/ui.js';
 import {
   wall,
   offsetMinutes,
@@ -198,12 +199,18 @@ DevHub.register({
       if (b.dataset.del) zones.splice(i, 1);
       else if (b.dataset.up && i > 0) [zones[i - 1], zones[i]] = [zones[i], zones[i - 1]];
       else if (b.dataset.label) {
-        const v = prompt(
-          `Name for ${cityOf(zones[i].zone)} (a teammate, an office). Leave empty for the city.`,
-          zones[i].label,
-        );
-        if (v == null) return;
-        zones[i].label = v.trim().slice(0, 40);
+        const z = zones[i];
+        promptDialog({
+          title: `Name for ${cityOf(z.zone)}`,
+          message: 'A teammate or an office. Leave empty to show the city.',
+          value: z.label,
+          onConfirm: v => {
+            z.label = v.trim().slice(0, 40);
+            save();
+            renderAll();
+          },
+        });
+        return;
       }
       save();
       renderAll();
@@ -228,7 +235,11 @@ DevHub.register({
     };
     const setHours = () => {
       hours.start = +$('#wc-start', el).value;
-      hours.end = Math.max(hours.start + 1, +$('#wc-end', el).value);
+      hours.end = +$('#wc-end', el).value;
+      if (hours.end === hours.start) {
+        hours.end = (hours.start + 1) % 24;
+        $('#wc-end', el).value = hours.end;
+      }
       store.set('clock-hours', hours);
       renderGrid();
     };

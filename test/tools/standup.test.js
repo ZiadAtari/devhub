@@ -1,12 +1,26 @@
 import { describe, it, expect } from 'vitest';
-import { buildStandup, previousWorkday } from '../../src/tools/tasks/standup.js';
+import { buildStandup } from '../../src/tools/tasks/standup.js';
+import { previousWorkday, buildFocus } from '../../src/tools/tasks/focus.js';
 import { tasksHomeWidget } from '../../src/tools/tasks/home-widget.js';
 import { DB } from '../../src/tools/tasks/db.js';
 import DevHub from '../../src/core/hub.js';
 
 const at = s => new Date(s).getTime();
 const now = new Date('2026-12-09T09:00:00'); // a Wednesday
-const tk = (id, extra) => ({ id, title: 'Ticket ' + id, status: 'todo', priority: 3, due: '', log: [], ...extra });
+const fresh = at('2026-12-08T15:00:00');
+const stale = at('2026-12-03T15:00:00');
+const tk = (id, extra) => ({
+  id,
+  title: 'Ticket ' + id,
+  status: 'doing',
+  priority: 3,
+  due: '',
+  log: [],
+  links: [],
+  updated: fresh,
+  ...extra,
+});
+const under = id => ({ links: [{ type: 'parent', id }] });
 
 describe('previousWorkday', () => {
   it('skips the weekend', () => {
@@ -20,44 +34,115 @@ describe('previousWorkday', () => {
 });
 
 describe('buildStandup', () => {
-  const tasks = [
-    tk('T-1', { status: 'done', log: [{ at: at('2026-12-08T15:00:00'), kind: 'event', text: 'In progress → Done' }] }),
-    tk('T-2', {
-      status: 'doing',
-      log: [{ at: at('2026-12-08T11:00:00'), kind: 'note', text: '- [ ] Found the cache bug\nmore' }],
-    }),
-    tk('T-3', { status: 'todo', due: '2026-12-09' }),
-    tk('T-4', { status: 'blocked' }),
-    tk('T-5', { status: 'todo' }),
-    tk('T-6', { status: 'doing', log: [{ at: at('2026-12-01T10:00:00'), kind: 'note', text: 'old' }] }),
-    tk('T-7', { status: 'todo', due: '2026-12-01' }),
-  ];
-  const s = buildStandup(tasks, {
-    now,
-    blockers: t => (t.id === 'T-5' ? [{ id: 'T-4' }] : []),
-    dayName: () => 'Tuesday',
+  it('lists only tickets in progress and stalled ones', () => {
+    const s = buildStandup(
+      [
+        tk('T-1'),
+        tk('T-2', { updated: stale }),
+        tk('T-3', { status: 'blocked', log: [{ at: stale, kind: 'note', text: '- [ ] Waiting for vendor keys' }] }),
+        tk('T-4', { status: 'todo', due: '2026-12-09' }),
+        tk('T-5', { status: 'done' }),
+        tk('T-6', { status: 'backlog' }),
+        tk('T-7', { archived: true }),
+      ],
+      { now },
+    );
+    expect(s.text).toBe(
+      [
+        'Working on',
+        '- Ticket T-1',
+        '',
+        'Stalled',
+        '- Ticket T-2: no update since Dec 3',
+        '- Ticket T-3: blocked: Waiting for vendor keys',
+      ].join('\n'),
+    );
+    expect(s.markup.startsWith('*Working on*\n')).toBe(true);
+    expect(s.counts).toEqual({ done: 0, working: 1, stalled: 2 });
   });
 
-  it('lists what was done and worked on since the last working day', () => {
-    expect(s.markup).toContain('*Since Tuesday*\n- Done: T-1 Ticket T-1\n- T-2 Ticket T-2 (Found the cache bug)');
-    expect(s.markup).not.toContain('old');
-  });
-  it('lists today: in progress first, then due and overdue tickets', () => {
-    const today = s.markup.split('*Today*\n')[1].split('\n\n')[0];
-    expect(today).toBe(
-      ['- T-2 Ticket T-2', '- T-6 Ticket T-6', '- T-3 Ticket T-3 (due today)', '- T-7 Ticket T-7 (overdue)'].join('\n'),
+  it('puts subtasks under their top ticket with its progress', () => {
+    const s = buildStandup(
+      [
+        tk('T-1', { updated: stale }),
+        tk('T-2', under('T-1')),
+        tk('T-3', { status: 'done', ...under('T-1') }),
+        tk('T-4', { status: 'todo', ...under('T-1') }),
+        tk('T-5', under('T-4')),
+      ],
+      { now },
+    );
+    // the idle parent is the heading, not a stalled ticket: its subtasks are under way
+    expect(s.text).toBe(
+      ['Working on', '- Ticket T-1 (1/4 subtasks done)', '  - Ticket T-2', '  - Ticket T-5'].join('\n'),
     );
   });
-  it('lists blocked tickets and what they wait on', () => {
-    expect(s.markup).toContain('*Blocked*\n- T-4 Ticket T-4\n- T-5 Ticket T-5 (waiting on T-4)');
-    expect(s.counts).toEqual({ done: 1, worked: 1, today: 4, blocked: 2 });
+
+  it('lists what was finished today, and nothing finished earlier', () => {
+    const done = (id, when, extra) => tk(id, { status: 'done', doneAt: at(when), ...extra });
+    const s = buildStandup(
+      [
+        tk('T-1', { status: 'todo' }),
+        done('T-2', '2026-12-09T08:00:00', { due: '2026-12-01', ...under('T-1') }),
+        done('T-3', '2026-12-09T08:30:00', { archived: true }),
+        done('T-4', '2026-12-08T17:00:00'),
+      ],
+      { now },
+    );
+    expect(s.text).toBe(['Done today', '- Ticket T-1', '  - Ticket T-2', '- Ticket T-3'].join('\n'));
   });
-  it('puts the ticket being worked on first', () => {
-    const t = buildStandup(tasks, { now, active: 'T-6' }).markup;
-    expect(t.split('*Today*\n')[1].startsWith('- T-6')).toBe(true);
+
+  it('names what a ticket waits on and marks overdue work', () => {
+    const s = buildStandup([tk('T-1', { due: '2026-12-01' }), tk('T-2')], {
+      now,
+      blockers: t => (t.id === 'T-1' ? [{ id: 'T-9', title: 'Security review' }] : []),
+    });
+    expect(s.text).toContain('Stalled\n- Ticket T-1: blocked by Security review, overdue');
   });
+
+  it('never calls the ticket being worked on idle, and lists it first', () => {
+    const s = buildStandup([tk('T-1', { priority: 1 }), tk('T-2', { updated: stale })], { now, active: 'T-2' });
+    expect(s.text).toBe(['Working on', '- Ticket T-2', '- Ticket T-1'].join('\n'));
+  });
+
+  it('counts idle time in working days', () => {
+    const t = [tk('T-1', { updated: at('2026-12-04T12:00:00') })]; // Friday
+    const monday = new Date('2026-12-07T09:00:00');
+    expect(buildStandup(t, { now: monday }).counts.stalled).toBe(0);
+    expect(buildStandup(t, { now }).counts.stalled).toBe(1);
+  });
+
+  it('follows custom columns', () => {
+    const roles = { review: 'active', waiting: 'blocked', shipped: 'done' };
+    const s = buildStandup(
+      [tk('T-1', { status: 'review' }), tk('T-2', { status: 'waiting' }), tk('T-3', { status: 'shipped' })],
+      { now, roleOf: x => roles[x] },
+    );
+    expect(s.counts).toEqual({ done: 0, working: 1, stalled: 1 });
+  });
+
   it('says so when there is nothing', () => {
-    expect(buildStandup([], { now }).markup).toContain('Nothing recorded on tickets');
+    expect(buildStandup([], { now }).text).toBe('Nothing finished today, in progress or stalled.');
+  });
+});
+
+describe('buildFocus next list', () => {
+  it('holds three To do tickets and skips a parent whose subtask is listed', () => {
+    const f = buildFocus(
+      [
+        tk('T-1', { status: 'todo', priority: 1 }),
+        tk('T-2', { status: 'todo', ...under('T-1') }),
+        tk('T-3', { status: 'todo', priority: 2 }),
+        tk('T-4', { status: 'todo' }),
+        tk('T-5', { status: 'todo', priority: 4 }),
+      ],
+      { now },
+    );
+    expect(f.next.map(g => [g.root.id, g.subs.map(e => e.t.id)])).toEqual([
+      ['T-3', []],
+      ['T-1', ['T-2']],
+      ['T-4', []],
+    ]);
   });
 });
 
@@ -79,10 +164,9 @@ describe('tasksHomeWidget', () => {
       cleanup = tasksHomeWidget.render(box, { arg: '', go() {}, esc: DevHub.esc, icon: DevHub.icon });
       expect(box.querySelector('#hn-ed .rx-ed')).toBeTruthy();
       const suText = box.querySelector('#su-out').textContent;
-      expect(suText).toContain('Today');
-      expect(suText).toContain('Blocked');
-      expect(suText).toContain(a.id);
-      expect(suText).toContain(b.id);
+      expect(suText).toContain('Working on');
+      expect(suText).toContain('Stalled');
+      expect(suText).toContain('Blocked API task: blocked by Unblock dep');
       expect(box.querySelectorAll('.next-item').length).toBeGreaterThanOrEqual(1);
     } finally {
       document.execCommand = prevExec;

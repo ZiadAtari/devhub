@@ -200,9 +200,18 @@ function fixMojibake(s) {
     return null;
   }
 }
-function clean(s, o) {
+// The zero-width joiner and non-joiner are part of the text in emoji and in scripts such as Persian or Hindi.
+const EMOJI_JOIN = /(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic})/u;
+const SCRIPT_JOIN =
+  /(?<=(?![\p{sc=Latin}\p{sc=Greek}\p{sc=Cyrillic}])[\p{L}\p{M}])[\u200C\u200D](?=(?![\p{sc=Latin}\p{sc=Greek}\p{sc=Cyrillic}])[\p{L}\p{M}])/u;
+const KEPT_JOIN = new RegExp(`${EMOJI_JOIN.source}|${SCRIPT_JOIN.source}`, 'yu');
+const isKeptJoin = (s, i) => {
+  KEPT_JOIN.lastIndex = i;
+  return KEPT_JOIN.test(s);
+};
+export function clean(s, o) {
   if (o.bom) s = s.replace(/^﻿/, '');
-  if (o.zw) s = s.replace(/[​-‍⁠﻿­]/g, '');
+  if (o.zw) s = s.replace(/[​-‍⁠﻿­]/g, (c, at, all) => (isKeptJoin(all, at) ? c : ''));
   if (o.bidi) s = s.replace(/[‎‏‪-‮⁦-⁩]/g, '');
   if (o.nbsp) s = s.replace(/[  -   　]/g, ' ');
   if (o.smart)

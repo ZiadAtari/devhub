@@ -5,7 +5,7 @@
 import DevHub from '../../core/hub.js';
 import { parseLossless, sortLossless, stringifyLossless } from '../json/lossless.js';
 import './diff.css';
-import { diffArrays } from '../../lib/diff.js';
+import { diffArrays, unifiedPatch } from '../../lib/diff.js';
 
 const { $, esc, icon, store } = DevHub;
 let mem = { a: '', b: '' };
@@ -91,13 +91,13 @@ DevHub.register({
     let lastOps = null,
       la = [],
       lb = [];
-    function prep(s) {
+    function prep(s, side) {
       if (o.json) {
         // compare the text with sorted keys, not parsed values: parsing rounds big integers (…890 vs …891 looked equal)
         try {
           JSON.parse(s);
         } catch (e) {
-          throw new Error('Not valid JSON: ' + e.message);
+          throw new Error(`${side} is not valid JSON: ${e.message}`);
         }
         try {
           s = stringifyLossless(sortLossless(parseLossless(s)), 2);
@@ -107,6 +107,11 @@ DevHub.register({
       }
       return s === '' ? [] : s.replace(/\r\n?/g, '\n').split('\n'); // empty text has no lines (so a patch from it starts at -0,0)
     }
+    const lineKey = s => {
+      if (o.ws) s = s.replace(/\s+/g, ' ').trim();
+      if (o.cs) s = s.toLowerCase();
+      return s;
+    };
     function run() {
       mem = { a: A.value, b: B.value };
       store.set('diff-opts', o);
@@ -120,24 +125,26 @@ DevHub.register({
         return;
       }
       try {
-        la = prep(A.value);
-        lb = prep(B.value);
+        la = prep(A.value, 'Original');
+        lb = prep(B.value, 'Changed');
       } catch (e) {
+        lastOps = null; // no result, so no old summary and no old patch
+        $('#df-stat', el).innerHTML = '';
         out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
         return;
       }
-      const key = s => {
-        if (o.ws) s = s.replace(/\s+/g, ' ').trim();
-        if (o.cs) s = s.toLowerCase();
-        return s;
-      };
-      const ops = (lastOps = diffArrays(la.map(key), lb.map(key)));
+      const ops = (lastOps = diffArrays(la.map(lineKey), lb.map(lineKey)));
       const add = ops.filter(x => x.t === '+').length,
         del = ops.filter(x => x.t === '-').length;
       $('#df-stat', el).innerHTML =
         add || del
           ? `<div class="row" style="gap:8px;margin-bottom:10px"><span class="chip ok">+${add}</span><span class="chip err">−${del}</span><span class="faint" style="font-size:12.5px">${la.length} → ${lb.length} lines</span></div>`
           : `<div class="msg ok" style="margin:0 0 10px">${icon('check', 14)} No differences${o.ws || o.cs || o.json ? ' (with the options above)' : ''}.</div>`;
+      if (ops.gaveUp)
+        $('#df-stat', el).insertAdjacentHTML(
+          'beforeend',
+          '<div class="msg warn" style="margin:0 0 10px">These texts differ too much for a line-by-line match. The changed block is shown as all removed, then all added.</div>',
+        );
       // build rows: pair runs of - and + into "changed" rows
       const rows = [];
       for (let i = 0; i < ops.length;) {
@@ -201,28 +208,8 @@ DevHub.register({
     }
     function patch() {
       if (!lastOps) return '';
-      const lines = ['--- original', '+++ changed'],
-        ops = lastOps;
-      // group changes closer than 7 lines into one hunk, with 3 lines of context around it
-      const ch = ops.map((x, i) => (x.t === '=' ? -1 : i)).filter(i => i >= 0),
-        groups = [];
-      ch.forEach(i => {
-        const g = groups[groups.length - 1];
-        if (g && i - g[1] <= 7) g[1] = i;
-        else groups.push([i, i]);
-      });
-      for (const [f, l] of groups) {
-        const s0 = Math.max(0, f - 3),
-          seg = ops.slice(s0, Math.min(ops.length, l + 4)),
-          pre = ops.slice(0, s0);
-        const na = seg.filter(x => x.t !== '+').length,
-          nb = seg.filter(x => x.t !== '-').length,
-          a0 = pre.filter(x => x.t !== '+').length,
-          b0 = pre.filter(x => x.t !== '-').length;
-        lines.push(`@@ -${a0 + (na ? 1 : 0)},${na} +${b0 + (nb ? 1 : 0)},${nb} @@`); // a side with no lines starts at the line before the hunk
-        seg.forEach(x => lines.push(x.t === '=' ? ' ' + la[x.a] : x.t === '-' ? '-' + la[x.a] : '+' + lb[x.b]));
-      }
-      return lines.join('\n');
+      const eol = s => o.json || s === '' || /[\r\n]$/.test(s);
+      return unifiedPatch(la, lb, { eolA: eol(A.value), eolB: eol(B.value), key: lineKey });
     }
     $('#df-view', el).onclick = e => {
       const b = e.target.closest('button');
@@ -252,7 +239,11 @@ DevHub.register({
       [A.value, B.value] = [B.value, A.value];
       run();
     };
-    $('#df-patch', el).onclick = () => DevHub.copy(patch(), 'Unified patch copied');
+    $('#df-patch', el).onclick = () => {
+      run(); // the fields may have changed since the last delayed run
+      if (!lastOps) return DevHub.toast('Nothing to copy yet', 'error');
+      DevHub.copy(patch(), 'Unified patch copied');
+    };
     const deb = DevHub.debounce(run, 200);
     A.oninput = deb;
     B.oninput = deb;

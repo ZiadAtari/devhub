@@ -15,6 +15,82 @@ beforeEach(() => {
 });
 afterEach(() => vault._useBackend(null));
 
+describe('vault recovery key', () => {
+  const PASS = 'correct horse';
+  const setup = async () => {
+    await vault.save({ id: 'a', value: 'one' });
+    const code = await vault.enablePassphrase(PASS);
+    vault.lock();
+    return code;
+  };
+
+  it('sets a new passphrase and keeps the secrets', async () => {
+    const code = await setup();
+    expect(code).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
+    await vault.recover(` ${code.toLowerCase().replace(/-/g, ' ')} `, 'new passphrase');
+    expect(await vault.reveal('a')).toBe('one');
+    vault.lock();
+    expect(await vault.unlock(PASS)).toBe(false);
+    expect(await vault.unlock('new passphrase')).toBe(true);
+  });
+
+  it('does not store the recovery key', async () => {
+    const code = await setup();
+    const text = JSON.stringify(mem.peek());
+    expect(text).not.toContain(code);
+    expect(text).not.toContain(code.replace(/-/g, ''));
+  });
+
+  it('refuses a wrong key and changes nothing', async () => {
+    await setup();
+    const salt = String(mem.peek().salt);
+    await expect(vault.recover('0000-0000', 'new passphrase')).rejects.toThrow('Wrong recovery key');
+    expect(String(mem.peek().salt)).toBe(salt);
+    expect(vault.isLocked()).toBe(true);
+    expect(await vault.unlock(PASS)).toBe(true);
+  });
+
+  it('still works after a passphrase change and after a recovery', async () => {
+    const code = await setup();
+    await vault.unlock(PASS);
+    await vault.changePassphrase('second passphrase');
+    vault.lock();
+    await vault.recover(code, 'third passphrase');
+    vault.lock();
+    await vault.recover(code, 'fourth passphrase');
+    expect(await vault.reveal('a')).toBe('one');
+  });
+
+  it('adds a key to a passphrase vault without one, and replaces a lost key', async () => {
+    await setup();
+    delete mem.peek().recovery; // a vault from an earlier DevHub
+    vault._reset();
+    expect((await vault.load()).recovery).toBe(false);
+    await expect(vault.recover('x', 'new passphrase')).rejects.toThrow(/no recovery key/);
+    await expect(vault.createRecoveryKey('wrong one!')).rejects.toThrow('Wrong passphrase');
+    const first = await vault.createRecoveryKey(PASS);
+    const second = await vault.createRecoveryKey(PASS);
+    vault.lock();
+    await expect(vault.recover(first, 'new passphrase')).rejects.toThrow('Wrong recovery key');
+    await vault.recover(second, 'new passphrase');
+    expect(await vault.reveal('a')).toBe('one');
+  });
+
+  it('ignores a key that an older DevHub left behind after a passphrase change', async () => {
+    await setup();
+    mem.peek().salt = new Uint8Array(16).fill(7);
+    vault._reset();
+    expect((await vault.load()).recovery).toBe(false);
+  });
+
+  it('is removed with the passphrase', async () => {
+    await setup();
+    await vault.disablePassphrase(PASS);
+    expect(mem.peek().recovery).toBeUndefined();
+    expect((await vault.load()).recovery).toBe(false);
+  });
+});
+
 describe('vault (device mode)', () => {
   it('saves, lists without values and reveals', async () => {
     const meta = await vault.save({ id: 'gh-token', label: 'GitHub', kind: 'bearer', value: 'ghp_abcdefghijkl1234' });
@@ -112,5 +188,23 @@ describe('vault (passphrase mode)', () => {
     await vault.reset();
     expect(vault.state()).toMatchObject({ mode: 'device', locked: false });
     expect(await vault.list()).toEqual([]);
+  });
+});
+
+describe('two tabs on one vault', () => {
+  it('keeps a secret another tab added', async () => {
+    await vault.save({ id: 'mine', value: 'one' });
+    const rec = mem.peek();
+    await mem.set({ ...rec, items: { ...rec.items, theirs: { ...rec.items.mine, id: 'theirs' } } });
+    await vault.save({ id: 'mine-too', value: 'two' });
+    expect(Object.keys(mem.peek().items).sort()).toEqual(['mine', 'mine-too', 'theirs']);
+  });
+  it('locks when another tab set a passphrase, and keeps that passphrase', async () => {
+    await vault.save({ id: 'mine', value: 'one' });
+    const rec = mem.peek();
+    await mem.set({ ...rec, mode: 'passphrase', salt: new Uint8Array(16), check: rec.items.mine.box });
+    await vault.remove('mine');
+    expect(mem.peek().mode).toBe('passphrase');
+    expect((await vault.load()).locked).toBe(true);
   });
 });

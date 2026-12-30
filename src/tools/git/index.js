@@ -2,6 +2,7 @@
    GIT HELPERS: a branch name and a Conventional Commit message from a ticket,
    and a commit message linter.
    ============================================================================= */
+import { keepFields } from '../../lib/keep.js';
 import DevHub from '../../core/hub.js';
 import './git.css';
 import { TYPES, branchName, commitMessage, commitCommand, lintCommit } from './commit.js';
@@ -35,7 +36,7 @@ DevHub.register({
     const T = DevHub.tasks;
     const open = T
       ? T.all()
-          .filter(t => !t.archived && t.status !== 'done')
+          .filter(t => !t.archived && (T.isDone ? !T.isDone(t) : t.status !== 'done'))
           .sort((a, b) => (T.active() && T.active().id === a.id ? -1 : 0) || b.updated - a.updated)
       : [];
     const pref = store.get('git', { type: 'feat', style: 'prefix', conventional: true });
@@ -147,15 +148,22 @@ DevHub.register({
     });
 
     // the ticket being worked on, or the one in the address (#/git/T-12), is picked by default
+    const fields = ['#g-ticket', '#g-scope', '#g-subject', '#g-body', '#g-break', '#g-refs', '#g-lint-in'];
     const want = (ctx.arg && String(ctx.arg).toUpperCase()) || (T && T.active && T.active() && T.active().id);
     if (want && open.some(t => t.id === want)) {
       $('#g-ticket', el).value = want;
       pickTicket();
-    } else update();
+    }
+    // What you typed wins over the text filled in from the ticket. It is kept per ticket, so starting work
+    // on another one fills in that ticket again.
+    const keep = keepFields(el, 'git/' + (want || ''), fields);
+    update();
+    lint();
     if (ctx.input != null) {
       lin.value = ctx.input;
       lint();
       lin.focus();
     }
+    return keep;
   },
 });

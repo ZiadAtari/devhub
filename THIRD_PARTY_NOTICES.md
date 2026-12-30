@@ -21,7 +21,7 @@ but the colour values come from these projects:
 | ---------------------------------- | ------------------------------------------------------ | ----------------------------------------- |
 | Catppuccin Mocha, Catppuccin Latte | [Catppuccin](https://github.com/catppuccin/catppuccin) | MIT, Copyright (c) 2021 Catppuccin        |
 | Nord, Polar Daylight               | [Nord](https://github.com/nordtheme/nord)              | MIT, Copyright (c) 2016-present Sven Greb |
-| Solarized Light                    | [Solarized](https://github.com/altercation/solarized)  | MIT, Copyright (c) 2011 Ethan Schoonover  |
+| Solarized Dark, Solarized Light    | [Solarized](https://github.com/altercation/solarized)  | MIT, Copyright (c) 2011 Ethan Schoonover  |
 
 ## Fonts embedded in sample and test Style Packs
 

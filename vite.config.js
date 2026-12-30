@@ -56,6 +56,23 @@ const dynamicCsp = () => ({
     ),
 });
 
+// The minifier can write a NUL character as a raw byte (js-yaml marks the end of its input with one).
+// Node runs that script, but an HTML parser turns a raw NUL into U+FFFD, so in the built page the YAML
+// parser never found the end and froze the tab. Write it as an escape instead.
+const escapeNul = () => ({
+  name: 'devhub-escape-nul',
+  apply: 'build',
+  enforce: 'post',
+  generateBundle: {
+    order: 'pre',
+    handler(_options, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type === 'chunk') file.code = file.code.replaceAll('\0', '\\x00');
+      }
+    },
+  },
+});
+
 // Credits the third-party code bundled into the single file (see THIRD_PARTY_NOTICES.md).
 const notices = () => ({
   name: 'devhub-notices',
@@ -98,6 +115,7 @@ export default defineConfig({
     devhubComposer(),
     dynamicCsp(),
     notices(),
+    escapeNul(),
     viteSingleFile({ removeViteModuleLoader: true }),
     renameOutput(),
   ],

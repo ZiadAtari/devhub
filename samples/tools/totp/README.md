@@ -12,11 +12,11 @@ When a site asks for a 2FA code while you're already in DevHub, you don't need t
 - **Copy a code:** click a card, or press `1`-`9`. The ring shows the seconds left and turns amber for the last five.
 - **Filter:** type in the input box to show only matching accounts.
 
-Each seed is saved as its own secret named `totp-…` (`totp-github`, `totp-aws-root`), so the tool shows every one you add.
+Save each seed as its own secret named `totp-…` (`totp-github`, `totp-aws-root`), so the tool lists every seed you add.
 
 ## Is it safe?
 
-Seeds are stored encrypted in this browser and never sync, export or go into backups. For anything that matters, turn on **Add a passphrase…** in Customize → Secrets so the seeds lock after you stop using them. Keeping 2FA on the same computer as your passwords is weaker than a separate device: use it for development and test accounts, and keep your phone or a hardware key for the ones that matter most.
+DevHub stores seeds encrypted in this browser. It never syncs, exports, or writes them into backups. For sensitive accounts, enable **Add a passphrase…** in Customize → Secrets so seeds lock after idle time. Keeping 2FA on the same computer as passwords is weaker than using a separate device. Use it for development and test accounts, and keep a phone or hardware key for critical accounts.
 
 ![Dark theme](screenshots/3-codes-dark.png)
 
@@ -25,7 +25,7 @@ Seeds are stored encrypted in this browser and never sync, export or go into bac
 - **`permissions.secrets` with a family:** the tool declares `{ "id": "totp-*", "kind": "totp" }` and `network: "never"`. On import, DevHub asks whether it may use your 2FA seeds, and the header shows **Offline only**.
 - **`helpers.secrets.list()` and `helpers.secrets.totp(id)`:** DevHub computes each code and hands back `{ code, remaining, period, issuer }`. The value never enters the tool's worker.
 - **`helpers.secrets.setup('totp-*')`:** opens the Secrets form for a new seed, with the `totp-` name prefix filled in.
-- **DevHub calls from a live frame:** codes are fetched in the background while frames keep drawing, and refreshed when they expire.
+- **DevHub calls from a live frame:** the tool fetches codes in the background while frames draw, and refreshes them when they expire.
 - **A sharp canvas:** the live canvas is twice the layout size and drawn with `setTransform(2, …)`, so text stays crisp when the view scales it up.
 - **`info.theme`:** colours, radii and fonts follow the active theme or Style Pack.
 

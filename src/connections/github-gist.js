@@ -4,9 +4,10 @@
 import Hub from '../core/hub.js';
 import { $, esc } from '../core/util.js';
 import { store } from '../core/storage.js';
+import { MAIN, projectId } from '../core/project-scope.js';
 import { toast, confirmDialog } from '../core/ui.js';
 import { connection } from '../core/connection.js';
-import { passwordWrapHtml, wireEyeToggle } from '../core/secrets-ui.js';
+import { passwordWrapHtml, wireEyeToggle, showLocalFileWarning } from '../core/secrets-ui.js';
 import { credentialSlot } from './credential.js';
 
 const CFG_KEY = 'sync-gist-cfg';
@@ -57,7 +58,13 @@ export const githubGistAdapter = {
   desc: 'Sync your workspace data privately to a secret GitHub Gist across devices.',
   kind: 'remote',
   requiresNetwork: true,
-  defaultHosts: [API],
+  // large files are served from the second host
+  defaultHosts: [API, 'https://gist.githubusercontent.com'],
+
+  target() {
+    const c = getCfg();
+    return `${c.gistId.trim()}/${c.filename}`;
+  },
 
   status() {
     const c = getCfg();
@@ -78,9 +85,16 @@ export const githubGistAdapter = {
     if (!c.gistId) return null;
     try {
       const gist = await ghFetch('/gists/' + encodeURIComponent(c.gistId.trim()));
-      const file = gist.files && (gist.files[c.filename || 'devhub-data.json'] || Object.values(gist.files)[0]);
-      setCfg({ ...c, lastSync: Date.now(), lastError: '' });
-      return file ? file.content : null;
+      const file = gist.files && gist.files[c.filename || 'devhub-data.json'];
+      let text = file ? file.content : null;
+      // GitHub cuts files over about 1 MB; the whole text is at raw_url.
+      if (file && file.truncated) {
+        const res = await fetch(file.raw_url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        text = await res.text();
+      }
+      setCfg({ ...getCfg(), lastSync: Date.now(), lastError: '' });
+      return text;
     } catch (e) {
       setCfg({ ...c, lastError: e.message });
       throw e;
@@ -132,7 +146,9 @@ export const githubGistAdapter = {
       <button class="btn sm primary" id="gs-save">Save &amp; connect</button>
       <button class="btn sm" id="gs-test">Test token</button>
       ${token.has(c) ? '<button class="btn sm ghost" id="gs-clear">Clear credentials</button>' : ''}
-    </div>`;
+    </div>
+    <div data-local-warn></div>`;
+    showLocalFileWarning($('[data-local-warn]', el));
     wireEyeToggle($('#gs-tok-eye', el), () => $('#gs-tok', el));
     // Saves the typed token into the vault (if any) and the rest of the config. False when no token is known.
     const apply = async () => {
@@ -149,6 +165,7 @@ export const githubGistAdapter = {
         filename: $('#gs-file', el).value.trim() || 'devhub-data.json',
         lastError: '',
       };
+      if (!token.has(next) && (await token.adopt())) next.secretRef = getCfg().secretRef;
       if (!token.has(next)) {
         toast('Enter a GitHub personal access token (gist scope)', 'error');
         return false;
@@ -159,9 +176,16 @@ export const githubGistAdapter = {
     };
     const saveBtn = $('#gs-save', el);
     const testBtn = $('#gs-test', el);
+    // nothing is saved until you agree to go online
+    const ready = () => {
+      if ($('#gs-tok', el).value.trim() || token.has(getCfg()) || projectId() !== MAIN) return true;
+      toast('Enter a GitHub personal access token (gist scope)', 'error');
+      return false;
+    };
     saveBtn.onclick = async () => {
-      if (!(await apply())) return;
+      if (!ready()) return;
       const finishConnect = async () => {
+        if (!(await apply())) return;
         saveBtn.disabled = true;
         testBtn.disabled = true;
         saveBtn.textContent = 'Connecting…';
@@ -188,8 +212,9 @@ export const githubGistAdapter = {
       await finishConnect();
     };
     testBtn.onclick = async () => {
-      if (!(await apply())) return;
+      if (!ready()) return;
       const runTest = async () => {
+        if (!(await apply())) return;
         saveBtn.disabled = true;
         testBtn.disabled = true;
         testBtn.textContent = 'Testing…';

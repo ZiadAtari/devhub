@@ -4,6 +4,7 @@
    Rendering is markup.js: text is escaped first and only http(s)/mailto links are kept.
    ============================================================================= */
 import DevHub from '../../core/hub.js';
+import { replaceText } from '../../lib/textarea.js';
 import './markdown.css';
 import { render, toSlack, toJira, toPlain, toMarkdown, htmlToMarkup, htmlHasFormatting } from '../../lib/markup.js';
 
@@ -35,6 +36,21 @@ DevHub.register({
   icon: 'text',
   kit: 'transform',
   desc: 'Preview Markdown, and copy it as HTML, Slack, Jira or plain text',
+  detect: {
+    priority: 32,
+    test({ one, lines, raw }) {
+      // YAML has "key: value" lines; a Markdown note has headings, links, bold or checkboxes.
+      if (one || lines.some(l => /^[\w"'.-]+:(\s|$)/.test(l))) return null;
+      // A "#" line alone is also a comment in scripts and config files, so ask for more than that.
+      if (raw.startsWith('/*') || lines.some(l => /^\s*(export\s+)?[A-Z_][A-Z0-9_]*=/.test(l))) return null;
+      const marked = /^```|\[[^\]\n]+\]\([^)\s]+\)|(^|\s)\*\*[^*\s][^*\n]*\*\*(?=[\s.,:;!?]|$)|^\s*- \[[ x]\] /im.test(
+        raw,
+      );
+      const heading = /^#{1,6} .+\r?\n/m.test(raw);
+      const body = /^(- |\* |\d+\. |#{2,6} )|^[A-Z][^\n=;{}]* [^\n=;{}]*[.!?]$/m.test(raw);
+      return (marked || (heading && body)) && { what: 'Markdown', label: 'Preview this Markdown' };
+    },
+  },
   keywords: 'markdown md preview render readme gfm html slack jira confluence convert',
   render(el, ctx) {
     el.innerHTML = `<div class="mdp">
@@ -88,7 +104,10 @@ DevHub.register({
       const html = e.clipboardData && e.clipboardData.getData('text/html');
       if (!html || !htmlHasFormatting(html)) return;
       e.preventDefault();
-      ed.setRangeText(htmlToMarkup(html), ed.selectionStart, ed.selectionEnd, 'end');
+      const md = htmlToMarkup(html);
+      // insertText keeps Ctrl+Z working; setRangeText is the fallback
+      if (!document.execCommand?.('insertText', false, md))
+        ed.setRangeText(md, ed.selectionStart, ed.selectionEnd, 'end');
       update();
       persist();
     });
@@ -117,7 +136,7 @@ DevHub.register({
               ? toSlack(src)
               : f === 'jira'
                 ? toJira(src)
-                : toPlain(src);
+                : plainText(cleanHTML(src));
       copy(out, b.textContent.trim());
     });
     $('#md-dl', el).onclick = () => {
@@ -129,7 +148,7 @@ DevHub.register({
       DevHub.download((name || 'notes') + '.md', ed.value, 'text/markdown');
     };
     $('#md-clear', el).onclick = () => {
-      ed.value = '';
+      replaceText(ed, '');
       update();
       persist();
       ed.focus();
@@ -140,11 +159,47 @@ DevHub.register({
   },
 });
 
+// The "Plain text" copy: the text of the rendered page, so code, snake_case, * and <tags> stay as written
+export function plainText(html) {
+  const box = document.createElement('template');
+  box.innerHTML = html;
+  let out = '';
+  const line = () => {
+    if (out && !out.endsWith('\n')) out += '\n';
+  };
+  const walk = (node, pre, depth) => {
+    if (node.nodeType === 3) {
+      let t = pre ? node.nodeValue : node.nodeValue.replace(/\s+/g, ' ');
+      if (!pre && (!out || out.endsWith('\n'))) t = t.replace(/^ /, '');
+      out += t;
+      return;
+    }
+    const tag = node.nodeName;
+    if (tag === 'BR') return void (out += '\n');
+    if (tag === 'IMG') return void (out += node.getAttribute('alt') || '');
+    if (tag === 'INPUT') return void (out += node.hasAttribute('checked') ? '[x] ' : '[ ] ');
+    const block = /^(P|DIV|H[1-6]|UL|OL|LI|PRE|BLOCKQUOTE|TABLE|TR|HR)$/.test(tag);
+    if (block) line();
+    if (tag === 'LI') {
+      const i = [...node.parentNode.children].indexOf(node);
+      out += '  '.repeat(Math.max(0, depth - 1)) + (node.parentNode.nodeName === 'OL' ? i + 1 + '. ' : '- ');
+    }
+    if ((tag === 'TD' || tag === 'TH') && node.previousElementSibling) out += '\t';
+    const list = tag === 'UL' || tag === 'OL';
+    node.childNodes.forEach(c => walk(c, pre || tag === 'PRE', depth + (list ? 1 : 0)));
+    if (block) line();
+    // a blank line after paragraphs, headings, code and whole lists
+    if (/^(P|H[1-6]|PRE|BLOCKQUOTE|TABLE)$/.test(tag) || (list && !depth)) out += '\n';
+  };
+  box.content.childNodes.forEach(n => walk(n, false, 0));
+  return out.replace(/\n{3,}/g, '\n\n').trim();
+}
+
 // HTML to paste elsewhere: the rendered output without DevHub's own classes and buttons
 function cleanHTML(src) {
   const box = document.createElement('div');
   box.innerHTML = render(src);
-  box.querySelectorAll('button, .code-copy').forEach(b => b.remove());
+  box.querySelectorAll('button, .code-copy, .md-code-h').forEach(b => b.remove()); // the code block's title bar is not text
   box.querySelectorAll('[class], [data-tref], [contenteditable]').forEach(n => {
     n.removeAttribute('class');
     n.removeAttribute('data-tref');
