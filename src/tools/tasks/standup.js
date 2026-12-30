@@ -1,117 +1,54 @@
 /* =============================================================================
-   STANDUP: "since last working day / today / blocked", written from the tickets'
-   history. Returns markup (the Tasks syntax), so it can be shown formatted and
-   copied for Slack, Jira or Markdown with markup.js. Pure: no DOM, no storage.
+   STANDUP: a short status to send to a manager: what is being worked on and what
+   is stalled, with subtasks under their top ticket. Returns markup (the Tasks
+   syntax) and plain text. Pure: no DOM, no storage.
    ============================================================================= */
+import { buildFocus } from './focus.js';
 
-const DAY = 864e5;
-const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-
-/** The start of the previous working day. workdays: weekday numbers, 0 = Sunday. */
-export function previousWorkday(now, workdays = [1, 2, 3, 4, 5]) {
-  let d = startOfDay(now);
-  for (let i = 0; i < 7; i++) {
-    d = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
-    if (workdays.includes(d.getDay())) return d;
-  }
-  return new Date(startOfDay(now) - DAY);
-}
-
-const short = (s, n = 90) => {
+const short = (s, n = 80) => {
   s = String(s || '')
     .replace(/\s+/g, ' ')
     .trim();
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
 };
-// a note's first line, without list/checklist/heading markers
-const gist = text =>
-  short(
-    String(text || '')
-      .split('\n')
-      .map(l => l.replace(/^\s*(?:[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+|#+\s+|>\s*)/, '').trim())
-      .find(Boolean) || '',
-    80,
-  );
+export const ticketTitle = t => short(t.title || 'Untitled');
+export const shortDate = ms => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-/**
- * tasks: the tickets. opts: { now, since (Date), active (ticket id), blockers(t) → [ticket], dayName(Date) → label }
- * Returns { markup, counts: { done, worked, today, blocked } }
- */
+/** Why a ticket is stalled, or '' for one that is not. */
+export function stallReason(e) {
+  if (e.blockers?.length) return 'blocked by ' + e.blockers.map(b => short(b.title || b.id, 50)).join(', ');
+  if (e.idleSince) return 'no update since ' + shortDate(e.idleSince);
+  if (e.note !== undefined) return e.note ? 'blocked: ' + e.note : 'blocked';
+  return '';
+}
+
+/** opts: see buildFocus. Returns { markup, text, focus, counts: { working, stalled } } */
 export function buildStandup(tasks, opts = {}) {
-  const now = opts.now || new Date(),
-    since = +(opts.since || previousWorkday(now)),
-    today = startOfDay(now),
-    todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`,
-    blockers = opts.blockers || (() => []);
-  const live = tasks.filter(t => !t.archived || (t.log || []).some(e => e.at >= since));
-  const ref = t => `${t.id} ${short(t.title, 70)}`;
+  const now = opts.now || new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const focus = buildFocus(tasks, opts);
 
-  const LEGACY_ROLE = { backlog: 'backlog', todo: 'todo', doing: 'active', blocked: 'blocked', done: 'done' };
-  const roleOf = opts.roleOf || (s => LEGACY_ROLE[s] || 'todo');
-  const doneNames = Array.isArray(opts.doneNames) && opts.doneNames.length ? opts.doneNames : ['Done'];
-
-  const done = [],
-    worked = [];
-  for (const t of live) {
-    const recent = (t.log || []).filter(e => e.at >= since && e.at <= +now);
-    if (!recent.length) continue;
-    const finished =
-      roleOf(t.status) === 'done' &&
-      recent.some(
-        e =>
-          e.kind === 'event' &&
-          (e.toRole === 'done' ||
-            (e.toStatus && roleOf(e.toStatus) === 'done') ||
-            doneNames.some(n => e.text.endsWith(' → ' + n))),
-      );
-    const notes = recent.filter(e => e.kind === 'note');
-    const line = ref(t) + (notes.length ? ` (${gist(notes[notes.length - 1].text)})` : '');
-    if (finished) done.push(line);
-    else if (
-      notes.length ||
-      recent.some(
-        e => e.kind === 'event' && (/ → /.test(e.text) || /^(Started|Stopped) working|^Created$/.test(e.text)),
-      )
-    )
-      worked.push(line);
-  }
-
-  const isBlocked = t => roleOf(t.status) === 'blocked' || blockers(t).length > 0;
-  const open = live.filter(t => !t.archived && roleOf(t.status) !== 'done');
-  const rank = t =>
-    (t.id === opts.active ? 0 : 10) +
-    (roleOf(t.status) === 'active' ? 0 : 5) +
-    (t.due && t.due <= todayStr ? 0 : 3) +
-    (+t.priority || 3);
-  const todayList = open
-    .filter(
-      t =>
-        !isBlocked(t) &&
-        (t.id === opts.active ||
-          roleOf(t.status) === 'active' ||
-          (roleOf(t.status) === 'todo' && t.due && t.due <= todayStr)),
-    )
-    .sort((a, b) => rank(a) - rank(b))
-    .slice(0, 8)
-    .map(t => ref(t) + (t.due && t.due < todayStr ? ' (overdue)' : t.due === todayStr ? ' (due today)' : ''));
-  const blocked = open.filter(isBlocked).map(t => {
-    const by = blockers(t);
-    return ref(t) + (by.length ? ` (waiting on ${by.map(b => b.id).join(', ')})` : '');
-  });
-
-  const label = opts.dayName ? opts.dayName(new Date(since)) : 'yesterday';
-  const out = [];
-  const section = (title, items, empty) => {
-    out.push(`*${title}*`);
-    if (items.length) items.forEach(i => out.push('- ' + i));
-    else out.push(empty);
-    out.push('');
+  const line = (t, e, progress = '') => {
+    const why = e ? [stallReason(e), t.due && t.due < today ? 'overdue' : ''].filter(Boolean).join(', ') : '';
+    return ticketTitle(t) + progress + (why ? ': ' + why : '');
   };
-  section(`Since ${label}`, done.map(l => 'Done: ' + l).concat(worked), '- Nothing recorded on tickets');
-  section('Today', todayList, '- Nothing in progress yet');
-  section('Blocked', blocked, '- Nothing');
+  const lines = groups =>
+    groups.flatMap(g => [
+      '- ' + line(g.root, g.self, g.total ? ` (${g.done}/${g.total} subtasks done)` : ''),
+      ...g.subs.map(e => '  - ' + line(e.t, e)),
+    ]);
+
+  const sections = [
+    ['Working on', lines(focus.working)],
+    ['Stalled', lines(focus.stalled)],
+  ].filter(([, l]) => l.length);
+  const empty = 'Nothing in progress or stalled.';
+  const format = head => sections.map(([title, l]) => [head(title), ...l].join('\n')).join('\n\n') || empty;
+  const count = groups => groups.reduce((n, g) => n + (g.self ? 1 : 0) + g.subs.length, 0);
   return {
-    markup: out.join('\n').trim(),
-    counts: { done: done.length, worked: worked.length, today: todayList.length, blocked: blocked.length },
+    markup: format(t => `*${t}*`),
+    text: format(t => t),
+    focus,
+    counts: { working: count(focus.working), stalled: count(focus.stalled) },
   };
 }

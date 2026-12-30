@@ -583,7 +583,7 @@ await page.click('#hn-prev');
 (await page.textContent('#hn-ed')).includes('Smoke note')
   ? fail('home: note shown on the wrong day')
   : ok('home: notes are per day');
-(await page.textContent('#su-out')).includes('Today') ? ok('home: standup shown') : fail('home: no standup');
+(await page.textContent('#su-out')).includes('Legacy ticket') ? ok('home: standup shown') : fail('home: no standup');
 await tool('json', '{"id": 12345678901234567890}');
 // New tools: Git helpers, Markdown preview, World clock
 await tool('git');

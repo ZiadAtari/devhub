@@ -507,8 +507,8 @@ DevHub.register({
       const summary = [
         ['New ticket default', 'todo', (firstByRole('todo') || cols[0]).name],
         ['Start working', 'active', (firstByRole('active') || cols[0]).name],
-        ['Standup Blocked', 'blocked', allByRole('blocked').join(', ') || 'None'],
-        ['Standup Done & Archive', 'done', allByRole('done').join(', ') || 'None'],
+        ['Always stalled', 'blocked', allByRole('blocked').join(', ') || 'None'],
+        ['Done & Archive', 'done', allByRole('done').join(', ') || 'None'],
         ['Up Next excluded', 'backlog', [...allByRole('backlog'), ...allByRole('done')].join(', ') || 'None'],
       ];
       body.innerHTML = `<div class="col-mgr">
