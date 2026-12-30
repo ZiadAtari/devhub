@@ -569,8 +569,8 @@ export function renderSecretsSection(body, { rerender }) {
       ${editing !== null ? formHtml(editingMeta) : ''}
       ${items.length ? items.map(m => cardHtml(m, revealed, editingMeta?.id === m.id)).join('') : editing === null ? `<div class="panel sec-empty">${icon('key', 16)} <span>No secrets yet. A tool that needs one will ask you here.</span></div>` : ''}
     </section>
-    <section class="settings-sec">
-      <div class="row sec-mode">${modeLine}<div class="spacer"></div>${
+    <section class="settings-sec sec-protect">
+      <div class="row sec-mode">${modeLine}<div class="spacer"></div></div><div class="row sec-mode-acts">${
         st.mode === 'passphrase'
           ? `<select class="input sm" id="sec-idle-sel" aria-label="Auto-lock after"><option value="5"${idleMins === 5 ? ' selected' : ''}>5m idle</option><option value="15"${idleMins === 15 ? ' selected' : ''}>15m idle</option><option value="60"${idleMins === 60 ? ' selected' : ''}>1h idle</option><option value="480"${idleMins === 480 ? ' selected' : ''}>8h idle</option></select>${st.locked ? '<button type="button" class="btn sm" id="sec-unlock">Unlock</button><button type="button" class="btn sm ghost" id="sec-reset">Forgot passphrase?</button>' : '<button type="button" class="btn sm" id="sec-lock">Lock now</button><button type="button" class="btn sm" id="sec-pp-chg">Change passphrase…</button><button type="button" class="btn sm ghost" id="sec-pp-off">Remove passphrase</button>'}<button type="button" class="btn sm" id="sec-rk">${st.recovery ? 'New recovery key…' : 'Create recovery key…'}</button>`
           : '<button type="button" class="btn sm" id="sec-pp-on">Add a passphrase…</button>'

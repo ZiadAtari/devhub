@@ -8,9 +8,9 @@ colors:
   iron-rail-dark: '#0a0b0d'
   graphite-panel: '#1a1d22'
   graphite-panel-recessed: '#21252b'
-  chalk-canvas: '#f2f0ea'
+  chalk-canvas: '#f3f4f6'
   anodized-rail-light: '#1b1d21'
-  chalk-panel: '#faf9f5'
+  chalk-panel: '#ffffff'
   bone-ink: '#f1f0ec'
   graphite-ink: '#16181b'
   steel-accent: '#6b9bd2'
@@ -88,7 +88,7 @@ components:
 
 DevHub is an anodized, track-mounted engineering workbench built for daily use in a pinned browser tab. Every navigation item, folder tab, Home slot, and tool panel snaps onto a structural grid with 1px hairline seams. It avoids prose bloat and decorative chrome.
 
-The visual system rejects generic SaaS card walls, gradient brand badges, and translucent dialog mud. `DevHub Light` pairs a high-contrast anodized graphite rail (`#1b1d21`) with a warm aluminum-chalk canvas (`#f2f0ea`). `DevHub Dark` pairs an obsidian spine (`#0a0b0d`) with machined carbon (`#131518`). All 14 built-in Style Packs (7 Dark, 7 Light) are Schema v3 packs that share the rail/slot token contract and parametric material engine.
+The visual system rejects generic SaaS card walls, gradient brand badges, and translucent dialog mud. `DevHub Light` pairs a high-contrast anodized graphite rail (`#1b1d21`) with a cool neutral canvas (`#f3f4f6`) and white panels. `DevHub Dark` pairs an obsidian spine (`#0a0b0d`) with machined carbon (`#131518`). All 14 built-in Style Packs (7 Dark, 7 Light) are Schema v3 packs that share the rail/slot token contract and parametric material engine.
 
 **Key Characteristics:**
 
@@ -113,13 +113,13 @@ Restrained neutral surfaces carry 95% of the screen while Signal Orange owns act
 
 ### Neutral
 
-- **Graphite Canvas / Chalk Canvas** (`#131518` / `#f2f0ea`): Primary workspace background (`--bg`).
+- **Graphite Canvas / Light Canvas** (`#131518` / `#f3f4f6`): Primary workspace background (`--bg`).
 - **Iron Rail / Anodized Light Rail** (`#0a0b0d` / `#1b1d21`): Navigation rail surface (`--rail-bg`, paired with `--rail-text` and `--rail-muted`).
-- **Graphite Panel / Chalk Panel** (`#1a1d22` / `#faf9f5`): Home slots, tool cells, and elevated panels (`--panel`, `--slot-bg`).
+- **Graphite Panel / Light Panel** (`#1a1d22` / `#ffffff`): Home slots, tool cells, and elevated panels (`--panel`, `--slot-bg`).
 
 ### Named Rules
 
-**The Rail Isolation Rule.** Navigation rail components inside `#sidebar` consume `--rail-bg`, `--rail-border`, `--rail-text`, and `--rail-muted`. This keeps two-tone light themes (dark rail + chalk canvas) legible across every rail control.
+**The Rail Isolation Rule.** Navigation rail components inside `#sidebar` consume `--rail-bg`, `--rail-border`, `--rail-text`, and `--rail-muted`. This keeps two-tone light themes (dark rail + light canvas) legible across every rail control.
 
 **The Single Active Layer Rule.** Only the active navigation item, active folder-tab top cap, slot index notch, focus ring, and primary CTA carry `--accent`.
 

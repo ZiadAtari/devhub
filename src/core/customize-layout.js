@@ -19,7 +19,7 @@ function workdaysSection() {
       return `<button type="button" data-workday="${d}" class="${on ? 'on' : ''}" aria-pressed="${on}" aria-label="${esc(day.toLocaleDateString(undefined, { weekday: 'long' }))}">${esc(day.toLocaleDateString(undefined, { weekday: 'short' }))}</button>`;
     })
     .join('');
-  return `<section class="settings-sec"><div class="settings-sec-head"><h3>Working days</h3></div><div class="app-opts"><div class="app-opt-row"><span class="app-opt-lbl">Days</span><div class="seg" role="group" aria-label="Working days">${buttons}</div></div></div><div class="faint" style="font-size:12px;margin-top:8px">Standup and Up Next skip other days when they look for stalled tickets.</div></section>`;
+  return `<section class="settings-sec"><div class="settings-sec-head"><h3>Working days</h3></div><div class="app-opts"><div class="app-opt-row"><span class="app-opt-lbl">Days</span><div class="seg multi" role="group" aria-label="Working days">${buttons}</div></div></div><div class="faint" style="font-size:12px;margin-top:8px">Standup and Up Next skip other days when they look for stalled tickets.</div></section>`;
 }
 
 export function renderLayoutSection(body, { rerender }) {

@@ -148,12 +148,11 @@ function cardHTML(t, opts = {}) {
       const subIsDone = DB.isDone(sub);
       const subRole = DB.roleOf(sub);
       const indentCls = depth > 0 ? ' sub-nested' : '';
+      const statusLabel = `${sub.id}: ${statusName(sub.status)}. Change status`;
       out.push(`<div class="sub-row${subIsDone ? ' is-done' : ''}${indentCls}" data-sub-id="${esc(sub.id)}" data-sub-depth="${depth}">
-        <button type="button" class="sub-row-open" data-open="${esc(sub.id)}"><span class="tid">${esc(sub.id)}</span><span class="sub-row-t">${sub.title ? esc(sub.title) : '<span class="faint">Untitled</span>'}</span></button>
-        <div class="sub-row-meta">
-          <span class="sub-status-pill" title="Change ${esc(sub.id)} status"><span class="sdot s-${esc(sub.status)} sr-${esc(subRole)}"></span><select class="sub-status" data-sub-status="${esc(sub.id)}" aria-label="Status for ${esc(sub.id)}">${cols.map(c => `<option value="${esc(c.id)}"${c.id === sub.status ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select><span class="sub-status-chev" aria-hidden="true">${icon('chevron-down', 12)}</span></span>
-          ${renderAvatarsCompact(sub.people, sub.people.length > 2 ? 1 : 2)}
-        </div>
+        <span class="sub-status-pill" title="${esc(statusLabel)}"><span class="sdot s-${esc(sub.status)} sr-${esc(subRole)}"></span><select class="sub-status" data-sub-status="${esc(sub.id)}" aria-label="Status for ${esc(sub.id)}">${cols.map(c => `<option value="${esc(c.id)}"${c.id === sub.status ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></span>
+        <button type="button" class="sub-row-open" data-open="${esc(sub.id)}" title="${esc(sub.id + ' ' + sub.title)}"><span class="tid">${esc(sub.id)}</span><span class="sub-row-t">${sub.title ? esc(sub.title) : '<span class="faint">Untitled</span>'}</span></button>
+        ${renderAvatarsCompact(sub.people, sub.people.length > 2 ? 1 : 2)}
       </div>`);
       const kids = DB.subtasks(sub).filter(x => showArchived || !x.archived);
       if (kids.length && depth < 10) {
@@ -166,7 +165,7 @@ function cardHTML(t, opts = {}) {
   const priBadge = t.priority <= 2 ? `<span class="pri-badge">${PRI[t.priority]}</span>` : '';
   const subToggle =
     nest && subs.length
-      ? `<button type="button" class="sub-toggle" data-toggle-sub="${esc(t.id)}" aria-expanded="${expanded}" title="${expanded ? 'Collapse' : 'Expand'} subtasks">${expanded ? '▾' : '▸'} ${subDone}/${subs.length}</button>`
+      ? `<button type="button" class="sub-toggle" data-toggle-sub="${esc(t.id)}" aria-expanded="${expanded}" title="${expanded ? 'Collapse' : 'Expand'} subtasks">${icon('tree', 12)} ${subDone}/${subs.length} ${icon('chevron-down', 12)}</button>`
       : '';
   const parentChip =
     parent && (isOrphan || !nest)
@@ -548,7 +547,7 @@ DevHub.register({
                 <div class="col-mgr-name"><span class="sdot sr-${esc(c.role)}"></span><input class="input sm" value="${esc(c.name)}" data-col-name="${esc(c.id)}" maxlength="32" aria-label="Column name for ${esc(c.name)}"></div>
                 <select class="input sm" data-col-role="${esc(c.id)}" aria-label="Workflow role for ${esc(c.name)}">${ROLES.map(r => `<option value="${r}"${c.role === r ? ' selected' : ''}>${ROLE_LABELS[r]}</option>`).join('')}</select>
                 <span class="muted mono col-mgr-count">${count}</span>
-                <div class="col-mgr-act"><button type="button" class="btn sm danger" data-col-del="${esc(c.id)}" ${cols.length <= 1 ? 'disabled' : ''}>Delete</button></div>
+                <div class="col-mgr-act"><button type="button" class="btn ghost sm icon" data-col-del="${esc(c.id)}" ${cols.length <= 1 ? 'disabled' : ''} title="Delete column" aria-label="Delete ${esc(c.name)}">${icon('trash', 14)}</button></div>
                 ${migrate}
               </div>`;
             })
@@ -560,10 +559,10 @@ DevHub.register({
           <select class="input sm" id="col-new-role" aria-label="New column workflow role">${ROLES.map(r => `<option value="${r}"${r === 'active' ? ' selected' : ''}>${ROLE_LABELS[r]}</option>`).join('')}</select>
           <button type="submit" class="btn sm primary">Add column</button>
         </form>
-        <div class="col-role-box">
-          <div class="lbl">Workflow role mapping</div>
-          <div class="col-role-grid">${summary.map(([lbl, r, val]) => `<div class="col-role-cell"><div class="col-role-k"><span class="sdot sr-${r}"></span>${esc(lbl)}</div><div class="col-role-v" title="${esc(val)}">${esc(val)}</div></div>`).join('')}</div>
-        </div>
+        <details class="col-role-box">
+          <summary>${icon('chevron-down', 12)} What each role does</summary>
+          <dl class="col-role-list">${summary.map(([lbl, r, val]) => `<dt><span class="sdot sr-${r}"></span>${esc(lbl)}</dt><dd>${esc(val)}</dd>`).join('')}</dl>
+        </details>
       </div>`;
     }
     function refresh() {

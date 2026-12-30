@@ -7,7 +7,7 @@
 import Hub from './hub.js';
 import { $, esc } from './util.js';
 import { icon } from './icons.js';
-import { toast, modal, promptDialog, confirmDialog } from './ui.js';
+import { toast, modal, confirmDialog } from './ui.js';
 import { store, idb, data, dataFile } from './storage.js';
 import { connection } from './connection.js';
 import { vault } from './vault.js';
@@ -121,7 +121,7 @@ function paintSwitcher() {
   const btn = $('#project-switch');
   if (!btn) return;
   const p = currentProject();
-  btn.innerHTML = `<i class="proj-dot" style="--proj:${colourOf(p)}"></i><span class="proj-name">${esc(p.name)}</span>`;
+  btn.innerHTML = `<i class="proj-dot" style="--proj:${colourOf(p)}"></i><span class="proj-name">${esc(p.name)}</span>${icon('chevron-down', 14)}`;
   btn.title = `Project: ${p.name}. Switch or manage projects`;
   btn.setAttribute('aria-label', btn.title);
 }
@@ -129,37 +129,45 @@ function paintSwitcher() {
 export function openProjects() {
   if (document.querySelector('.modal.proj-dlg')) return;
   const m = modal({ cls: 'data-dlg proj-dlg', label: 'Projects' });
+  let renaming = '';
   const draw = () => {
     const rows = readProjects()
       .map(p => {
         const on = p.id === projectId();
-        return `<div class="proj-row" data-id="${esc(p.id)}">
+        const name =
+          renaming === p.id
+            ? `<form class="proj-form" data-p-form="rename"><input class="input sm" name="name" maxlength="${NAME_MAX}" value="${esc(p.name)}" aria-label="Project name"><button type="submit" class="btn sm primary">Save</button></form>`
+            : `<button type="button" class="proj-pick" data-p="switch" ${on ? 'aria-current="true" disabled' : `title="Switch to ${esc(p.name)}"`}><span class="proj-name">${esc(p.name)}</span>${on ? `<span class="proj-on">${icon('check', 14)} Open</span>` : ''}</button>
+          <span class="proj-acts"><button type="button" class="btn sm ghost" data-p="rename">Rename</button>${
+            p.id === MAIN
+              ? ''
+              : `<button type="button" class="btn sm ghost icon proj-del" data-p="delete" title="Delete project" aria-label="Delete ${esc(p.name)}">${icon('trash', 14)}</button>`
+          }</span>`;
+        return `<div class="proj-row${on ? ' on' : ''}" data-id="${esc(p.id)}">
           <button type="button" class="proj-dot" style="--proj:${colourOf(p)}" data-p="colour" title="Change colour" aria-label="Change the colour of ${esc(p.name)}"></button>
-          <b class="proj-name">${esc(p.name)}</b>
-          ${on ? '<span class="chip ok">Open</span>' : '<button type="button" class="btn sm" data-p="switch">Switch</button>'}
-          <button type="button" class="btn sm ghost" data-p="rename">Rename</button>
-          ${p.id === MAIN ? '' : `<button type="button" class="btn sm ghost icon danger" data-p="delete" title="Delete project" aria-label="Delete ${esc(p.name)}">${icon('trash', 14)}</button>`}
+          ${name}
         </div>`;
       })
       .join('');
     m.box.innerHTML = `<div class="dlg"><div class="dlg-head"><b>Projects</b><div class="spacer"></div><button type="button" class="btn ghost sm icon" data-close title="Close (Esc)" aria-label="Close">${icon('x')}</button></div>
-      <p class="muted" style="margin:0">Each project has its own tickets, notes, snippets, data file and sync. Custom tools, themes and secrets are shared.</p>
+      <p class="muted proj-intro">Each project has its own tickets, notes, snippets, data file and sync. Custom tools, themes and secrets are shared.</p>
       <div class="proj-list">${rows}</div>
-      <div class="dlg-actions"><div class="spacer"></div><button type="button" class="btn sm primary" data-p="new">${icon('plus', 14)} New project</button></div></div>`;
+      <form class="proj-form proj-new" data-p-form="new"><input class="input" name="name" maxlength="${NAME_MAX}" placeholder="New project name" aria-label="New project name" autocomplete="off"><button type="submit" class="btn primary">${icon('plus', 14)} Create and open</button></form></div>`;
+    if (renaming) m.box.querySelector('[data-p-form="rename"] input')?.select();
   };
-  const ask = (title, value, confirmLabel, run) =>
-    promptDialog({
-      title,
-      value,
-      confirmLabel,
-      onConfirm: v => {
-        try {
-          run(v);
-        } catch (e) {
-          toast(e.message, 'error');
-        }
-      },
-    });
+  m.box.addEventListener('submit', e => {
+    e.preventDefault();
+    const form = e.target.closest('[data-p-form]');
+    const name = form.elements.name.value;
+    try {
+      if (form.dataset.pForm === 'new') return switchProject(createProject(name).id);
+      updateProject(renaming, { name });
+      renaming = '';
+      draw();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
   m.box.addEventListener('click', e => {
     const b = e.target.closest('[data-p]');
     if (!b) return;
@@ -170,13 +178,10 @@ export function openProjects() {
     else if (act === 'colour') {
       updateProject(id, { colour: COLOURS[(COLOURS.indexOf(colourOf(p)) + 1) % COLOURS.length] });
       draw();
-    } else if (act === 'rename')
-      ask('Rename project', p.name, 'Rename', name => {
-        updateProject(id, { name });
-        draw();
-      });
-    else if (act === 'new') ask('New project', '', 'Create and open', name => switchProject(createProject(name).id));
-    else if (act === 'delete')
+    } else if (act === 'rename') {
+      renaming = id;
+      draw();
+    } else if (act === 'delete')
       confirmDialog({
         title: `Delete "${p.name}"?`,
         message:

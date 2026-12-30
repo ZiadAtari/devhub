@@ -134,13 +134,11 @@ export const tasksStandupWidget = {
       <div class="hm-slot-head">
         <i class="hm-slot-notch" aria-hidden="true"></i>
         <span class="hm-slot-title">Standup</span>
+        <div class="spacer"></div>
+        <button type="button" class="btn sm ghost" data-su="copy">${icon('copy', 13)} Copy</button>
       </div>
       <div class="hm-slot-body su-body">
         <div class="su-out md" id="su-out"></div>
-        <div class="su-foot">
-          <div class="spacer"></div>
-          <button type="button" class="btn sm" data-su="copy">${icon('copy', 13)} Copy</button>
-        </div>
       </div>
     </div>`;
 
@@ -173,24 +171,25 @@ export const tasksQueueWidget = {
       const focus = buildFocus(DB.all(), opts);
 
       const meta = e => {
-        const why = stallReason(e);
+        const running = e.t.id === opts.active ? '<span class="un-meta now">working now</span>' : '';
         const due = !e.t.due
           ? ''
           : e.t.due < today
             ? '<span class="un-meta over">overdue</span>'
             : `<span class="un-meta">${e.t.due === today ? 'due today' : 'due ' + esc(shortDate(e.t.due + 'T00:00:00'))}</span>`;
-        const running = e.t.id === opts.active ? '<span class="un-meta now">working now</span>' : '';
-        return `${why ? `<span class="un-why" title="${esc(why)}">${esc(why)}</span>` : ''}${running}${due}`;
+        return running + due;
       };
-      const row = (t, entry, cls, extra = '') =>
-        `<button type="button" class="next-item ${cls}" data-t="${esc(t.id)}"><span class="un-line"><span class="t">${esc(ticketTitle(t))}</span>${extra}</span>${entry ? `<span class="un-sub">${meta(entry)}</span>` : ''}</button>`;
+      const row = (t, entry, cls, extra = '') => {
+        const why = entry ? stallReason(entry) : '';
+        return `<button type="button" class="next-item ${cls}" data-t="${esc(t.id)}"><span class="un-line"><span class="t">${esc(ticketTitle(t))}</span>${entry ? meta(entry) : ''}${extra}</span>${why ? `<span class="un-why" title="${esc(why)}">${esc(why)}</span>` : ''}</button>`;
+      };
       const group = g =>
         `<div class="un-group">${row(g.root, g.self, g.self ? '' : 'un-head', g.total ? `<span class="un-count" title="${g.done} of ${g.total} subtasks done">${g.done}/${g.total}</span>` : '')}${g.subs
           .map(e => row(e.t, e, 'un-child'))
           .join('')}</div>`;
       const section = (key, title, groups) =>
         groups.length
-          ? `<section class="un-sec un-${key}"><h4>${title}</h4>${groups.map(group).join('')}</section>`
+          ? `<section class="un-sec un-${key}"><h4>${title}<span class="un-n">${groups.reduce((n, g) => n + (g.self ? 1 : 0) + g.subs.length, 0)}</span></h4>${groups.map(group).join('')}</section>`
           : '';
 
       const body =
