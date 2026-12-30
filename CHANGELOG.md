@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.2.0
+
+Projects, a recovery key for the secrets passphrase, a shorter Standup and Up Next, a cooler DevHub Light, customizable Tasks columns, nested subtasks, and many fixes that stop lost work, leaked secrets and wrong output.
+
 - **A cleaner look:** **DevHub Light** now uses cool white panels and grey instead of warm paper. The new v1.2.0 screens are redesigned: the project list, **Up Next** and **Standup** on Home, subtasks on the Tasks board, the column manager, and the passphrase controls in **Customize > Secrets**.
 - **Recovery key for the secrets passphrase:** when you set a passphrase, DevHub now shows a recovery key once. If you forget the passphrase, the key sets a new one and keeps your saved secrets. If you already have a passphrase, create a key in **Customize > Secrets**. Sync setup in a local `DevHub.html` now warns that other HTML files on your disk can use a saved token unless you set a passphrase.
 - **Projects:** keep separate workspaces in one DevHub. Each project has its own tickets, notes, snippets, cURL environments, data file and sync. Custom tools, themes and secrets are shared. Your current data becomes the project **Main** and stays where it is. Switch with the project name above the search box, or with Ctrl+K.
