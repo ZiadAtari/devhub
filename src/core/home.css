@@ -380,78 +380,32 @@
   .su-out {
     flex: 1;
     font-size: 13px;
-    max-height: 210px;
+    max-height: 360px;
     overflow: auto;
-    padding: 2px 2px 6px;
+    padding: 0 2px;
   }
   .su-out p {
-    margin: 8px 0 2px;
+    margin: 14px 0 4px;
+    font-size: 12px;
+    color: var(--muted);
   }
   .su-out p:first-child {
     margin-top: 0;
   }
   .su-out ul {
     margin: 0;
-  }
-  .su-foot {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    border-top: 1px solid var(--border);
-    padding-top: 8px;
-    margin-top: auto;
-    flex-wrap: wrap;
-  }
-  .su-foot .check {
-    font-size: 11.5px;
-    color: var(--muted);
-    gap: 4px;
-  }
-  .su-foot .btn.sm {
-    padding: 0 6px;
-    font-size: 11.5px;
-    gap: 4px;
-  }
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    width: 100%;
-    border: 0;
-    border-bottom: 1px solid var(--border);
-    background: transparent;
     padding: 0;
-    text-align: left;
-    cursor: pointer;
+    list-style: none;
   }
-  .stats .stat {
-    padding: 7px 9px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 5px;
-    border: 0;
-    border-right: 1px solid var(--border);
-    border-radius: 0;
-    background: transparent;
-    transition: background 0.12s;
+  .su-out li {
+    padding: 3px 0;
+    line-height: 1.4;
   }
-  .stats .stat:last-child {
-    border-right: 0;
-  }
-  .stats .stat:hover {
-    background: var(--hover);
-  }
-  .stats .stat .n {
-    font: 650 13.5px/1 var(--mono);
-    font-variant-numeric: tabular-nums;
-  }
-  .stats .stat .k {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 11px;
+  .su-out ul ul {
+    margin: 3px 0 -3px 2px;
+    padding-left: 10px;
+    border-left: 1px solid var(--border);
     color: var(--muted);
-    font-weight: 550;
   }
   .sdot {
     width: 6px;
@@ -460,44 +414,56 @@
     background: var(--faint);
     flex: none;
   }
-  .stats .stat.acc .n {
-    color: var(--accent);
-  }
-  .stats .stat.acc .sdot {
-    background: var(--accent);
-  }
-  .stats .stat.warn .n {
-    color: var(--warn);
-  }
-  .stats .stat.warn .sdot {
-    background: var(--warn);
-  }
-  .stats .stat.err .n {
-    color: var(--err);
-  }
-  .stats .stat.err .sdot {
-    background: var(--err);
-  }
   .next {
     flex: 1;
     overflow: auto;
-    max-height: 240px;
-    padding: 6px 10px 10px 6px;
+    max-height: 360px;
+    padding: 0 6px 10px;
   }
-  .next-item {
+  .un-sec h4 {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    margin: 12px 6px 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .un-sec h4::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--faint);
+  }
+  .un-working h4::before {
+    background: var(--accent);
+  }
+  .un-stalled h4::before {
+    background: var(--err);
+  }
+  .un-n {
+    font: 500 11px var(--mono);
+    color: var(--faint);
+  }
+  .next-item {
+    display: block;
     width: 100%;
     border: 0;
     background: transparent;
     text-align: left;
-    padding: 6px 8px;
+    padding: 5px 6px;
     border-radius: var(--radius-sm);
     cursor: pointer;
   }
   .next-item:hover {
     background: var(--hover);
+  }
+  .un-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
   }
   .next-item .t {
     font-weight: 550;
@@ -507,6 +473,40 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .un-count,
+  .un-meta,
+  .un-why {
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .un-count {
+    font-family: var(--mono);
+    color: var(--faint);
+  }
+  .un-why {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .un-meta.over {
+    color: var(--err);
+    font-weight: 600;
+  }
+  .un-meta.now {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .un-head .t {
+    color: var(--muted);
+    font-weight: 450;
+  }
+  .next-item.un-child {
+    padding-left: 20px;
+  }
+  .next-item.un-child .t {
+    font-weight: 400;
   }
 
   /* ---------- compact architectural tool index ---------- */

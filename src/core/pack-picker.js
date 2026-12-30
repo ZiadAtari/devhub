@@ -25,7 +25,7 @@ export function resolvePackSwatches(t) {
     panel: tv(tk['--panel'], '#1a1d22'),
     accent: tv(tk['--accent'], '#ff6b35'),
     isDual,
-    altBg: isDual ? tv(t.schemes.light?.tokens?.['--bg'], '#f2f0ea') : '',
+    altBg: isDual ? tv(t.schemes.light?.tokens?.['--bg'], '#f3f4f6') : '',
   };
 }
 

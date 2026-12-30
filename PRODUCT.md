@@ -28,7 +28,7 @@ Three core mechanisms distinguish DevHub from cloud developer-tool sites and hea
 
 - **Environment:** Runs locally from disk (`DevHub.html` in a bookmarked browser tab on Chrome, Edge, or Firefox) or through `npm run dev` during development.
 - **Data and sync workflow:** The browser stores user data (tasks, notes, snippets) locally. Users can optionally mirror data to `devhub-data.json` (File System Access API, for example in OneDrive or Dropbox) or remote sync adapters (GitHub Gist, custom WebDAV/REST). Three-way merging (`mergeDocs`) reconciles changes across machines. Preferences stay in the browser only.
-- **Daily rituals:** Keyboard-driven navigation (`Ctrl/Cmd+K` command palette, `?` shortcuts, `P` pin, `g h` home), global paste-to-detect, daily Notes, and Standup generation for Slack/Jira.
+- **Daily rituals:** Keyboard-driven navigation (`Ctrl/Cmd+K` command palette, `?` shortcuts, `P` pin, `g h` home), global paste-to-detect, daily Notes, and a short Standup status to send to a manager.
 
 ## Capabilities and Constraints
 

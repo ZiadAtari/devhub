@@ -497,7 +497,7 @@ export const ADAPTERS = {
     name: 'GitHub Gist',
     kind: 'remote',
     requiresNetwork: true,
-    defaultHosts: ['https://api.github.com'],
+    defaultHosts: ['https://api.github.com', 'https://gist.githubusercontent.com'],
     entry: '/src/connections/github-gist.js',
     exportName: 'githubGistAdapter',
   },
