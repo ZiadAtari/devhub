@@ -34,7 +34,7 @@ const gist = text => {
 /**
  * tasks: all tickets. opts: { now, workdays, active (ticket id), roleOf(status), blockers(t) → [ticket],
  * rank(t) (lower comes first), nextLimit }
- * Returns { working, stalled, next }: lists of groups { root, self, subs, done, total }.
+ * Returns { done, working, stalled, next } (done: finished today): lists of groups { root, self, subs, done, total }.
  * `self` is the root's own entry (or null when only subtasks are listed); `subs` are subtask entries.
  * An entry is { t, idleSince?, blockers?, note? }.
  */
@@ -121,5 +121,8 @@ export function buildFocus(tasks, opts = {}) {
   const moving = new Set(working.map(e => e.t.id));
   const stuck = stalled.filter(e => !(e.idleSince && descendants(e.t).some(c => moving.has(c.id))));
 
-  return { working: group(working), stalled: group(stuck), next: group(next) };
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const done = tasks.filter(t => roleOf(t.status) === 'done' && t.doneAt >= midnight).map(t => ({ t }));
+
+  return { done: group(done), working: group(working), stalled: group(stuck), next: group(next) };
 }

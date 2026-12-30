@@ -58,7 +58,7 @@ describe('buildStandup', () => {
       ].join('\n'),
     );
     expect(s.markup.startsWith('*Working on*\n')).toBe(true);
-    expect(s.counts).toEqual({ working: 1, stalled: 2 });
+    expect(s.counts).toEqual({ done: 0, working: 1, stalled: 2 });
   });
 
   it('puts subtasks under their top ticket with its progress', () => {
@@ -76,6 +76,20 @@ describe('buildStandup', () => {
     expect(s.text).toBe(
       ['Working on', '- Ticket T-1 (1/4 subtasks done)', '  - Ticket T-2', '  - Ticket T-5'].join('\n'),
     );
+  });
+
+  it('lists what was finished today, and nothing finished earlier', () => {
+    const done = (id, when, extra) => tk(id, { status: 'done', doneAt: at(when), ...extra });
+    const s = buildStandup(
+      [
+        tk('T-1', { status: 'todo' }),
+        done('T-2', '2026-12-09T08:00:00', { due: '2026-12-01', ...under('T-1') }),
+        done('T-3', '2026-12-09T08:30:00', { archived: true }),
+        done('T-4', '2026-12-08T17:00:00'),
+      ],
+      { now },
+    );
+    expect(s.text).toBe(['Done today', '- Ticket T-1', '  - Ticket T-2', '- Ticket T-3'].join('\n'));
   });
 
   it('names what a ticket waits on and marks overdue work', () => {
@@ -104,11 +118,11 @@ describe('buildStandup', () => {
       [tk('T-1', { status: 'review' }), tk('T-2', { status: 'waiting' }), tk('T-3', { status: 'shipped' })],
       { now, roleOf: x => roles[x] },
     );
-    expect(s.counts).toEqual({ working: 1, stalled: 1 });
+    expect(s.counts).toEqual({ done: 0, working: 1, stalled: 1 });
   });
 
   it('says so when there is nothing', () => {
-    expect(buildStandup([], { now }).text).toBe('Nothing in progress or stalled.');
+    expect(buildStandup([], { now }).text).toBe('Nothing finished today, in progress or stalled.');
   });
 });
 
