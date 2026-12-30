@@ -7,7 +7,7 @@ import { store } from '../core/storage.js';
 import { MAIN, projectId } from '../core/project-scope.js';
 import { toast, confirmDialog } from '../core/ui.js';
 import { connection } from '../core/connection.js';
-import { passwordWrapHtml, wireEyeToggle } from '../core/secrets-ui.js';
+import { passwordWrapHtml, wireEyeToggle, showLocalFileWarning } from '../core/secrets-ui.js';
 import { credentialSlot } from './credential.js';
 
 const CFG_KEY = 'sync-gist-cfg';
@@ -146,7 +146,9 @@ export const githubGistAdapter = {
       <button class="btn sm primary" id="gs-save">Save &amp; connect</button>
       <button class="btn sm" id="gs-test">Test token</button>
       ${token.has(c) ? '<button class="btn sm ghost" id="gs-clear">Clear credentials</button>' : ''}
-    </div>`;
+    </div>
+    <div data-local-warn></div>`;
+    showLocalFileWarning($('[data-local-warn]', el));
     wireEyeToggle($('#gs-tok-eye', el), () => $('#gs-tok', el));
     // Saves the typed token into the vault (if any) and the rest of the config. False when no token is known.
     const apply = async () => {

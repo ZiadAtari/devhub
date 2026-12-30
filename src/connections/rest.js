@@ -6,7 +6,7 @@ import { $, esc } from '../core/util.js';
 import { store } from '../core/storage.js';
 import { toast, confirmDialog } from '../core/ui.js';
 import { connection } from '../core/connection.js';
-import { passwordWrapHtml, wireEyeToggle } from '../core/secrets-ui.js';
+import { passwordWrapHtml, wireEyeToggle, showLocalFileWarning } from '../core/secrets-ui.js';
 import { credentialSlot } from './credential.js';
 
 const CFG_KEY = 'sync-rest-cfg';
@@ -111,7 +111,9 @@ export const restAdapter = {
     <div class="row" style="margin-top:10px">
       <button class="btn sm primary" id="rs-save">Save &amp; connect</button>
       ${c.url ? '<button class="btn sm ghost" id="rs-clear">Clear settings</button>' : ''}
-    </div>`;
+    </div>
+    <div data-local-warn></div>`;
+    showLocalFileWarning($('[data-local-warn]', el));
     wireEyeToggle($('#rs-auth-eye', el), () => $('#rs-auth', el));
     const methodSel = $('#rs-method', el);
     if (methodSel) methodSel.value = c.method === 'POST' ? 'POST' : 'PUT';

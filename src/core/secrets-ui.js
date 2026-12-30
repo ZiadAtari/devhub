@@ -6,7 +6,7 @@
 import Hub from './hub.js';
 import { $, esc, relTime } from './util.js';
 import { icon } from './icons.js';
-import { toast, modal, copy, confirmDialog } from './ui.js';
+import { toast, modal, copy, confirmDialog, download } from './ui.js';
 import { vault } from './vault.js';
 import './secrets.css';
 
@@ -130,6 +130,133 @@ export function confirmResetVault(onDone) {
   setTimeout(() => inp?.focus(), 0);
 }
 
+/** Shows a new recovery key. DevHub does not store it, so this is the only time. */
+function showRecoveryKey(code, onDone) {
+  let saved = false;
+  const m = modal({
+    cls: 'data-dlg dh-safe-overlay',
+    label: 'Save your recovery key',
+    onClose: () => {
+      if (!saved) toast('Recovery key not confirmed. You can make a new one in Customize > Secrets.', 'error');
+      onDone?.();
+    },
+  });
+  m.box.innerHTML = `<div class="dlg sec-recovery">
+    <div class="dlg-head"><b>Save your recovery key</b></div>
+    <p class="muted" style="margin:0 0 10px">If you forget your passphrase, this key lets you set a new one and keep your secrets. DevHub shows it <b>only now</b>. Keep it in a password manager, or print it. Anyone with this key and access to this browser can open your secrets.</p>
+    <div class="panel mono sec-code" id="rk-code">${esc(code)}</div>
+    <div class="row sec-code-actions"><button type="button" class="btn sm" id="rk-copy">${icon('copy', 13)} Copy</button><button type="button" class="btn sm" id="rk-save">${icon('download', 13)} Download</button></div>
+    <label class="sec-check"><input type="checkbox" id="rk-ok"> I saved the recovery key</label>
+    <div class="dlg-actions"><div class="spacer"></div><button type="button" class="btn sm primary" id="rk-done" disabled>Done</button></div>
+  </div>`;
+  $('#rk-copy', m.box).addEventListener('click', () => copy(code));
+  $('#rk-save', m.box).addEventListener('click', () =>
+    download('devhub-recovery-key.txt', `DevHub secrets recovery key\n\n${code}\n`, 'text/plain'),
+  );
+  const done = $('#rk-done', m.box);
+  $('#rk-ok', m.box).addEventListener('change', e => (done.disabled = !e.target.checked));
+  done.addEventListener('click', () => {
+    saved = true;
+    m.close();
+  });
+  setTimeout(() => $('#rk-copy', m.box)?.focus(), 0);
+}
+
+/** Creates or replaces the recovery key of an existing passphrase vault. */
+function newRecoveryKeyDialog(replacing, onDone) {
+  const title = replacing ? 'New recovery key' : 'Create a recovery key';
+  const m = modal({ cls: 'data-dlg dh-safe-overlay', label: title });
+  m.box.innerHTML = `<form class="dlg">
+    <div class="dlg-head"><b>${title}</b><div class="spacer"></div><button type="button" class="btn ghost sm icon" data-close aria-label="Close">${icon('x')}</button></div>
+    <p class="muted" style="margin:0 0 10px">${replacing ? 'The old recovery key stops working. ' : ''}Enter your passphrase to continue.</p>
+    ${passwordWrapHtml('<input class="input" type="password" id="nr-pass" autocomplete="current-password" aria-label="Passphrase" style="width:100%">', 'nr-pass-eye')}
+    <div class="sec-err" id="nr-err" role="alert"></div>
+    <div class="dlg-actions"><div class="spacer"></div><button type="button" class="btn sm" data-close>Cancel</button><button type="submit" class="btn sm primary" id="nr-go">Continue</button></div>
+  </form>`;
+  m.box.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => m.close()));
+  wireEyeToggle($('#nr-pass-eye', m.box), () => $('#nr-pass', m.box));
+  const go = $('#nr-go', m.box);
+  $('form', m.box).addEventListener('submit', async e => {
+    e.preventDefault();
+    go.disabled = true;
+    try {
+      const code = await vault.createRecoveryKey($('#nr-pass', m.box).value);
+      m.close();
+      showRecoveryKey(code, onDone);
+    } catch (ex) {
+      $('#nr-err', m.box).textContent = ex.message;
+      go.disabled = false;
+    }
+  });
+  setTimeout(() => $('#nr-pass', m.box)?.focus(), 0);
+}
+
+/**
+ * Forgot passphrase: use the recovery key when the vault has one, else offer a reset.
+ * onDone(true) after a recovery (the vault is unlocked), onDone(false) after a reset.
+ */
+export function forgotPassphrase(onDone) {
+  if (!vault.state().recovery) return confirmResetVault(() => onDone?.(false));
+  const m = modal({ cls: 'data-dlg dh-safe-overlay', label: 'Use your recovery key' });
+  m.box.innerHTML = `<form class="dlg">
+    <div class="dlg-head"><b>Use your recovery key</b><div class="spacer"></div><button type="button" class="btn ghost sm icon" data-close aria-label="Close">${icon('x')}</button></div>
+    <p class="muted" style="margin:0 0 10px">Enter the recovery key and set a new passphrase. Your secrets stay.</p>
+    <div class="kv sec-kv">
+      <label class="k" for="rc-key">Recovery key</label><input class="input mono" id="rc-key" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-…">
+      <label class="k" for="rc-1">New passphrase</label>${passwordWrapHtml('<input class="input" type="password" id="rc-1" autocomplete="new-password" minlength="8" placeholder="At least 8 characters">', 'rc-1-eye')}
+      <label class="k" for="rc-2">Repeat</label>${passwordWrapHtml('<input class="input" type="password" id="rc-2" autocomplete="new-password">', 'rc-2-eye')}
+    </div>
+    <div class="sec-err" id="rc-err" role="alert"></div>
+    <div class="dlg-actions"><button type="button" class="btn sm ghost" id="rc-reset">No key? Reset vault…</button><div class="spacer"></div><button type="button" class="btn sm" data-close>Cancel</button><button type="submit" class="btn sm primary" id="rc-go">Set passphrase</button></div>
+  </form>`;
+  m.box.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => m.close()));
+  wireEyeToggle($('#rc-1-eye', m.box), () => $('#rc-1', m.box));
+  wireEyeToggle($('#rc-2-eye', m.box), () => $('#rc-2', m.box));
+  $('#rc-reset', m.box).addEventListener('click', () =>
+    confirmResetVault(() => {
+      m.close();
+      onDone?.(false);
+    }),
+  );
+  const go = $('#rc-go', m.box);
+  $('form', m.box).addEventListener('submit', async e => {
+    e.preventDefault();
+    const a = $('#rc-1', m.box).value;
+    const err = $('#rc-err', m.box);
+    if (a !== $('#rc-2', m.box).value) return (err.textContent = 'The two passphrases differ');
+    go.disabled = true;
+    go.textContent = 'Encrypting…';
+    err.textContent = '';
+    try {
+      await vault.recover($('#rc-key', m.box).value, a);
+      m.close();
+      toast('New passphrase set');
+      onDone?.(true);
+    } catch (ex) {
+      err.textContent = ex.message;
+    } finally {
+      if (go.isConnected) {
+        go.disabled = false;
+        go.textContent = 'Set passphrase';
+      }
+    }
+  });
+  setTimeout(() => $('#rc-key', m.box)?.focus(), 0);
+}
+
+/**
+ * Sync setup: a file:// page can share browser storage with other local HTML files, so say that a
+ * saved token is open to them unless a passphrase locks it.
+ */
+export function showLocalFileWarning(el) {
+  if (!el || globalThis.location?.protocol !== 'file:') return;
+  vault.load().then(st => {
+    if (st.mode === 'passphrase' || !el.isConnected) return;
+    el.innerHTML = `<div class="cust-gist-tip sec-warn">Other HTML files that you open from your disk can read what DevHub keeps in this browser, and can use a saved token. A passphrase prevents this. <button type="button" class="btn sm">Add a passphrase…</button></div>`;
+    $('button', el).addEventListener('click', () => passphraseDialog(() => (el.innerHTML = '')));
+  });
+}
+
 /** Asks for the passphrase. Resolves true once the vault is unlocked, false if the user cancels. */
 export function promptUnlock() {
   return new Promise(resolve => {
@@ -150,8 +277,8 @@ export function promptUnlock() {
     m.box.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => m.close()));
     wireEyeToggle($('#sec-pass-eye', m.box), () => $('#sec-pass', m.box));
     $('#sec-forgot', m.box).addEventListener('click', () => {
-      confirmResetVault(() => {
-        finish(false);
+      forgotPassphrase(recovered => {
+        finish(recovered);
         m.close();
       });
     });
@@ -186,7 +313,7 @@ function passphraseDialog(onDone) {
   const m = modal({ cls: 'data-dlg dh-safe-overlay', label: 'Protect secrets with a passphrase' });
   m.box.innerHTML = `<form class="dlg">
     <div class="dlg-head"><b>Protect secrets with a passphrase</b><div class="spacer"></div><button type="button" class="btn ghost sm icon" data-close aria-label="Close">${icon('x')}</button></div>
-    <p class="muted" style="margin:0 0 10px">Secrets stay encrypted until you type this passphrase, and lock again after you stop using them. If you forget it, the saved secrets can't be recovered (you can only reset the vault).</p>
+    <p class="muted" style="margin:0 0 10px">Secrets stay encrypted until you type this passphrase, and lock again after you stop using them. Next, DevHub gives you a recovery key in case you forget it.</p>
     <div class="kv sec-kv">
       <label class="k" for="sp-1">Passphrase</label>${passwordWrapHtml('<input class="input" type="password" id="sp-1" autocomplete="new-password" minlength="8" placeholder="At least 8 characters">', 'sp-1-eye')}
       <label class="k" for="sp-2">Repeat</label>${passwordWrapHtml('<input class="input" type="password" id="sp-2" autocomplete="new-password">', 'sp-2-eye')}
@@ -208,10 +335,10 @@ function passphraseDialog(onDone) {
     go.textContent = 'Encrypting…';
     err.textContent = '';
     try {
-      await vault.enablePassphrase(a, { idleMinutes: +$('#sp-idle', m.box).value });
+      const code = await vault.enablePassphrase(a, { idleMinutes: +$('#sp-idle', m.box).value });
       m.close();
       toast('Secrets now need your passphrase');
-      onDone?.();
+      showRecoveryKey(code, onDone);
     } catch (ex) {
       err.textContent = ex.message;
     } finally {
@@ -445,9 +572,9 @@ export function renderSecretsSection(body, { rerender }) {
     <section class="settings-sec">
       <div class="row sec-mode">${modeLine}<div class="spacer"></div>${
         st.mode === 'passphrase'
-          ? `<select class="input sm" id="sec-idle-sel" aria-label="Auto-lock after"><option value="5"${idleMins === 5 ? ' selected' : ''}>5m idle</option><option value="15"${idleMins === 15 ? ' selected' : ''}>15m idle</option><option value="60"${idleMins === 60 ? ' selected' : ''}>1h idle</option><option value="480"${idleMins === 480 ? ' selected' : ''}>8h idle</option></select>${st.locked ? '<button type="button" class="btn sm" id="sec-unlock">Unlock</button><button type="button" class="btn sm danger" id="sec-reset">Reset vault…</button>' : '<button type="button" class="btn sm" id="sec-lock">Lock now</button><button type="button" class="btn sm" id="sec-pp-chg">Change passphrase…</button><button type="button" class="btn sm ghost" id="sec-pp-off">Remove passphrase</button>'}`
+          ? `<select class="input sm" id="sec-idle-sel" aria-label="Auto-lock after"><option value="5"${idleMins === 5 ? ' selected' : ''}>5m idle</option><option value="15"${idleMins === 15 ? ' selected' : ''}>15m idle</option><option value="60"${idleMins === 60 ? ' selected' : ''}>1h idle</option><option value="480"${idleMins === 480 ? ' selected' : ''}>8h idle</option></select>${st.locked ? '<button type="button" class="btn sm" id="sec-unlock">Unlock</button><button type="button" class="btn sm ghost" id="sec-reset">Forgot passphrase?</button>' : '<button type="button" class="btn sm" id="sec-lock">Lock now</button><button type="button" class="btn sm" id="sec-pp-chg">Change passphrase…</button><button type="button" class="btn sm ghost" id="sec-pp-off">Remove passphrase</button>'}<button type="button" class="btn sm" id="sec-rk">${st.recovery ? 'New recovery key…' : 'Create recovery key…'}</button>`
           : '<button type="button" class="btn sm" id="sec-pp-on">Add a passphrase…</button>'
-      }</div>
+      }</div>${st.mode === 'passphrase' && !st.recovery ? '<p class="muted sec-intro sec-norecovery">You have no recovery key. If you forget the passphrase, you can only reset the vault and lose the saved secrets.</p>' : ''}
     </section>`;
     const idleSel = $('#sec-idle-sel', body);
     if (idleSel) {
@@ -592,7 +719,8 @@ export function renderSecretsSection(body, { rerender }) {
       if (vault.isLocked() && !(await promptUnlock())) return;
       return changePassphraseDialog(Number(st.idleMinutes) || 15, rerender);
     }
-    if (t.closest('#sec-reset')) return confirmResetVault(rerender);
+    if (t.closest('#sec-reset')) return forgotPassphrase(rerender);
+    if (t.closest('#sec-rk')) return newRecoveryKeyDialog((await vault.load()).recovery, rerender);
     if (t.closest('#sec-lock')) {
       vault.lock();
       clearAllRevealed(revealed);
